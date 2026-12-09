@@ -273,6 +273,7 @@ type ServerDbRow = {
   id: string;
   name: string;
   description: string;
+  icon?: string | null;
   accent_color: string;
   visibility: ServerVisibility;
   owner_email: string;
@@ -298,6 +299,7 @@ const toServer = (row: ServerDbRow): WorkspaceServer => ({
   id: row.id,
   name: row.name,
   description: row.description,
+  icon: row.icon ?? null,
   accentColor: row.accent_color,
   visibility: row.visibility,
   ownerEmail: row.owner_email,
@@ -332,8 +334,9 @@ export class PgServerRepository implements ServerRepository {
   async listForUser(email: string): Promise<WorkspaceServer[]> {
     const normalized = email.trim().toLowerCase();
     const { rows } = await this.db.query(
-      `SELECT DISTINCT s.id, s.name, s.description, s.accent_color, s.visibility, s.owner_email, s.plan_tier, s.max_members, s.max_pending_invites, s.created_at
+      `SELECT DISTINCT s.id, s.name, s.description, ss.icon AS icon, s.accent_color, s.visibility, s.owner_email, s.plan_tier, s.max_members, s.max_pending_invites, s.created_at
        FROM servers s
+       LEFT JOIN server_settings ss ON ss.id = s.id
        LEFT JOIN server_members m ON m.server_id = s.id AND m.user_email = $1
        WHERE s.visibility = 'open'
           OR LOWER(s.owner_email) = $1
@@ -346,8 +349,10 @@ export class PgServerRepository implements ServerRepository {
 
   async get(id: string): Promise<WorkspaceServer | undefined> {
     const { rows } = await this.db.query(
-      `SELECT id, name, description, accent_color, visibility, owner_email, plan_tier, max_members, max_pending_invites, created_at
-       FROM servers WHERE id = $1`,
+      `SELECT s.id, s.name, s.description, ss.icon AS icon, s.accent_color, s.visibility, s.owner_email, s.plan_tier, s.max_members, s.max_pending_invites, s.created_at
+       FROM servers s
+       LEFT JOIN server_settings ss ON ss.id = s.id
+       WHERE s.id = $1`,
       [id],
     );
     const row = rows[0] as ServerDbRow | undefined;

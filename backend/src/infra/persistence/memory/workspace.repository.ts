@@ -145,7 +145,12 @@ export class MemoryServerRepository implements ServerRepository {
 
   async update(
     id: string,
-    patch: { name?: string; description?: string; accentColor?: string },
+    patch: {
+      name?: string;
+      description?: string;
+      icon?: string | null;
+      accentColor?: string;
+    },
   ): Promise<WorkspaceServer | undefined> {
     const existing = this.servers.get(id);
     if (!existing) return undefined;
@@ -155,6 +160,7 @@ export class MemoryServerRepository implements ServerRepository {
       ...(patch.description !== undefined
         ? { description: patch.description }
         : {}),
+      ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
       ...(patch.accentColor !== undefined
         ? { accentColor: patch.accentColor }
         : {}),

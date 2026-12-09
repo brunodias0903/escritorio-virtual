@@ -239,51 +239,59 @@ export function WorkspaceSidebar({
     defaultServer?.name ??
     (activeServerId === 'default' ? serverName : 'Escritório Virtual');
   const isDefaultSelected = activeServerId === 'default';
+  const defaultServerIcon = isDefaultSelected
+    ? (serverIcon ?? defaultServer?.icon ?? null)
+    : (defaultServer?.icon ?? null);
 
   const rail = (
     <nav className={styles.rail} aria-label="Servidores e navegação">
       {/* Topo: servidor (canais e DMs) e pessoas */}
       <div className={styles.railGroup}>
-        <Tip label={defaultServerName} placement="right">
-          <button
-            type="button"
-            aria-label={`Servidor ${defaultServerName}`}
-            aria-pressed={isDefaultSelected}
-            className={`${styles.serverBadge} ${isDefaultSelected ? styles.serverBadgeOpen : ''}`}
-            onClick={() => {
-              if (!isDefaultSelected) onSelectServer?.('default');
-              onSelectTab('channels');
-            }}
-          >
-            <span
-              className={`${styles.serverPill} ${isDefaultSelected ? styles.serverPillActive : ''}`}
-              aria-hidden="true"
-            />
-            {isDefaultSelected && serverIcon ? (
-              <img
-                src={serverIcon}
-                alt={defaultServerName}
-                className={styles.serverIconImg}
-              />
-            ) : (
-              <span className={styles.serverLetter}>
-                {defaultServerName.charAt(0).toUpperCase()}
-              </span>
-            )}
-            {isDefaultSelected && serverBadge ? (
+        {defaultServer || servers.length === 0 ? (
+          <Tip label={defaultServerName} placement="right">
+            <button
+              type="button"
+              aria-label={`Servidor ${defaultServerName}`}
+              aria-pressed={isDefaultSelected}
+              className={`${styles.serverBadge} ${isDefaultSelected ? styles.serverBadgeOpen : ''}`}
+              onClick={() => {
+                if (!isDefaultSelected) onSelectServer?.('default');
+                onSelectTab('channels');
+              }}
+            >
               <span
-                className={`${styles.badge} ${totalMentions > 0 ? styles.badgeAlert : ''}`}
-              >
-                {serverBadge}
-              </span>
-            ) : null}
-          </button>
-        </Tip>
+                className={`${styles.serverPill} ${isDefaultSelected ? styles.serverPillActive : ''}`}
+                aria-hidden="true"
+              />
+              {defaultServerIcon ? (
+                <img
+                  src={defaultServerIcon}
+                  alt={defaultServerName}
+                  className={styles.serverIconImg}
+                />
+              ) : (
+                <span className={styles.serverLetter}>
+                  {defaultServerName.charAt(0).toUpperCase()}
+                </span>
+              )}
+              {isDefaultSelected && serverBadge ? (
+                <span
+                  className={`${styles.badge} ${totalMentions > 0 ? styles.badgeAlert : ''}`}
+                >
+                  {serverBadge}
+                </span>
+              ) : null}
+            </button>
+          </Tip>
+        ) : null}
 
         {servers
           .filter((srv) => srv.id !== 'default')
           .map((srv) => {
             const isSelected = srv.id === activeServerId;
+            const srvIcon = isSelected
+              ? (serverIcon ?? srv.icon ?? null)
+              : (srv.icon ?? null);
             return (
               <Tip key={srv.id} label={srv.name} placement="right">
                 <button
@@ -291,7 +299,7 @@ export function WorkspaceSidebar({
                   aria-label={`Servidor ${srv.name}`}
                   aria-pressed={isSelected}
                   className={`${styles.serverBadge} ${isSelected ? styles.serverBadgeOpen : ''}`}
-                  style={{ background: srv.accentColor }}
+                  style={srvIcon ? undefined : { background: srv.accentColor }}
                   onClick={() => {
                     onSelectServer?.(srv.id);
                     onSelectTab('channels');
@@ -301,9 +309,24 @@ export function WorkspaceSidebar({
                     className={`${styles.serverPill} ${isSelected ? styles.serverPillActive : ''}`}
                     aria-hidden="true"
                   />
-                  <span className={styles.serverLetter}>
-                    {srv.name.charAt(0).toUpperCase()}
-                  </span>
+                  {srvIcon ? (
+                    <img
+                      src={srvIcon}
+                      alt={srv.name}
+                      className={styles.serverIconImg}
+                    />
+                  ) : (
+                    <span className={styles.serverLetter}>
+                      {srv.name.charAt(0).toUpperCase()}
+                    </span>
+                  )}
+                  {isSelected && serverBadge ? (
+                    <span
+                      className={`${styles.badge} ${totalMentions > 0 ? styles.badgeAlert : ''}`}
+                    >
+                      {serverBadge}
+                    </span>
+                  ) : null}
                 </button>
               </Tip>
             );

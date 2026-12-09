@@ -275,6 +275,7 @@ export class WorkspaceService {
     await this.deps.servers?.update?.(serverId, {
       name: input.name,
       description: input.description,
+      icon: next.icon,
     });
     return ok(saved);
   }

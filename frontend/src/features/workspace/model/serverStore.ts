@@ -36,7 +36,7 @@ type ServerState = {
   updateServer: (
     id: string,
     patch: Partial<
-      Pick<WorkspaceServer, 'name' | 'description' | 'accentColor'>
+      Pick<WorkspaceServer, 'name' | 'description' | 'icon' | 'accentColor'>
     >,
   ) => void;
   selectServer: (id: string) => void;

@@ -24,7 +24,12 @@ export interface ServerRepository {
   create(server: WorkspaceServer, ownerEmail: string): Promise<WorkspaceServer>;
   update?(
     id: string,
-    patch: { name?: string; description?: string; accentColor?: string },
+    patch: {
+      name?: string;
+      description?: string;
+      icon?: string | null;
+      accentColor?: string;
+    },
   ): Promise<WorkspaceServer | undefined>;
   addMember(
     serverId: string,

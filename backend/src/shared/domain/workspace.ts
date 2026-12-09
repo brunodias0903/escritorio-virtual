@@ -463,6 +463,7 @@ export const WorkspaceServerSchema = z.object({
   id: z.string(),
   name: z.string().trim().min(2).max(40),
   description: z.string().trim().max(160).default(''),
+  icon: z.string().nullable().optional(),
   accentColor: z
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/)

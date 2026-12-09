@@ -82,6 +82,7 @@ export function GeneralTab({
     updateServer(activeServerId, {
       name: res.data.name,
       description: res.data.description,
+      icon: res.data.icon,
     });
     onNotify(t('server.saved'));
   };
