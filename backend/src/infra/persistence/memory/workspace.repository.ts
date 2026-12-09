@@ -101,7 +101,7 @@ export class MemoryServerRepository implements ServerRepository {
         name: DEFAULT_SERVER_SETTINGS.name,
         description: DEFAULT_SERVER_SETTINGS.description,
         accentColor: '#5b6cff',
-        visibility: 'open',
+        visibility: 'invite',
         ownerEmail: 'system@local',
         planTier: 'unlimited',
         maxMembers: null,
@@ -121,7 +121,7 @@ export class MemoryServerRepository implements ServerRepository {
     const normalized = email.trim().toLowerCase();
     return [...this.servers.values()]
       .filter((srv) => {
-        if (srv.id === 'default' || srv.visibility === 'open') return true;
+        if (srv.visibility === 'open') return true;
         if (srv.ownerEmail.toLowerCase() === normalized) return true;
         return this.members.get(srv.id)?.has(normalized) ?? false;
       })
@@ -215,8 +215,12 @@ export class MemoryServerRepository implements ServerRepository {
   }
 
   async isMember(serverId: string, email: string): Promise<boolean> {
-    if (serverId === 'default') return true;
-    return this.members.get(serverId)?.has(email.trim().toLowerCase()) ?? false;
+    const srv = this.servers.get(serverId);
+    if (!srv) return false;
+    const normalized = email.trim().toLowerCase();
+    if (srv.visibility === 'open') return true;
+    if (srv.ownerEmail.toLowerCase() === normalized) return true;
+    return this.members.get(serverId)?.has(normalized) ?? false;
   }
 
   async countMembers(serverId: string): Promise<number> {

@@ -747,6 +747,11 @@ describe.each(suites)('repositórios (%s)', (_name, setup) => {
       expect(await repos.servers.get('srv-repo')).toMatchObject({
         name: 'Repo 2',
       });
+      expect(await repos.servers.isMember('srv-repo', 'u@x.com')).toBe(true);
+      expect(await repos.servers.isMember('default', 'u@x.com')).toBe(false);
+      expect(
+        (await repos.servers.listForUser('u@x.com')).map((s) => s.id),
+      ).toEqual(['srv-repo']);
     });
   });
 });

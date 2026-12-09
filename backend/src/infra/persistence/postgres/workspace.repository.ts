@@ -331,8 +331,7 @@ export class PgServerRepository implements ServerRepository {
       `SELECT DISTINCT s.id, s.name, s.description, s.accent_color, s.visibility, s.owner_email, s.plan_tier, s.max_members, s.max_pending_invites, s.created_at
        FROM servers s
        LEFT JOIN server_members m ON m.server_id = s.id AND m.user_email = $1
-       WHERE s.id = 'default'
-          OR s.visibility = 'open'
+       WHERE s.visibility = 'open'
           OR LOWER(s.owner_email) = $1
           OR m.user_email IS NOT NULL
        ORDER BY s.created_at ASC`,
@@ -449,9 +448,17 @@ export class PgServerRepository implements ServerRepository {
   }
 
   async isMember(serverId: string, email: string): Promise<boolean> {
-    if (serverId === 'default') return true;
     const { rows } = await this.db.query(
-      `SELECT 1 FROM server_members WHERE server_id = $1 AND user_email = $2 LIMIT 1`,
+      `SELECT 1
+       FROM servers s
+       LEFT JOIN server_members m ON m.server_id = s.id AND m.user_email = $2
+       WHERE s.id = $1
+         AND (
+           s.visibility = 'open'
+           OR LOWER(s.owner_email) = $2
+           OR m.user_email IS NOT NULL
+         )
+       LIMIT 1`,
       [serverId, email.trim().toLowerCase()],
     );
     return rows.length > 0;

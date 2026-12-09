@@ -266,6 +266,7 @@ export function OfficePage({ session }: { session: Session }) {
   const selectServer = useServerStore((s) => s.selectServer);
   const [createServerOpen, setCreateServerOpen] = useState(false);
   const [switchingServer, setSwitchingServer] = useState(false);
+  const [serversReady, setServersReady] = useState(false);
   const [pendingDeskAction, setPendingDeskAction] = useState<{
     deskId: string;
     action: 'adopt' | 'release' | 'lock';
@@ -305,7 +306,9 @@ export function OfficePage({ session }: { session: Session }) {
       if (alive) setServerSettings(settings);
     });
     void workspaceApi.listServers(session.token).then((res) => {
-      if (alive && res.ok) setServers(res.data.servers);
+      if (!alive) return;
+      if (res.ok) setServers(res.data.servers);
+      setServersReady(true);
     });
     return () => {
       alive = false;
@@ -492,6 +495,7 @@ export function OfficePage({ session }: { session: Session }) {
   }, [activeServerId, active, allChannels]);
 
   useEffect(() => {
+    if (!serversReady) return;
     const chatState = useChatStore.getState();
     chatState.setMe(session.user.email);
     chatState.setPanelOpen(readSavedSidebarOpen(wideRef.current));
@@ -596,7 +600,14 @@ export function OfficePage({ session }: { session: Session }) {
       useDeskStore.getState().reset();
       usePeopleStore.getState().reset();
     };
-  }, [session.token, session.user.email, activeServerId, world, keyboard]);
+  }, [
+    serversReady,
+    session.token,
+    session.user.email,
+    activeServerId,
+    world,
+    keyboard,
+  ]);
 
   const send: OfficeSend = (message) => socketRef.current?.send(message);
   const me = view.snapshot.players.find((p) => p.id === view.snapshot.meId);

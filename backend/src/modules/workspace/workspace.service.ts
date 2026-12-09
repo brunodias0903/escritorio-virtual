@@ -1109,6 +1109,9 @@ export class WorkspaceService {
       normalizeEmail(claims.email),
       createdAt,
     );
+    if (await this.deps.accounts.byEmail(email)) {
+      await this.deps.servers.addMember(serverId, email, 'member', createdAt);
+    }
     return ok({
       serverId,
       email,

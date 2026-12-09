@@ -533,7 +533,8 @@ describe('WorkspaceService', () => {
   });
 
   it('cria servidores, gera convites, permite entrada por código e valida revogação/esgotamento', async () => {
-    const { service } = await setup();
+    const { service, servers: initialServers } = await setup();
+    await initialServers.addMember('default', 'master@setter.app', 'owner');
     const master = makeClaims('master@setter.app', true);
     const admin = makeClaims('admin@setter.app', true);
     const dev = makeClaims('dev@setter.app');
@@ -688,7 +689,7 @@ describe('WorkspaceService', () => {
       error: 'invite_invalid',
     });
 
-    // Servidor padrão de testes ('default') é irrestrito
+    // Servidor padrão de testes ('default') é irrestrito para seus membros e não vaza para não-membros
     const defaultSrv = masterServers.find((s) => s.id === 'default');
     expect(defaultSrv).toMatchObject({
       id: 'default',
@@ -696,6 +697,7 @@ describe('WorkspaceService', () => {
       maxMembers: null,
       maxPendingInvites: null,
     });
+    expect(await service.listServers(tester)).toEqual([]);
 
     // Servidor com limite de membros e convites
     const {
