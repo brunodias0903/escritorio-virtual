@@ -75,6 +75,8 @@ export const en: Record<TranslationKey, string> = {
   'server.moderation.action.unban': 'Unban',
   'server.moderation.action.remove': 'Delete account',
   'server.moderation.action.confirmRemove': 'Confirm deletion',
+  'server.moderation.action.removeMember': 'Remove from server',
+  'server.moderation.done.removeMember': 'User removed from server.',
   'server.moderation.empty': 'No accounts found.',
   'server.moderation.done.ban': 'Account banned and desk released.',
   'server.moderation.done.unban': 'Account unbanned.',

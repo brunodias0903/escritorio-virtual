@@ -342,6 +342,22 @@ export function createWorkspaceApi({ baseUrl }: { baseUrl: string }) {
         z.object({ ok: z.literal(true) }),
         { method: 'DELETE', token },
       ),
+
+    addServerMember: (token: string, serverId: string, email: string) =>
+      request(
+        baseUrl,
+        `/api/servers/${encodeURIComponent(serverId)}/members`,
+        z.object({ account: ManagedAccountSchema }),
+        { method: 'POST', token, body: { email } },
+      ),
+
+    removeServerMember: (token: string, serverId: string, email: string) =>
+      request(
+        baseUrl,
+        `/api/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(email)}`,
+        z.object({ email: z.string(), deskReleased: z.boolean() }),
+        { method: 'DELETE', token },
+      ),
   };
 }
 

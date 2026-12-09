@@ -412,6 +412,16 @@ export class PgServerRepository implements ServerRepository {
     );
   }
 
+  async removeMember(serverId: string, email: string): Promise<boolean> {
+    const { rows } = await this.db.query(
+      `DELETE FROM server_members
+       WHERE server_id = $1 AND LOWER(user_email) = $2
+       RETURNING user_email`,
+      [serverId, email.trim().toLowerCase()],
+    );
+    return rows.length > 0;
+  }
+
   async getMemberRoles(
     serverId: string,
     email: string,

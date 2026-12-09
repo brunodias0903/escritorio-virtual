@@ -8,6 +8,7 @@ import {
   ModerateAccountSchema,
   RegisterEligibilitySchema,
   ReorderChannelsSchema,
+  ServerMemberEmailSchema,
   UpdateAccountRolesSchema,
   UpdateChannelConfigSchema,
   UpdateFeedbackSchema,
@@ -357,6 +358,36 @@ export const handleWorkspaceRoutes = async (
     return respond(
       await workspace.removeInvitedEmail(claims, serverId, email),
       (res) => json(200, res),
+    );
+  }
+
+  const serverMembersMatch = /^\/api\/servers\/([^/]+)\/members$/.exec(path);
+  if (serverMembersMatch) {
+    if (method !== 'POST') return error(405, 'method_not_allowed');
+    const token = bearer(req.authorization);
+    const claims = token ? await auth.authenticate(token) : null;
+    if (!claims) return error(401, 'unauthorized');
+    const serverId = decodeURIComponent(serverMembersMatch[1]!);
+    const parsed = ServerMemberEmailSchema.safeParse(body);
+    if (!parsed.success) return error(400, 'invalid_request');
+    return respond(
+      await workspace.addServerMember(claims, serverId, parsed.data.email),
+      (out) => json(201, out),
+    );
+  }
+
+  const serverMemberItemMatch =
+    /^\/api\/servers\/([^/]+)\/members\/([^/]+)$/.exec(path);
+  if (serverMemberItemMatch) {
+    if (method !== 'DELETE') return error(405, 'method_not_allowed');
+    const token = bearer(req.authorization);
+    const claims = token ? await auth.authenticate(token) : null;
+    if (!claims) return error(401, 'unauthorized');
+    const serverId = decodeURIComponent(serverMemberItemMatch[1]!);
+    const email = decodeURIComponent(serverMemberItemMatch[2]!);
+    return respond(
+      await workspace.removeServerMember(claims, serverId, email),
+      (out) => json(200, out),
     );
   }
 

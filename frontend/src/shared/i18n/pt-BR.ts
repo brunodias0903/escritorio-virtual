@@ -78,6 +78,8 @@ export const ptBR = {
   'server.moderation.action.unban': 'Desbanir',
   'server.moderation.action.remove': 'Excluir conta',
   'server.moderation.action.confirmRemove': 'Confirmar exclusão',
+  'server.moderation.action.removeMember': 'Remover do servidor',
+  'server.moderation.done.removeMember': 'Usuário removido do servidor.',
   'server.moderation.empty': 'Nenhuma conta encontrada.',
   'server.moderation.done.ban': 'Conta banida e mesa liberada.',
   'server.moderation.done.unban': 'Conta desbanida.',

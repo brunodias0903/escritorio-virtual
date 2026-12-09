@@ -752,6 +752,13 @@ describe.each(suites)('repositórios (%s)', (_name, setup) => {
       expect(
         (await repos.servers.listForUser('u@x.com')).map((s) => s.id),
       ).toEqual(['srv-repo']);
+      expect(await repos.servers.removeMember?.('srv-repo', 'u@x.com')).toBe(
+        true,
+      );
+      expect(await repos.servers.removeMember?.('srv-repo', 'u@x.com')).toBe(
+        false,
+      );
+      expect(await repos.servers.isMember('srv-repo', 'u@x.com')).toBe(false);
     });
   });
 });

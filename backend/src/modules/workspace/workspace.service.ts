@@ -573,7 +573,7 @@ export class WorkspaceService {
       string,
       { tier: AccountTier; secondaryTiers: AccountTier[] }
     >();
-    if (serverId !== 'default' && this.deps.servers) {
+    if (this.deps.servers) {
       const checks = await Promise.all(
         allAccounts.map(async (acc) => ({
           acc,
@@ -1136,5 +1136,92 @@ export class WorkspaceService {
     );
     if (!removed) return httpFail(404, 'invite_not_found');
     return ok({ ok: true });
+  }
+
+  async addServerMember(
+    claims: SessionClaims,
+    serverId: string,
+    emailRaw: string,
+  ): Promise<HttpResult<{ account: ManagedAccount }>> {
+    if (!this.deps.servers) return httpFail(501, 'not_implemented');
+    const actorTiers = await this.tiersOf(claims, serverId);
+    if (!canManageServer(actorTiers)) return httpFail(403, 'forbidden');
+
+    const srv = await this.deps.servers.get(serverId);
+    if (!srv) return httpFail(404, 'server_not_found');
+
+    const email = normalizeEmail(emailRaw);
+    const target = await this.deps.accounts.byEmail(email);
+    if (!target) return httpFail(404, 'account_not_found');
+
+    if (await this.deps.servers.isMember(serverId, email)) {
+      return httpFail(409, 'already_member');
+    }
+
+    if (srv.maxMembers !== null) {
+      const count = await this.deps.servers.countMembers(serverId);
+      if (count >= srv.maxMembers) {
+        return httpFail(403, 'server_member_limit_reached');
+      }
+    }
+
+    await this.deps.servers.addMember(serverId, email, 'member', this.now());
+    const deskList = this.deps.desks
+      ? await this.deps.desks.list(serverId)
+      : [];
+    const desksByOwner = new Map<string, DeskInfo>();
+    for (const desk of deskList) {
+      if (desk.owner) desksByOwner.set(desk.owner.email, desk);
+    }
+    const base = this.toManagedAccount(target, desksByOwner, this.onlineMap());
+    const account: ManagedAccount =
+      serverId !== 'default' && base.tier !== 'master'
+        ? { ...base, tier: 'member', secondaryTiers: [] }
+        : base;
+    return ok({ account });
+  }
+
+  async removeServerMember(
+    claims: SessionClaims,
+    serverId: string,
+    emailRaw: string,
+  ): Promise<HttpResult<{ email: string; deskReleased: boolean }>> {
+    if (!this.deps.servers?.removeMember)
+      return httpFail(501, 'not_implemented');
+    const actorTiers = await this.tiersOf(claims, serverId);
+    if (!canManageServer(actorTiers)) return httpFail(403, 'forbidden');
+
+    const srv = await this.deps.servers.get(serverId);
+    if (!srv) return httpFail(404, 'server_not_found');
+
+    const email = normalizeEmail(emailRaw);
+    if (email === normalizeEmail(claims.email)) {
+      return httpFail(400, 'cannot_moderate_self');
+    }
+    if (srv.ownerEmail.toLowerCase() === email) {
+      return httpFail(403, 'cannot_remove_owner');
+    }
+
+    const target = await this.deps.accounts.byEmail(email);
+    if (target) {
+      const targetGlobalTier = this.resolveTier(target);
+      if (targetGlobalTier === 'master') {
+        return httpFail(403, 'cannot_moderate_master');
+      }
+      const targetRoles =
+        serverId !== 'default'
+          ? await this.deps.servers.getMemberRoles?.(serverId, email)
+          : undefined;
+      const targetTier = targetRoles?.tier ?? targetGlobalTier;
+      if (!actorTiers.includes('master') && targetTier === 'admin') {
+        return httpFail(403, 'cannot_manage_higher_role');
+      }
+    }
+
+    const removed = await this.deps.servers.removeMember(serverId, email);
+    if (!removed) return httpFail(404, 'member_not_found');
+
+    const freed = await this.releaseUserDesk(email, serverId);
+    return ok({ email, deskReleased: freed !== null });
   }
 }

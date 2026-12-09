@@ -51,6 +51,11 @@ const setup = async () => {
   const feedback = new MemoryFeedbackRepository();
   const desks = new DeskService(new MemoryDeskRepository());
   const servers = new MemoryServerRepository();
+  await servers.addMember('default', 'master@setter.app', 'owner');
+  await servers.addMember('default', 'admin@setter.app', 'owner');
+  await servers.addMember('default', 'dev@setter.app', 'member');
+  await servers.addMember('default', 'tester@setter.app', 'member');
+  await servers.addMember('default', 'designer@setter.app', 'member');
   const invites = new MemoryServerInviteRepository();
   const onDeskChanged = vi.fn<(desk: DeskInfo) => void>();
   const onUserModerated = vi.fn();
@@ -533,8 +538,7 @@ describe('WorkspaceService', () => {
   });
 
   it('cria servidores, gera convites, permite entrada por código e valida revogação/esgotamento', async () => {
-    const { service, servers: initialServers } = await setup();
-    await initialServers.addMember('default', 'master@setter.app', 'owner');
+    const { service } = await setup();
     const master = makeClaims('master@setter.app', true);
     const admin = makeClaims('admin@setter.app', true);
     const dev = makeClaims('dev@setter.app');
@@ -697,7 +701,9 @@ describe('WorkspaceService', () => {
       maxMembers: null,
       maxPendingInvites: null,
     });
-    expect(await service.listServers(tester)).toEqual([]);
+    expect(await service.listServers(makeClaims('externo@setter.app'))).toEqual(
+      [],
+    );
 
     // Servidor com limite de membros e convites
     const {
@@ -938,5 +944,57 @@ describe('WorkspaceService', () => {
     expect((await service.listPublicChannels(srvId)).map((c) => c.id)).toEqual([
       geralId,
     ]);
+  });
+
+  it('adiciona e remove membros de um servidor liberando a mesa', async () => {
+    const { service, servers, desks } = await setup();
+    const master = makeClaims('master@setter.app', true);
+    const created = await service.createServer(master, {
+      name: 'Squad Beta',
+      description: '',
+      accentColor: '#10b981',
+      visibility: 'invite',
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const srvId = created.value.id;
+
+    expect(
+      await service.addServerMember(master, srvId, 'missing@setter.app'),
+    ).toMatchObject({ ok: false, status: 404, error: 'account_not_found' });
+
+    const added = await service.addServerMember(
+      master,
+      srvId,
+      'dev@setter.app',
+    );
+    expect(added).toMatchObject({
+      ok: true,
+      value: { account: { email: 'dev@setter.app', tier: 'member' } },
+    });
+    expect(await servers.isMember(srvId, 'dev@setter.app')).toBe(true);
+    expect(
+      await service.addServerMember(master, srvId, 'dev@setter.app'),
+    ).toMatchObject({ ok: false, status: 409, error: 'already_member' });
+
+    await desks.adopt(
+      { email: 'dev@setter.app', name: 'Dev' },
+      { map: 'lobby', x: 430, y: 160 },
+      'mesa-1',
+      srvId,
+    );
+    const removed = await service.removeServerMember(
+      master,
+      srvId,
+      'dev@setter.app',
+    );
+    expect(removed).toMatchObject({
+      ok: true,
+      value: { email: 'dev@setter.app', deskReleased: true },
+    });
+    expect(await servers.isMember(srvId, 'dev@setter.app')).toBe(false);
+    expect(
+      await service.removeServerMember(master, srvId, 'master@setter.app'),
+    ).toMatchObject({ ok: false, status: 400, error: 'cannot_moderate_self' });
   });
 });

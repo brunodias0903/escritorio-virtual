@@ -14,6 +14,8 @@ import {
   Tags,
   Trash2,
   UserCheck,
+  UserMinus,
+  UserPlus,
   UserX,
   Users,
 } from 'lucide-react';
@@ -51,7 +53,7 @@ type MemberFilter = 'all' | 'online' | 'desk' | 'moderated';
 
 type PendingModeration = {
   account: ManagedAccount;
-  action: 'kick' | 'restrict' | 'ban' | 'remove';
+  action: 'kick' | 'restrict' | 'ban' | 'remove' | 'removeMember';
 };
 
 const DURATION_OPTIONS = [
@@ -108,6 +110,8 @@ export function MembersTab({
   const [memberFilter, setMemberFilter] = useState<MemberFilter>('all');
   const [query, setQuery] = useState('');
   const [busyEmail, setBusyEmail] = useState<string | null>(null);
+  const [addEmail, setAddEmail] = useState('');
+  const [addingMember, setAddingMember] = useState(false);
 
   // Editor de cargos inline (1 principal + secundários)
   const [editingEmail, setEditingEmail] = useState<string | null>(null);
@@ -275,6 +279,55 @@ export function MembersTab({
     onNotify(t('server.moderation.done.releaseDesk'));
   };
 
+  const handleAddServerMember = async () => {
+    const clean = addEmail.trim().toLowerCase();
+    if (!clean) return;
+    setAddingMember(true);
+    const res = await workspaceApi.addServerMember(
+      session.token,
+      activeServerId,
+      clean,
+    );
+    setAddingMember(false);
+    if (!res.ok) {
+      if (res.error === 'account_not_found') {
+        onError(
+          'Nenhuma conta cadastrada com esse e-mail. Use a aba Convites para convidá-lo.',
+        );
+      } else if (res.error === 'already_member') {
+        onError('Este usuário já faz parte deste servidor.');
+      } else if (res.error === 'server_member_limit_reached') {
+        onError('Limite de membros deste servidor atingido.');
+      } else {
+        onError(errorMessage(res.error));
+      }
+      return;
+    }
+    setAddEmail('');
+    onAccountsChange((prev) => [
+      res.data.account,
+      ...prev.filter((a) => a.email !== res.data.account.email),
+    ]);
+    onNotify('Usuário adicionado ao servidor!');
+  };
+
+  const handleRemoveServerMember = async (email: string) => {
+    setBusyEmail(email);
+    const res = await workspaceApi.removeServerMember(
+      session.token,
+      activeServerId,
+      email,
+    );
+    setBusyEmail(null);
+    if (!res.ok) {
+      onError(errorMessage(res.error));
+      return;
+    }
+    setPendingMod(null);
+    onAccountsChange((prev) => prev.filter((a) => a.email !== email));
+    onNotify(t('server.moderation.done.removeMember'));
+  };
+
   const filterOptions: Array<{
     id: MemberFilter;
     label: string;
@@ -345,6 +398,39 @@ export function MembersTab({
           onPress={onRefresh}
         />
       </XStack>
+
+      <SurfaceCard padding="$3" gap="$2">
+        <Text
+          fontFamily="$body"
+          fontSize="$2"
+          fontWeight="700"
+          color="$textPrimary"
+        >
+          Adicionar usuário existente ao servidor
+        </Text>
+        <XStack gap="$2" alignItems="center" flexWrap="wrap">
+          <YStack flex={1} minWidth={200}>
+            <TextField
+              id="server-add-member-email"
+              compact
+              value={addEmail}
+              onChangeText={setAddEmail}
+              placeholder="usuario@empresa.com"
+              onSubmitEditing={() => void handleAddServerMember()}
+            />
+          </YStack>
+          <ActionButton
+            variant="primary"
+            size="sm"
+            loading={addingMember}
+            disabled={!addEmail.trim()}
+            icon={<UserPlus size={14} aria-hidden={true} />}
+            onPress={() => void handleAddServerMember()}
+          >
+            Adicionar ao servidor
+          </ActionButton>
+        </XStack>
+      </SurfaceCard>
 
       <YStack gap="$2.5">
         <XStack gap="$2" flexWrap="wrap" alignItems="center">
@@ -885,6 +971,22 @@ export function MembersTab({
                             </ActionButton>
                           )}
 
+                          <ActionButton
+                            variant="warning"
+                            size="sm"
+                            disabled={busy}
+                            icon={<UserMinus size={13} aria-hidden={true} />}
+                            onPress={() => {
+                              setModReason('');
+                              setPendingMod({
+                                account: acc,
+                                action: 'removeMember',
+                              });
+                            }}
+                          >
+                            {t('server.moderation.action.removeMember')}
+                          </ActionButton>
+
                           {isMaster ? (
                             <ActionButton
                               variant="danger"
@@ -928,7 +1030,9 @@ export function MembersTab({
                 ? `Banir ${pendingMod.account.fullName}`
                 : pendingMod.action === 'kick'
                   ? `Desconectar ${pendingMod.account.fullName}`
-                  : `Remover conta de ${pendingMod.account.fullName}`
+                  : pendingMod.action === 'removeMember'
+                    ? `Remover ${pendingMod.account.fullName} deste servidor`
+                    : `Remover conta de ${pendingMod.account.fullName}`
           }
           description={
             pendingMod.action === 'restrict'
@@ -937,7 +1041,9 @@ export function MembersTab({
                 ? 'O acesso será bloqueado e a mesa ocupada será liberada automaticamente.'
                 : pendingMod.action === 'kick'
                   ? 'A sessão ativa deste membro será encerrada imediatamente.'
-                  : 'Esta ação remove permanentemente a conta e libera a mesa ocupada.'
+                  : pendingMod.action === 'removeMember'
+                    ? 'O usuário perderá acesso a este servidor e sua mesa nele será liberada, mantendo a conta ativa.'
+                    : 'Esta ação remove permanentemente a conta e libera a mesa ocupada.'
           }
           confirmLabel={
             pendingMod.action === 'restrict'
@@ -946,11 +1052,17 @@ export function MembersTab({
                 ? t('server.moderation.action.ban')
                 : pendingMod.action === 'kick'
                   ? t('server.moderation.action.kick')
-                  : t('server.moderation.action.confirmRemove')
+                  : pendingMod.action === 'removeMember'
+                    ? t('server.moderation.action.removeMember')
+                    : t('server.moderation.action.confirmRemove')
           }
           loading={busyEmail === pendingMod.account.email}
           onCancel={() => setPendingMod(null)}
-          onConfirm={() =>
+          onConfirm={() => {
+            if (pendingMod.action === 'removeMember') {
+              void handleRemoveServerMember(pendingMod.account.email);
+              return;
+            }
             void handleModerateAccount(
               pendingMod.account.email,
               pendingMod.action,
@@ -958,8 +1070,8 @@ export function MembersTab({
               pendingMod.action === 'restrict'
                 ? Number(restrictMinutes)
                 : undefined,
-            )
-          }
+            );
+          }}
         >
           {pendingMod.action === 'restrict' ? (
             <SelectField
@@ -970,7 +1082,8 @@ export function MembersTab({
               onValueChange={setRestrictMinutes}
             />
           ) : null}
-          {pendingMod.action !== 'remove' ? (
+          {pendingMod.action !== 'remove' &&
+          pendingMod.action !== 'removeMember' ? (
             <TextField
               id="mod-reason-input"
               label={t('server.moderation.reason')}

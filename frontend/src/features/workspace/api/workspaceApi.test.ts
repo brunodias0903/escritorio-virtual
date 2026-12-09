@@ -244,5 +244,41 @@ describe('workspaceApi', () => {
       ),
     );
     expect((await api.releaseAccountDesk('tok', 'a@b.com')).ok).toBe(true);
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          account: {
+            email: 'a@b.com',
+            nickname: 'ana',
+            fullName: 'Ana',
+            role: 'Dev',
+            tier: 'member',
+            secondaryTiers: [],
+            status: 'offline',
+            online: false,
+            desk: null,
+            banned: false,
+            bannedReason: null,
+            restrictedUntil: null,
+            restrictedReason: null,
+            createdAt: 1,
+          },
+        }),
+        { status: 201 },
+      ),
+    );
+    expect((await api.addServerMember('tok', 'srv-1', 'a@b.com')).ok).toBe(
+      true,
+    );
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ email: 'a@b.com', deskReleased: false }), {
+        status: 200,
+      }),
+    );
+    expect((await api.removeServerMember('tok', 'srv-1', 'a@b.com')).ok).toBe(
+      true,
+    );
   });
 });

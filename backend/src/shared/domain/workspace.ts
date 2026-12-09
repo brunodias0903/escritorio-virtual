@@ -520,3 +520,8 @@ export const JoinServerInviteSchema = z.object({
     .max(64),
 });
 export type JoinServerInviteInput = z.infer<typeof JoinServerInviteSchema>;
+
+export const ServerMemberEmailSchema = z.object({
+  email: z.string().trim().email('Informe um e-mail válido.').max(160),
+});
+export type ServerMemberEmailInput = z.infer<typeof ServerMemberEmailSchema>;

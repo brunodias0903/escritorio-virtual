@@ -75,6 +75,8 @@ export const es: Record<TranslationKey, string> = {
   'server.moderation.action.unban': 'Desbanear',
   'server.moderation.action.remove': 'Eliminar cuenta',
   'server.moderation.action.confirmRemove': 'Confirmar eliminación',
+  'server.moderation.action.removeMember': 'Quitar del servidor',
+  'server.moderation.done.removeMember': 'Usuario eliminado del servidor.',
   'server.moderation.empty': 'No se encontraron cuentas.',
   'server.moderation.done.ban': 'Cuenta baneada y escritorio liberado.',
   'server.moderation.done.unban': 'Cuenta desbaneada.',

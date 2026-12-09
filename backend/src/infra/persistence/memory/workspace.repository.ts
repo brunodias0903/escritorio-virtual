@@ -186,6 +186,13 @@ export class MemoryServerRepository implements ServerRepository {
     }
   }
 
+  async removeMember(serverId: string, email: string): Promise<boolean> {
+    const normalized = email.trim().toLowerCase();
+    const removed = this.members.get(serverId)?.delete(normalized) ?? false;
+    this.memberRoles.get(serverId)?.delete(normalized);
+    return removed;
+  }
+
   async getMemberRoles(
     serverId: string,
     email: string,
