@@ -13,7 +13,13 @@ import { Separator, Spinner, Text, XStack, YStack } from 'tamagui';
 
 import { workspaceApi } from '@/app/api';
 import type { ServerInvite } from '@/features/workspace/api/workspaceApi';
-import { errorMessage, type Session } from '@/shared/domain';
+import {
+  ACCOUNT_TIER_LABELS,
+  ASSIGNABLE_TIERS,
+  errorMessage,
+  type AccountTier,
+  type Session,
+} from '@/shared/domain';
 import {
   ActionButton,
   EmptyState,
@@ -24,12 +30,26 @@ import {
   TextField,
 } from '@/shared/ui/tamagui';
 
+type AssignableInviteTier = (typeof ASSIGNABLE_TIERS)[number];
+
 export type InvitedEmailEntry = {
   serverId: string;
   email: string;
+  tier?: AssignableInviteTier;
   invitedBy: string;
   createdAt: number;
 };
+
+const INVITE_ROLE_OPTIONS: ReadonlyArray<{
+  value: AssignableInviteTier;
+  label: string;
+}> = [
+  { value: 'member', label: ACCOUNT_TIER_LABELS.member },
+  ...ASSIGNABLE_TIERS.filter((t) => t !== 'member').map((tier) => ({
+    value: tier,
+    label: ACCOUNT_TIER_LABELS[tier],
+  })),
+];
 
 const EXPIRATION_OPTIONS = [
   { value: '24', label: 'Expira em 24 horas' },
@@ -66,9 +86,13 @@ export function InvitesTab({
   onNotify,
 }: Props) {
   const [inviteEmailInput, setInviteEmailInput] = useState('');
+  const [inviteEmailTier, setInviteEmailTier] =
+    useState<AssignableInviteTier>('member');
   const [addingEmail, setAddingEmail] = useState(false);
   const [inviteMaxUses, setInviteMaxUses] = useState('');
   const [inviteExpiresInHours, setInviteExpiresInHours] = useState('24');
+  const [inviteCodeTier, setInviteCodeTier] =
+    useState<AssignableInviteTier>('member');
   const [creatingInvite, setCreatingInvite] = useState(false);
   const [busyInviteCode, setBusyInviteCode] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -83,6 +107,7 @@ export function InvitesTab({
       session.token,
       activeServerId,
       email,
+      inviteEmailTier,
     );
     setAddingEmail(false);
     if (!res.ok) {
@@ -94,7 +119,10 @@ export function InvitesTab({
       ...prev.filter((item) => item.email !== res.data.invite.email),
     ]);
     setInviteEmailInput('');
-    onNotify(`E-mail ${email} adicionado à lista de convites.`);
+    setInviteEmailTier('member');
+    onNotify(
+      `E-mail ${email} convidado como ${ACCOUNT_TIER_LABELS[inviteEmailTier]} neste servidor.`,
+    );
   };
 
   const handleRemoveInvitedEmail = async (email: string) => {
@@ -127,7 +155,7 @@ export function InvitesTab({
     const res = await workspaceApi.createServerInvite(
       session.token,
       activeServerId,
-      { maxUses, expiresInHours },
+      { tier: inviteCodeTier, maxUses, expiresInHours },
     );
     setCreatingInvite(false);
     if (!res.ok) {
@@ -136,6 +164,7 @@ export function InvitesTab({
     }
     onInvitesChange((prev) => [res.data.invite, ...prev]);
     setInviteMaxUses('');
+    setInviteCodeTier('member');
     onNotify('Convite criado.');
   };
 
@@ -218,11 +247,12 @@ export function InvitesTab({
         </XStack>
 
         <form onSubmit={(e) => void handleAddInvitedEmail(e)}>
-          <XStack gap="$2" alignItems="center" flexWrap="wrap">
-            <YStack flex={1} minWidth={200}>
+          <XStack gap="$2" alignItems="flex-end" flexWrap="wrap">
+            <YStack flex={1.4} minWidth={200}>
               <TextField
                 id="server-invite-email"
                 compact
+                label="E-mail"
                 value={inviteEmailInput}
                 onChangeText={setInviteEmailInput}
                 placeholder="nome@empresa.com"
@@ -233,6 +263,18 @@ export function InvitesTab({
                     color="var(--text-muted)"
                     aria-hidden={true}
                   />
+                }
+              />
+            </YStack>
+            <YStack flex={1} minWidth={160}>
+              <SelectField
+                id="server-invite-email-tier"
+                compact
+                label="Cargo neste servidor"
+                value={inviteEmailTier}
+                options={INVITE_ROLE_OPTIONS}
+                onValueChange={(val) =>
+                  setInviteEmailTier(val as AssignableInviteTier)
                 }
               />
             </YStack>
@@ -279,6 +321,11 @@ export function InvitesTab({
                     >
                       {entry.email}
                     </Text>
+                    <StatusBadge
+                      tone={entry.tier === 'admin' ? 'accent' : 'neutral'}
+                    >
+                      {ACCOUNT_TIER_LABELS[entry.tier ?? 'member']}
+                    </StatusBadge>
                   </XStack>
                   <IconButton
                     size="xs"
@@ -346,6 +393,18 @@ export function InvitesTab({
                 value={inviteExpiresInHours}
                 options={EXPIRATION_OPTIONS}
                 onValueChange={setInviteExpiresInHours}
+              />
+            </YStack>
+            <YStack flex={1} minWidth={160}>
+              <SelectField
+                id="server-invite-code-tier"
+                compact
+                label="Cargo neste servidor"
+                value={inviteCodeTier}
+                options={INVITE_ROLE_OPTIONS}
+                onValueChange={(val) =>
+                  setInviteCodeTier(val as AssignableInviteTier)
+                }
               />
             </YStack>
             <ActionButton
@@ -432,6 +491,15 @@ export function InvitesTab({
                         </Text>
                         <StatusBadge tone={statusTone}>
                           {statusLabel}
+                        </StatusBadge>
+                        <StatusBadge
+                          tone={inv.tier === 'admin' ? 'accent' : 'neutral'}
+                        >
+                          {
+                            ACCOUNT_TIER_LABELS[
+                              (inv.tier ?? 'member') as AccountTier
+                            ]
+                          }
                         </StatusBadge>
                       </XStack>
                       <Text fontFamily="$body" fontSize="$2" color="$textMuted">

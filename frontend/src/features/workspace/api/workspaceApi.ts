@@ -286,7 +286,11 @@ export function createWorkspaceApi({ baseUrl }: { baseUrl: string }) {
     createServerInvite: (
       token: string,
       serverId: string,
-      body: CreateServerInviteInput = { maxUses: null, expiresInHours: 168 },
+      body: CreateServerInviteInput = {
+        tier: 'member',
+        maxUses: null,
+        expiresInHours: 168,
+      },
     ) =>
       request(
         baseUrl,
@@ -312,6 +316,9 @@ export function createWorkspaceApi({ baseUrl }: { baseUrl: string }) {
             z.object({
               serverId: z.string(),
               email: z.string(),
+              tier: z
+                .enum(['admin', 'developer', 'designer', 'tester', 'member'])
+                .default('member'),
               invitedBy: z.string(),
               createdAt: z.number(),
             }),
@@ -320,7 +327,12 @@ export function createWorkspaceApi({ baseUrl }: { baseUrl: string }) {
         { token },
       ),
 
-    addInvitedEmail: (token: string, serverId: string, email: string) =>
+    addInvitedEmail: (
+      token: string,
+      serverId: string,
+      email: string,
+      tier: 'admin' | 'developer' | 'designer' | 'tester' | 'member' = 'member',
+    ) =>
       request(
         baseUrl,
         `/api/servers/${encodeURIComponent(serverId)}/email-invites`,
@@ -328,11 +340,14 @@ export function createWorkspaceApi({ baseUrl }: { baseUrl: string }) {
           invite: z.object({
             serverId: z.string(),
             email: z.string(),
+            tier: z
+              .enum(['admin', 'developer', 'designer', 'tester', 'member'])
+              .default('member'),
             invitedBy: z.string(),
             createdAt: z.number(),
           }),
         }),
-        { method: 'POST', token, body: { email } },
+        { method: 'POST', token, body: { email, tier } },
       ),
 
     removeInvitedEmail: (token: string, serverId: string, email: string) =>

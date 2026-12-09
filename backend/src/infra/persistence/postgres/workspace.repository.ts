@@ -286,6 +286,7 @@ type ServerInviteDbRow = {
   code: string;
   server_id: string;
   created_by: string;
+  tier?: AccountTier | null;
   max_uses: number | null;
   uses: number;
   expires_at: string | number | null;
@@ -311,6 +312,9 @@ const toInvite = (row: ServerInviteDbRow): ServerInvite => ({
   code: row.code,
   serverId: row.server_id,
   createdBy: row.created_by,
+  tier: (row.tier && row.tier !== 'master'
+    ? row.tier
+    : 'member') as ServerInvite['tier'],
   maxUses: row.max_uses === null ? null : Number(row.max_uses),
   uses: Number(row.uses),
   expiresAt: row.expires_at === null ? null : Number(row.expires_at),
@@ -492,7 +496,7 @@ export class PgServerInviteRepository implements ServerInviteRepository {
 
   async listByServer(serverId: string): Promise<ServerInvite[]> {
     const { rows } = await this.db.query(
-      `SELECT code, server_id, created_by, max_uses, uses, expires_at, revoked, created_at
+      `SELECT code, server_id, created_by, tier, max_uses, uses, expires_at, revoked, created_at
        FROM server_invites
        WHERE server_id = $1
        ORDER BY created_at DESC`,
@@ -503,7 +507,7 @@ export class PgServerInviteRepository implements ServerInviteRepository {
 
   async getByCode(code: string): Promise<ServerInvite | undefined> {
     const { rows } = await this.db.query(
-      `SELECT code, server_id, created_by, max_uses, uses, expires_at, revoked, created_at
+      `SELECT code, server_id, created_by, tier, max_uses, uses, expires_at, revoked, created_at
        FROM server_invites
        WHERE code = $1`,
       [code.trim().toUpperCase()],
@@ -514,12 +518,13 @@ export class PgServerInviteRepository implements ServerInviteRepository {
 
   async create(invite: ServerInvite): Promise<ServerInvite> {
     await this.db.query(
-      `INSERT INTO server_invites (code, server_id, created_by, max_uses, uses, expires_at, revoked, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      `INSERT INTO server_invites (code, server_id, created_by, tier, max_uses, uses, expires_at, revoked, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
       [
         invite.code.toUpperCase(),
         invite.serverId,
         invite.createdBy,
+        invite.tier ?? 'member',
         invite.maxUses,
         invite.uses,
         invite.expiresAt,
@@ -547,7 +552,7 @@ export class PgServerInviteRepository implements ServerInviteRepository {
 
   async listInvitedEmails(serverId: string) {
     const { rows } = await this.db.query(
-      `SELECT server_id, email, invited_by, created_at
+      `SELECT server_id, email, tier, invited_by, created_at
        FROM server_email_invites
        WHERE server_id = $1
        ORDER BY created_at DESC`,
@@ -557,12 +562,14 @@ export class PgServerInviteRepository implements ServerInviteRepository {
       rows as Array<{
         server_id: string;
         email: string;
+        tier?: AccountTier | null;
         invited_by: string;
         created_at: string | number;
       }>
     ).map((r) => ({
       serverId: r.server_id,
       email: r.email,
+      tier: (r.tier && r.tier !== 'master' ? r.tier : 'member') as AccountTier,
       invitedBy: r.invited_by,
       createdAt: Number(r.created_at),
     }));
@@ -573,14 +580,19 @@ export class PgServerInviteRepository implements ServerInviteRepository {
     email: string,
     invitedBy: string,
     createdAt: number,
+    tier: AccountTier = 'member',
   ) {
     await this.db.query(
-      `INSERT INTO server_email_invites (server_id, email, invited_by, created_at)
-       VALUES ($1, $2, $3, $4)
-       ON CONFLICT (server_id, email) DO NOTHING`,
+      `INSERT INTO server_email_invites (server_id, email, tier, invited_by, created_at)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (server_id, email) DO UPDATE SET
+         tier = EXCLUDED.tier,
+         invited_by = EXCLUDED.invited_by,
+         created_at = EXCLUDED.created_at`,
       [
         serverId,
         email.trim().toLowerCase(),
+        tier,
         invitedBy.trim().toLowerCase(),
         createdAt,
       ],
@@ -609,5 +621,18 @@ export class PgServerInviteRepository implements ServerInviteRepository {
       [email.trim().toLowerCase()],
     );
     return (rows as Array<{ server_id: string }>).map((r) => r.server_id);
+  }
+
+  async invitedServerEntriesForEmail(email: string) {
+    const { rows } = await this.db.query(
+      `SELECT server_id, tier FROM server_email_invites WHERE LOWER(email) = $1`,
+      [email.trim().toLowerCase()],
+    );
+    return (
+      rows as Array<{ server_id: string; tier?: AccountTier | null }>
+    ).map((r) => ({
+      serverId: r.server_id,
+      tier: (r.tier && r.tier !== 'master' ? r.tier : 'member') as AccountTier,
+    }));
   }
 }

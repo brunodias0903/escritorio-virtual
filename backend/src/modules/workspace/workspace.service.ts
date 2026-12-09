@@ -146,14 +146,17 @@ export class WorkspaceService {
       (account ? this.resolveTier(account) === 'master' : false);
     if (isMaster) return ['master'];
 
-    if (serverId !== 'default' && this.deps.servers?.getMemberRoles) {
+    if (this.deps.servers?.getMemberRoles) {
       const roles = await this.deps.servers.getMemberRoles(
         serverId,
         claims.email,
       );
-      return roles
-        ? effectiveTiersOf(roles.tier, roles.secondaryTiers)
-        : ['member'];
+      if (roles) {
+        return effectiveTiersOf(roles.tier, roles.secondaryTiers);
+      }
+      if (serverId !== 'default') {
+        return ['member'];
+      }
     }
     if (account) return this.effectiveTiersOfAccount(account);
     return [claims.admin ? 'admin' : 'member'];
@@ -691,6 +694,10 @@ export class WorkspaceService {
         secondaryTiers: cleanSecondary,
         ...(nextRole !== undefined ? { role: nextRole } : {}),
       });
+      await this.deps.servers?.setMemberRoles?.(serverId, targetEmail, {
+        tier: input.tier,
+        secondaryTiers: cleanSecondary,
+      });
     }
 
     if (nextRole !== undefined && this.deps.desks) {
@@ -951,7 +958,9 @@ export class WorkspaceService {
   async createServerInvite(
     claims: SessionClaims,
     serverId: string,
-    input: CreateServerInviteInput,
+    input: Omit<CreateServerInviteInput, 'tier'> & {
+      tier?: CreateServerInviteInput['tier'];
+    },
   ): Promise<HttpResult<ServerInvite>> {
     if (!this.deps.invites || !this.deps.servers) {
       return httpFail(501, 'not_implemented');
@@ -980,6 +989,7 @@ export class WorkspaceService {
       code,
       serverId,
       createdBy: normalizeEmail(claims.email),
+      tier: input.tier ?? 'member',
       maxUses: input.maxUses ?? null,
       uses: 0,
       expiresAt,
@@ -1033,12 +1043,19 @@ export class WorkspaceService {
           return httpFail(403, 'server_member_limit_reached');
         }
       }
+      const invitedTier = invite.tier ?? 'member';
       await this.deps.servers.addMember(
         server.id,
         claims.email,
-        'member',
+        invitedTier === 'admin' ? 'owner' : 'member',
         this.now(),
       );
+      if (this.deps.servers.setMemberRoles && invitedTier !== 'member') {
+        await this.deps.servers.setMemberRoles(server.id, claims.email, {
+          tier: invitedTier,
+          secondaryTiers: [],
+        });
+      }
       await this.deps.invites.incrementUse(invite.code);
     }
     return ok(server);
@@ -1052,6 +1069,7 @@ export class WorkspaceService {
       Array<{
         serverId: string;
         email: string;
+        tier: AccountTier;
         invitedBy: string;
         createdAt: number;
       }>
@@ -1071,10 +1089,12 @@ export class WorkspaceService {
     claims: SessionClaims,
     serverId: string,
     emailRaw: string,
+    tier: AccountTier = 'member',
   ): Promise<
     HttpResult<{
       serverId: string;
       email: string;
+      tier: AccountTier;
       invitedBy: string;
       createdAt: number;
     }>
@@ -1091,6 +1111,7 @@ export class WorkspaceService {
     const srv = await this.deps.servers.get(serverId);
     if (!srv) return httpFail(404, 'server_not_found');
 
+    const safeTier: AccountTier = tier === 'master' ? 'member' : tier;
     const email = normalizeEmail(emailRaw);
     if (srv.maxPendingInvites !== null) {
       const existing = await this.deps.invites.listInvitedEmails(serverId);
@@ -1108,13 +1129,26 @@ export class WorkspaceService {
       email,
       normalizeEmail(claims.email),
       createdAt,
+      safeTier,
     );
     if (await this.deps.accounts.byEmail(email)) {
-      await this.deps.servers.addMember(serverId, email, 'member', createdAt);
+      await this.deps.servers.addMember(
+        serverId,
+        email,
+        safeTier === 'admin' ? 'owner' : 'member',
+        createdAt,
+      );
+      if (this.deps.servers.setMemberRoles) {
+        await this.deps.servers.setMemberRoles(serverId, email, {
+          tier: safeTier,
+          secondaryTiers: [],
+        });
+      }
     }
     return ok({
       serverId,
       email,
+      tier: safeTier,
       invitedBy: normalizeEmail(claims.email),
       createdAt,
     });

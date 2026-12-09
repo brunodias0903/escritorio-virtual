@@ -49,6 +49,7 @@ export interface ServerRepository {
 export type InvitedEmailEntry = {
   serverId: string;
   email: string;
+  tier: AccountTier;
   invitedBy: string;
   createdAt: number;
 };
@@ -65,10 +66,14 @@ export interface ServerInviteRepository {
     email: string,
     invitedBy: string,
     createdAt: number,
+    tier?: AccountTier,
   ): Promise<void>;
   removeInvitedEmail?(serverId: string, email: string): Promise<boolean>;
   isEmailInvited?(email: string): Promise<boolean>;
   invitedServersForEmail?(email: string): Promise<string[]>;
+  invitedServerEntriesForEmail?(
+    email: string,
+  ): Promise<Array<{ serverId: string; tier: AccountTier }>>;
 }
 
 export interface FeedbackRepository {

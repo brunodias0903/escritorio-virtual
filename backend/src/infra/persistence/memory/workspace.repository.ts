@@ -239,7 +239,7 @@ export class MemoryServerInviteRepository implements ServerInviteRepository {
   private readonly invites = new Map<string, ServerInvite>();
   private readonly emailInvites = new Map<
     string,
-    Map<string, { invitedBy: string; createdAt: number }>
+    Map<string, { invitedBy: string; createdAt: number; tier: AccountTier }>
   >();
 
   async listByServer(serverId: string): Promise<ServerInvite[]> {
@@ -280,6 +280,7 @@ export class MemoryServerInviteRepository implements ServerInviteRepository {
       .map(([email, meta]) => ({
         serverId,
         email,
+        tier: meta.tier,
         invitedBy: meta.invitedBy,
         createdAt: meta.createdAt,
       }))
@@ -291,11 +292,15 @@ export class MemoryServerInviteRepository implements ServerInviteRepository {
     email: string,
     invitedBy: string,
     createdAt: number,
+    tier: AccountTier = 'member',
   ) {
     const map =
       this.emailInvites.get(serverId) ??
-      new Map<string, { invitedBy: string; createdAt: number }>();
-    map.set(email.trim().toLowerCase(), { invitedBy, createdAt });
+      new Map<
+        string,
+        { invitedBy: string; createdAt: number; tier: AccountTier }
+      >();
+    map.set(email.trim().toLowerCase(), { invitedBy, createdAt, tier });
     this.emailInvites.set(serverId, map);
   }
 
@@ -319,6 +324,16 @@ export class MemoryServerInviteRepository implements ServerInviteRepository {
     const out: string[] = [];
     for (const [serverId, map] of this.emailInvites.entries()) {
       if (map.has(normalized)) out.push(serverId);
+    }
+    return out;
+  }
+
+  async invitedServerEntriesForEmail(email: string) {
+    const normalized = email.trim().toLowerCase();
+    const out: Array<{ serverId: string; tier: AccountTier }> = [];
+    for (const [serverId, map] of this.emailInvites.entries()) {
+      const entry = map.get(normalized);
+      if (entry) out.push({ serverId, tier: entry.tier });
     }
     return out;
   }

@@ -54,8 +54,20 @@ const setup = async () => {
   await servers.addMember('default', 'master@setter.app', 'owner');
   await servers.addMember('default', 'admin@setter.app', 'owner');
   await servers.addMember('default', 'dev@setter.app', 'member');
+  await servers.setMemberRoles('default', 'dev@setter.app', {
+    tier: 'developer',
+    secondaryTiers: [],
+  });
   await servers.addMember('default', 'tester@setter.app', 'member');
+  await servers.setMemberRoles('default', 'tester@setter.app', {
+    tier: 'tester',
+    secondaryTiers: [],
+  });
   await servers.addMember('default', 'designer@setter.app', 'member');
+  await servers.setMemberRoles('default', 'designer@setter.app', {
+    tier: 'designer',
+    secondaryTiers: [],
+  });
   const invites = new MemoryServerInviteRepository();
   const onDeskChanged = vi.fn<(desk: DeskInfo) => void>();
   const onUserModerated = vi.fn();
@@ -996,5 +1008,59 @@ describe('WorkspaceService', () => {
     expect(
       await service.removeServerMember(master, srvId, 'master@setter.app'),
     ).toMatchObject({ ok: false, status: 400, error: 'cannot_moderate_self' });
+  });
+
+  it('atribui o cargo escolhido no convite apenas ao servidor convidado', async () => {
+    const { service, servers, invites } = await setup();
+    const master = makeClaims('master@setter.app', true);
+    const s1 = await service.createServer(master, {
+      name: 'Srv 1',
+      description: '',
+      accentColor: '#5b6cff',
+      visibility: 'invite',
+    });
+    const s2 = await service.createServer(master, {
+      name: 'Srv 2',
+      description: '',
+      accentColor: '#31e0c1',
+      visibility: 'invite',
+    });
+    expect(s1.ok && s2.ok).toBe(true);
+    if (!s1.ok || !s2.ok) return;
+
+    const emailInvite = await service.addInvitedEmail(
+      master,
+      s1.value.id,
+      'tester@setter.app',
+      'admin',
+    );
+    expect(emailInvite).toMatchObject({
+      ok: true,
+      value: { email: 'tester@setter.app', tier: 'admin' },
+    });
+    expect(
+      await servers.getMemberRoles?.(s1.value.id, 'tester@setter.app'),
+    ).toEqual({ tier: 'admin', secondaryTiers: [] });
+    expect(
+      await servers.getMemberRoles?.('default', 'tester@setter.app'),
+    ).toEqual({ tier: 'tester', secondaryTiers: [] });
+
+    const codeInvite = await service.createServerInvite(master, s2.value.id, {
+      tier: 'developer',
+      maxUses: 2,
+      expiresInHours: 24,
+    });
+    expect(codeInvite.ok).toBe(true);
+    if (!codeInvite.ok) return;
+    await service.joinServerByInvite(
+      makeClaims('tester@setter.app'),
+      codeInvite.value.code,
+    );
+    expect(
+      await servers.getMemberRoles?.(s2.value.id, 'tester@setter.app'),
+    ).toEqual({ tier: 'developer', secondaryTiers: [] });
+    expect(
+      await invites.invitedServerEntriesForEmail?.('tester@setter.app'),
+    ).toEqual([{ serverId: s1.value.id, tier: 'admin' }]);
   });
 });

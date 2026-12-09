@@ -234,10 +234,20 @@ export const createContainer = async (
         ? serverInviteRepo.isEmailInvited(email)
         : Promise.resolve(false),
     onRegistered: async (email) => {
-      if (!serverInviteRepo.invitedServersForEmail) return;
-      const serverIds = await serverInviteRepo.invitedServersForEmail(email);
-      for (const sid of serverIds) {
-        await serverRepo.addMember(sid, email, 'member', Date.now());
+      const entries = serverInviteRepo.invitedServerEntriesForEmail
+        ? await serverInviteRepo.invitedServerEntriesForEmail(email)
+        : ((await serverInviteRepo.invitedServersForEmail?.(email)) ?? []).map(
+            (serverId) => ({ serverId, tier: 'member' as const }),
+          );
+      for (const { serverId: sid, tier } of entries) {
+        const role = tier === 'admin' ? 'owner' : 'member';
+        await serverRepo.addMember(sid, email, role, Date.now());
+        if (serverRepo.setMemberRoles && tier !== 'member') {
+          await serverRepo.setMemberRoles(sid, email, {
+            tier,
+            secondaryTiers: [],
+          });
+        }
       }
     },
     isPublicRegistrationOpen: async () =>

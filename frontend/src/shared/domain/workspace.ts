@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { ACCOUNT_TIERS, normalizeEmail, type AccountTier } from './auth';
+import {
+  ACCOUNT_TIERS,
+  ASSIGNABLE_TIERS,
+  normalizeEmail,
+  type AccountTier,
+} from './auth';
 
 // --- Permissões por tier (aceita 1 tier ou lista de tiers: principal + secundários) ---
 
@@ -491,6 +496,7 @@ export const ServerInviteSchema = z.object({
   code: z.string(),
   serverId: z.string(),
   createdBy: z.string(),
+  tier: z.enum(ASSIGNABLE_TIERS).default('member'),
   maxUses: z.number().int().min(1).nullable(),
   uses: z.number().int().min(0),
   expiresAt: z.number().nullable(),
@@ -500,6 +506,7 @@ export const ServerInviteSchema = z.object({
 export type ServerInvite = z.infer<typeof ServerInviteSchema>;
 
 export const CreateServerInviteSchema = z.object({
+  tier: z.enum(ASSIGNABLE_TIERS).optional().default('member'),
   maxUses: z.number().int().min(1).max(500).nullable().optional().default(null),
   expiresInHours: z
     .number()
@@ -525,3 +532,9 @@ export const ServerMemberEmailSchema = z.object({
   email: z.string().trim().email('Informe um e-mail válido.').max(160),
 });
 export type ServerMemberEmailInput = z.infer<typeof ServerMemberEmailSchema>;
+
+export const AddInvitedEmailSchema = z.object({
+  email: z.string().trim().email('Informe um e-mail válido.').max(160),
+  tier: z.enum(ASSIGNABLE_TIERS).optional().default('member'),
+});
+export type AddInvitedEmailInput = z.infer<typeof AddInvitedEmailSchema>;

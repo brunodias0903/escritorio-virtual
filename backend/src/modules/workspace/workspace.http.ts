@@ -1,4 +1,5 @@
 import {
+  AddInvitedEmailSchema,
   CreateChannelConfigSchema,
   CreateFeedbackCommentSchema,
   CreateFeedbackSchema,
@@ -6,7 +7,6 @@ import {
   CreateServerSchema,
   JoinServerInviteSchema,
   ModerateAccountSchema,
-  RegisterEligibilitySchema,
   ReorderChannelsSchema,
   ServerMemberEmailSchema,
   UpdateAccountRolesSchema,
@@ -336,10 +336,15 @@ export const handleWorkspaceRoutes = async (
       );
     }
     if (method === 'POST') {
-      const parsed = RegisterEligibilitySchema.safeParse(body);
+      const parsed = AddInvitedEmailSchema.safeParse(body);
       if (!parsed.success) return error(400, 'invalid_request');
       return respond(
-        await workspace.addInvitedEmail(claims, serverId, parsed.data.email),
+        await workspace.addInvitedEmail(
+          claims,
+          serverId,
+          parsed.data.email,
+          parsed.data.tier,
+        ),
         (invite) => json(201, { invite }),
       );
     }

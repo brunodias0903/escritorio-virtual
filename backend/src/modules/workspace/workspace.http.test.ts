@@ -874,6 +874,7 @@ describe('handleWorkspaceRoutes', () => {
       code: 'ABCD1234',
       serverId: 'srv-1',
       createdBy: 'a@x',
+      tier: 'member',
       maxUses: 5,
       uses: 0,
       expiresAt: null,
