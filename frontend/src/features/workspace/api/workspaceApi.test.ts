@@ -280,5 +280,12 @@ describe('workspaceApi', () => {
     expect((await api.removeServerMember('tok', 'srv-1', 'a@b.com')).ok).toBe(
       true,
     );
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ sent: 2, failed: 0 }), { status: 200 }),
+    );
+    expect((await api.notifyPendingInvitedEmails('tok', 'srv-1')).ok).toBe(
+      true,
+    );
   });
 });

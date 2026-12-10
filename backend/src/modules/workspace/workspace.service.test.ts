@@ -1063,4 +1063,72 @@ describe('WorkspaceService', () => {
       await invites.invitedServerEntriesForEmail?.('tester@setter.app'),
     ).toEqual([{ serverId: s1.value.id, tier: 'admin' }]);
   });
+
+  it('envia e-mail ao convidar e notifica apenas convidados pendentes', async () => {
+    const { accounts, channels, desks, servers, invites } = await setup();
+    const sentMails: Array<{ to: string; subject: string; text: string }> = [];
+    const mailService = new WorkspaceService({
+      settings: new MemoryServerSettingsRepository(),
+      feedback: new MemoryFeedbackRepository(),
+      channels,
+      accounts,
+      servers,
+      invites,
+      desks,
+      mailer: {
+        send: async (mail) => {
+          sentMails.push(mail);
+        },
+      },
+      appUrl: 'https://escritorio-virtual.dev.br',
+      adminEmails: ['master@setter.app'],
+    });
+    const master = makeClaims('master@setter.app', true);
+    const created = await mailService.createServer(master, {
+      name: 'Getter S.A.',
+      description: '',
+      accentColor: '#5b6cff',
+      visibility: 'invite',
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const srvId = created.value.id;
+
+    // Convite para quem ainda não tem conta: avisa que está habilitado para cadastro
+    await mailService.addInvitedEmail(
+      master,
+      srvId,
+      'novo@empresa.com',
+      'member',
+    );
+    expect(sentMails[0]?.to).toBe('novo@empresa.com');
+    expect(sentMails[0]?.subject).toContain('criar sua conta');
+    expect(sentMails[0]?.text).toContain('habilitado para criar sua conta');
+
+    // Convite para quem já tem conta: avisa que a conta foi convidada
+    await mailService.addInvitedEmail(master, srvId, 'dev@setter.app', 'admin');
+    expect(sentMails[1]?.to).toBe('dev@setter.app');
+    expect(sentMails[1]?.subject).toContain('Getter S.A.');
+    expect(sentMails[1]?.text).toContain('Sua conta');
+
+    // Convite já salvo no banco para quem ainda não criou conta -> notifica apenas pendentes
+    await invites.addInvitedEmail(
+      srvId,
+      'antigo-pendente@empresa.com',
+      'master@setter.app',
+      1,
+      'tester',
+    );
+    const pendingRes = await mailService.notifyPendingInvitedEmails(
+      master,
+      srvId,
+    );
+    expect(pendingRes).toEqual({ ok: true, value: { sent: 2, failed: 0 } });
+    expect(
+      sentMails
+        .slice(2)
+        .map((m) => m.to)
+        .sort(),
+    ).toEqual(['antigo-pendente@empresa.com', 'novo@empresa.com']);
+  });
 });

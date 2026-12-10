@@ -1,6 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   ACCOUNT_TIERS,
+  ACCOUNT_TIER_LABELS,
+  APP_NAME,
   CHANNEL_NAME_PATTERN,
   canAttachFeedbackMr,
   canCreateServer,
@@ -39,6 +41,7 @@ import type {
   LocalAccount,
   LocalAccountRepository,
 } from '../auth/auth.repository.js';
+import type { Mailer } from '../auth/mailer.js';
 import type { SessionClaims } from '../auth/token.js';
 import type { ChannelRepository, ChannelRow } from '../chat/chat.repository.js';
 import type { DeskService } from '../desks/desks.service.js';
@@ -68,6 +71,8 @@ type Deps = {
   servers?: ServerRepository;
   invites?: ServerInviteRepository;
   desks?: DeskService;
+  mailer?: Mailer;
+  appUrl?: string;
   adminEmails?: string[];
   getOnlinePlayers?: () => readonly OnlinePlayerSummary[];
   onChannelsChanged?: (serverId?: string) => void;
@@ -1132,7 +1137,8 @@ export class WorkspaceService {
       createdAt,
       safeTier,
     );
-    if (await this.deps.accounts.byEmail(email)) {
+    const existingAccount = await this.deps.accounts.byEmail(email);
+    if (existingAccount) {
       await this.deps.servers.addMember(
         serverId,
         email,
@@ -1146,6 +1152,12 @@ export class WorkspaceService {
         });
       }
     }
+    await this.sendInviteEmail(
+      email,
+      srv.name,
+      safeTier,
+      Boolean(existingAccount),
+    );
     return ok({
       serverId,
       email,
@@ -1153,6 +1165,99 @@ export class WorkspaceService {
       invitedBy: normalizeEmail(claims.email),
       createdAt,
     });
+  }
+
+  private escapeHtml(value: string): string {
+    return value
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
+  }
+
+  private async sendInviteEmail(
+    email: string,
+    serverName: string,
+    tier: AccountTier,
+    hasAccount: boolean,
+  ): Promise<boolean> {
+    if (!this.deps.mailer) return false;
+    const roleLabel = ACCOUNT_TIER_LABELS[tier];
+    const url = this.deps.appUrl?.trim() ?? '';
+    const safeServer = this.escapeHtml(serverName);
+    const safeRole = this.escapeHtml(roleLabel);
+    const safeApp = this.escapeHtml(APP_NAME);
+    const safeUrl = url ? this.escapeHtml(url) : '';
+
+    const subject = hasAccount
+      ? `Você foi convidado para o servidor ${serverName} — ${APP_NAME}`
+      : `Convite para criar sua conta no ${APP_NAME} (${serverName})`;
+
+    const text = hasAccount
+      ? [
+          `Olá!`,
+          '',
+          `Sua conta (${email}) foi convidada para participar do servidor "${serverName}" com o cargo ${roleLabel}.`,
+          ...(url ? ['', `Acesse em: ${url}`] : []),
+        ].join('\n')
+      : [
+          `Olá!`,
+          '',
+          `Você foi convidado para o servidor "${serverName}" no ${APP_NAME} (cargo: ${roleLabel}) e já está habilitado para criar sua conta usando o e-mail ${email}.`,
+          ...(url
+            ? ['', `Acesse ${url} e clique em "Cadastre-se" para começar.`]
+            : []),
+        ].join('\n');
+
+    const html = hasAccount
+      ? `<p>Olá!</p>
+<p>Sua conta (<b>${this.escapeHtml(email)}</b>) foi convidada para participar do servidor <b>${safeServer}</b> com o cargo <b>${safeRole}</b>.</p>
+${safeUrl ? `<p><a href="${safeUrl}">Acessar ${safeApp}</a></p>` : ''}`
+      : `<p>Olá!</p>
+<p>Você foi convidado para o servidor <b>${safeServer}</b> no <b>${safeApp}</b> (cargo: <b>${safeRole}</b>) e já está habilitado para criar sua conta usando este e-mail (<b>${this.escapeHtml(email)}</b>).</p>
+${safeUrl ? `<p>Acesse <a href="${safeUrl}">${safeUrl}</a> e clique em <b>Cadastre-se</b> para começar.</p>` : ''}`;
+
+    try {
+      await this.deps.mailer.send({ to: email, subject, text, html });
+      return true;
+    } catch (error) {
+      console.error('[e-mail] convite falhou:', (error as Error).message);
+      return false;
+    }
+  }
+
+  async notifyPendingInvitedEmails(
+    claims: SessionClaims,
+    serverId: string,
+  ): Promise<HttpResult<{ sent: number; failed: number }>> {
+    if (!this.deps.invites?.listInvitedEmails || !this.deps.servers) {
+      return httpFail(501, 'not_implemented');
+    }
+    const actorTiers = await this.tiersOf(claims, serverId);
+    if (!canManageServer(actorTiers)) return httpFail(403, 'forbidden');
+    const srv = await this.deps.servers.get(serverId);
+    if (!srv) return httpFail(404, 'server_not_found');
+
+    const entries = await this.deps.invites.listInvitedEmails(serverId);
+    let sent = 0;
+    let failed = 0;
+    for (const entry of entries) {
+      const account = await this.deps.accounts.byEmail(entry.email);
+      const isMember = account
+        ? await this.deps.servers.isMember(serverId, entry.email)
+        : false;
+      if (account && isMember) continue;
+      const okSend = await this.sendInviteEmail(
+        entry.email,
+        srv.name,
+        entry.tier ?? 'member',
+        Boolean(account),
+      );
+      if (okSend) sent += 1;
+      else failed += 1;
+    }
+    return ok({ sent, failed });
   }
 
   async removeInvitedEmail(

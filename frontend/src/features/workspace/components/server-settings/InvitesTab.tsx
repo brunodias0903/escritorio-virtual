@@ -6,6 +6,7 @@ import {
   Mail,
   MailPlus,
   Plus,
+  Send,
   Trash2,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -89,6 +90,7 @@ export function InvitesTab({
   const [inviteEmailTier, setInviteEmailTier] =
     useState<AssignableInviteTier>('member');
   const [addingEmail, setAddingEmail] = useState(false);
+  const [notifyingPending, setNotifyingPending] = useState(false);
   const [inviteMaxUses, setInviteMaxUses] = useState('');
   const [inviteExpiresInHours, setInviteExpiresInHours] = useState('24');
   const [inviteCodeTier, setInviteCodeTier] =
@@ -140,6 +142,31 @@ export function InvitesTab({
       prev.filter((item) => item.email !== email),
     );
     onNotify(`Convite de ${email} removido.`);
+  };
+
+  const handleNotifyPending = async () => {
+    setNotifyingPending(true);
+    onError('');
+    const res = await workspaceApi.notifyPendingInvitedEmails(
+      session.token,
+      activeServerId,
+    );
+    setNotifyingPending(false);
+    if (!res.ok) {
+      onError(errorMessage(res.error));
+      return;
+    }
+    if (res.data.sent === 0 && res.data.failed === 0) {
+      onNotify('Nenhum convite pendente para notificar neste servidor.');
+    } else if (res.data.failed > 0) {
+      onError(
+        `Enviados: ${res.data.sent}. Falharam: ${res.data.failed}. Confira a configuração SMTP.`,
+      );
+    } else {
+      onNotify(
+        `E-mail de convite enviado para ${res.data.sent} convidado(s) pendente(s).`,
+      );
+    }
   };
 
   const handleCreateInvite = async (e: FormEvent) => {
@@ -293,6 +320,20 @@ export function InvitesTab({
         {invitedEmails.length > 0 ? (
           <>
             <Separator flex={0} width="100%" borderColor="$borderSubtle" />
+            <XStack alignItems="center" justifyContent="space-between" gap="$2">
+              <Text fontFamily="$body" fontSize="$2" color="$textMuted">
+                Convidados ({invitedEmails.length})
+              </Text>
+              <ActionButton
+                variant="secondary"
+                size="sm"
+                loading={notifyingPending}
+                icon={<Send size={13} aria-hidden={true} />}
+                onPress={() => void handleNotifyPending()}
+              >
+                Notificar pendentes
+              </ActionButton>
+            </XStack>
             <YStack gap="$1.5">
               {invitedEmails.map((entry) => (
                 <XStack

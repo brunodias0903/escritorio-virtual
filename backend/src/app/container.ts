@@ -293,6 +293,11 @@ export const createContainer = async (
   office.replaceRemote(await cluster.remotePlayers());
   office.syncDesks(await desks.list());
 
+  const appUrl =
+    config.allowedOrigins.find(
+      (origin) => origin.startsWith('http') && !origin.includes('*'),
+    ) ?? '';
+
   const workspace = new WorkspaceService({
     settings: serverSettings,
     feedback: feedbackRepo,
@@ -301,6 +306,8 @@ export const createContainer = async (
     servers: serverRepo,
     invites: serverInviteRepo,
     desks,
+    mailer,
+    appUrl,
     adminEmails: config.adminEmails,
     getOnlinePlayers: () => office.everyone(),
     onChannelsChanged: (serverId) => {

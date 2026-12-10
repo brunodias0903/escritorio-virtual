@@ -321,6 +321,20 @@ export const handleWorkspaceRoutes = async (
     );
   }
 
+  const notifyPendingMatch =
+    /^\/api\/servers\/([^/]+)\/email-invites\/notify-pending$/.exec(path);
+  if (notifyPendingMatch) {
+    if (method !== 'POST') return error(405, 'method_not_allowed');
+    const token = bearer(req.authorization);
+    const claims = token ? await auth.authenticate(token) : null;
+    if (!claims) return error(401, 'unauthorized');
+    const serverId = decodeURIComponent(notifyPendingMatch[1]!);
+    return respond(
+      await workspace.notifyPendingInvitedEmails(claims, serverId),
+      (out) => json(200, out),
+    );
+  }
+
   const emailInvitesMatch = /^\/api\/servers\/([^/]+)\/email-invites$/.exec(
     path,
   );

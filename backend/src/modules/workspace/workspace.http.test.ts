@@ -406,6 +406,32 @@ describe('handleWorkspaceRoutes', () => {
     expect(banned?.status).toBe(200);
     expect(await desks.list()).toEqual([]);
     expect(await auth.authenticate(devToken)).toBeNull();
+
+    // Rotas HTTP de convite pendente e membros por servidor
+    const notifyRes = await handleWorkspaceRoutes(auth, workspace, {
+      method: 'POST',
+      path: '/api/servers/default/email-invites/notify-pending',
+      authorization: `Bearer ${masterToken}`,
+      body: undefined,
+      ip: '127.0.0.1',
+    });
+    expect(notifyRes?.status).toBe(200);
+    const addMemberRes = await handleWorkspaceRoutes(auth, workspace, {
+      method: 'POST',
+      path: '/api/servers/default/members',
+      authorization: `Bearer ${masterToken}`,
+      body: { email: 'novo@setter.app' },
+      ip: '127.0.0.1',
+    });
+    expect(addMemberRes?.status).toBe(404);
+    const delMemberRes = await handleWorkspaceRoutes(auth, workspace, {
+      method: 'DELETE',
+      path: '/api/servers/default/members/dev%40setter.app',
+      authorization: `Bearer ${masterToken}`,
+      body: undefined,
+      ip: '127.0.0.1',
+    });
+    expect(delMemberRes?.status).toBe(404);
   });
 
   it('exercita PgServerSettingsRepository e PgFeedbackRepository com SqlClient mock', async () => {

@@ -358,6 +358,14 @@ export function createWorkspaceApi({ baseUrl }: { baseUrl: string }) {
         { method: 'DELETE', token },
       ),
 
+    notifyPendingInvitedEmails: (token: string, serverId: string) =>
+      request(
+        baseUrl,
+        `/api/servers/${encodeURIComponent(serverId)}/email-invites/notify-pending`,
+        z.object({ sent: z.number(), failed: z.number() }),
+        { method: 'POST', token },
+      ),
+
     addServerMember: (token: string, serverId: string, email: string) =>
       request(
         baseUrl,
