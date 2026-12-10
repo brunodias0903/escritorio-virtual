@@ -8,6 +8,7 @@ let baseUrl = '';
 const routes = [];
 let loginUser = '';
 let loginPass = '';
+let assertClean = false;
 
 for (let i = 0; i < args.length; i++) {
   const arg = args[i];
@@ -15,6 +16,8 @@ for (let i = 0; i < args.length; i++) {
     loginUser = args[++i];
   } else if (arg === '--login-pass' && args[i + 1]) {
     loginPass = args[++i];
+  } else if (arg === '--assert') {
+    assertClean = true;
   } else if (!baseUrl && /^https?:\/\//i.test(arg)) {
     baseUrl = arg.replace(/\/+$/, '');
   } else if (arg) {
@@ -543,6 +546,32 @@ async function runAudit() {
     ),
   );
   console.log(`Audit complete. Report written to ${reportPath}`);
+
+  if (assertClean) {
+    const failures = results.filter(
+      (r) =>
+        r.horizontalOverflow ||
+        r.smallInputsCount > 0 ||
+        r.clippedTextsCount > 0,
+    );
+    if (failures.length > 0) {
+      console.error(
+        'Mobile QA assertions failed:',
+        JSON.stringify(
+          failures.map((f) => ({
+            viewport: f.viewport,
+            state: f.state,
+            horizontalOverflow: f.horizontalOverflow,
+            smallInputsCount: f.smallInputsCount,
+            clippedTextsCount: f.clippedTextsCount,
+          })),
+          null,
+          2,
+        ),
+      );
+      process.exit(1);
+    }
+  }
 }
 
 runAudit().catch((err) => {

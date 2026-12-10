@@ -25,6 +25,9 @@
     "format:check": "prettier --check . && pnpm --dir backend format:check && pnpm --dir frontend format:check",
     "typecheck": "pnpm --dir backend typecheck && pnpm --dir frontend typecheck",
     "test": "pnpm --dir backend test && pnpm --dir frontend test",
+    "qa:mobile": "node .agents/skills/pwa-mobile-qa/scripts/mobile-audit.mjs",
+    "qa:desktop": "node .agents/skills/responsive-web-qa/scripts/desktop-audit.mjs",
+    "qa:ui": "node scripts/qa-ui.mjs",
     "quality": "prettier --check . && pnpm --dir backend quality && pnpm --dir frontend quality"
   },
   "devDependencies": {

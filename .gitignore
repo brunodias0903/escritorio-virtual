@@ -30,10 +30,12 @@ Thumbs.db
 
 # AI Tools
 .cursor
-.claude
+.claude/*
+!.claude/skills/
 .kiro
 .codex
 .openai
 
-# Mobile QA audit artifacts
+# Mobile & Desktop QA audit artifacts
 audit-mobile-output/
+audit-desktop-output/

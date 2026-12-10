@@ -233,3 +233,40 @@ jobs:
             VERSION=${{ github.sha }}
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend
+
+  ui-qa:
+    name: UI & Responsive QA
+    needs: [root-format, backend, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+
+      - name: Install root, backend and frontend dependencies
+        run: pnpm install:all
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run Mobile & Desktop/Tablet QA audits
+        run: pnpm qa:ui
+
+      - name: Upload UI QA artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-qa-reports
+          retention-days: 7
+          if-no-files-found: ignore
+          path: |
+            audit-mobile-output/
+            audit-desktop-output/
