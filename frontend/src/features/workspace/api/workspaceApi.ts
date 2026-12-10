@@ -172,18 +172,28 @@ export function createWorkspaceApi({ baseUrl }: { baseUrl: string }) {
         { method: 'PUT', token, body },
       ),
 
-    listFeedback: (token: string) =>
-      request(
+    listFeedback: (
+      token: string,
+      serverId?: string,
+      scope?: 'server' | 'all',
+    ) => {
+      const base = withServer('/api/feedback', serverId);
+      const path =
+        scope === 'all'
+          ? `${base}${base.includes('?') ? '&' : '?'}scope=all`
+          : base;
+      return request(
         baseUrl,
-        '/api/feedback',
+        path,
         z.object({ items: z.array(FeedbackItemSchema) }),
         { token },
-      ),
+      );
+    },
 
-    createFeedback: (token: string, body: CreateFeedback) =>
+    createFeedback: (token: string, body: CreateFeedback, serverId?: string) =>
       request(
         baseUrl,
-        '/api/feedback',
+        withServer('/api/feedback', serverId),
         z.object({ item: FeedbackItemSchema }),
         { method: 'POST', token, body },
       ),

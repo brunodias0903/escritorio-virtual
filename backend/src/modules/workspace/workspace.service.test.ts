@@ -167,13 +167,21 @@ describe('WorkspaceService', () => {
     const designerList = await service.listFeedback(
       makeClaims('designer@setter.app'),
     );
-    expect(designerList[0]?.mrUrl).toBeUndefined();
+    expect(designerList.ok).toBe(true);
+    if (designerList.ok) {
+      expect(designerList.value[0]?.mrUrl).toBeUndefined();
+    }
 
     // Tester enxerga o link da MR e pode marcar como concluída
     const testerList = await service.listFeedback(
       makeClaims('tester@setter.app'),
     );
-    expect(testerList[0]?.mrUrl).toBe('https://github.com/org/repo/pull/42');
+    expect(testerList.ok).toBe(true);
+    if (testerList.ok) {
+      expect(testerList.value[0]?.mrUrl).toBe(
+        'https://github.com/org/repo/pull/42',
+      );
+    }
 
     // Developer NÃO pode marcar como concluída (só master, admin, tester)
     const devDone = await service.updateFeedback(
@@ -1139,5 +1147,116 @@ describe('WorkspaceService', () => {
         .map((m) => m.to)
         .sort(),
     ).toEqual(['antigo-pendente@empresa.com', 'novo@empresa.com']);
+  });
+
+  it('isola feedback por servidor e libera listagem global apenas para cargos especiais', async () => {
+    const { service, servers, accounts } = await setup();
+    await accounts.create({
+      email: 'member@setter.app',
+      nickname: 'member',
+      fullName: 'Membro Comum',
+      role: 'Membro',
+      tier: 'member',
+      passwordHash: 'h',
+      emailVerified: true,
+      emailMarketingOptIn: true,
+      uiTheme: null,
+      createdAt: 1,
+    });
+
+    const master = makeClaims('master@setter.app', true);
+    const createdSrv = await service.createServer(master, {
+      name: 'Outro Servidor',
+      description: '',
+      accentColor: '#3b82f6',
+      visibility: 'invite',
+    });
+    expect(createdSrv.ok).toBe(true);
+    if (!createdSrv.ok) return;
+    const srv2 = createdSrv.value.id;
+    await servers.addMember(srv2, 'member@setter.app', 'member');
+
+    const fbDefault = await service.createFeedback(
+      master,
+      {
+        kind: 'suggestion',
+        title: 'Melhoria no padrão',
+        description: 'Apenas no servidor padrão',
+      },
+      'default',
+    );
+    expect(fbDefault.ok).toBe(true);
+
+    const fbDefault2 = await service.createFeedback(
+      master,
+      {
+        kind: 'question',
+        title: 'Dúvida no padrão',
+        description: 'Segunda entrada no padrão',
+      },
+      'default',
+    );
+    expect(fbDefault2.ok).toBe(true);
+
+    const fbSrv2 = await service.createFeedback(
+      makeClaims('member@setter.app'),
+      {
+        kind: 'bug',
+        title: 'Bug no outro servidor',
+        description: 'Apenas no servidor 2',
+      },
+      srv2,
+    );
+    expect(fbSrv2.ok).toBe(true);
+
+    // Listagem por servidor retorna apenas tickets daquele servidor
+    const defaultOnly = await service.listFeedback(master, 'default', 'server');
+    expect(defaultOnly.ok).toBe(true);
+    if (defaultOnly.ok) {
+      expect(defaultOnly.value.map((it) => it.title).sort()).toEqual([
+        'Dúvida no padrão',
+        'Melhoria no padrão',
+      ]);
+    }
+
+    const srv2Only = await service.listFeedback(
+      makeClaims('member@setter.app'),
+      srv2,
+      'server',
+    );
+    expect(srv2Only.ok).toBe(true);
+    if (srv2Only.ok) {
+      expect(srv2Only.value.map((it) => it.title)).toEqual([
+        'Bug no outro servidor',
+      ]);
+      expect(srv2Only.value[0]?.serverName).toBe('Outro Servidor');
+    }
+
+    // Membro comum NÃO pode listar feedback global
+    const memberGlobal = await service.listFeedback(
+      makeClaims('member@setter.app'),
+      srv2,
+      'all',
+    );
+    expect(memberGlobal).toEqual({
+      ok: false,
+      status: 403,
+      error: 'forbidden',
+    });
+
+    // Cargos especiais (master, developer, tester, etc.) podem listar todos
+    const devGlobal = await service.listFeedback(
+      makeClaims('dev@setter.app'),
+      'default',
+      'all',
+    );
+    expect(devGlobal.ok).toBe(true);
+    if (devGlobal.ok) {
+      expect(devGlobal.value.map((it) => it.title).sort()).toEqual([
+        'Bug no outro servidor',
+        'Dúvida no padrão',
+        'Melhoria no padrão',
+      ]);
+    }
   });
 });

@@ -87,6 +87,8 @@ export class PgServerSettingsRepository implements ServerSettingsRepository {
 
 type FeedbackDbRow = {
   id: string;
+  server_id?: string | null;
+  server_name?: string | null;
   ticket_key?: string | null;
   kind: FeedbackKind;
   title: string;
@@ -125,6 +127,8 @@ const toItem = (
   comments: FeedbackComment[],
 ): FeedbackItem => ({
   id: row.id,
+  serverId: row.server_id ?? 'default',
+  ...(row.server_name ? { serverName: row.server_name } : {}),
   ticketKey: row.ticket_key ?? `EV-${row.id.slice(0, 6).toUpperCase()}`,
   kind: row.kind,
   title: row.title,
@@ -146,12 +150,23 @@ export class PgFeedbackRepository implements FeedbackRepository {
     this.db = db;
   }
 
-  async list(): Promise<FeedbackItem[]> {
+  async list(serverId?: string): Promise<FeedbackItem[]> {
     const [itemsRes, commentsRes] = await Promise.all([
-      this.db.query(
-        `SELECT id, ticket_key, kind, title, description, status, author_email, author_name, mr_url, created_at, updated_at, updated_by
-         FROM feedback_items ORDER BY updated_at DESC LIMIT 200`,
-      ),
+      serverId
+        ? this.db.query(
+            `SELECT f.id, f.server_id, COALESCE(s.name, f.server_id) AS server_name, f.ticket_key, f.kind, f.title, f.description, f.status, f.author_email, f.author_name, f.mr_url, f.created_at, f.updated_at, f.updated_by
+             FROM feedback_items f
+             LEFT JOIN servers s ON s.id = f.server_id
+             WHERE f.server_id = $1
+             ORDER BY f.updated_at DESC LIMIT 200`,
+            [serverId],
+          )
+        : this.db.query(
+            `SELECT f.id, f.server_id, COALESCE(s.name, f.server_id) AS server_name, f.ticket_key, f.kind, f.title, f.description, f.status, f.author_email, f.author_name, f.mr_url, f.created_at, f.updated_at, f.updated_by
+             FROM feedback_items f
+             LEFT JOIN servers s ON s.id = f.server_id
+             ORDER BY f.updated_at DESC LIMIT 200`,
+          ),
       this.db.query(
         `SELECT id, feedback_id, author_email, author_name, author_tier, body, created_at
          FROM feedback_comments ORDER BY created_at ASC`,
@@ -172,8 +187,10 @@ export class PgFeedbackRepository implements FeedbackRepository {
 
   async get(id: string): Promise<FeedbackItem | undefined> {
     const { rows } = await this.db.query(
-      `SELECT id, ticket_key, kind, title, description, status, author_email, author_name, mr_url, created_at, updated_at, updated_by
-       FROM feedback_items WHERE id = $1`,
+      `SELECT f.id, f.server_id, COALESCE(s.name, f.server_id) AS server_name, f.ticket_key, f.kind, f.title, f.description, f.status, f.author_email, f.author_name, f.mr_url, f.created_at, f.updated_at, f.updated_by
+       FROM feedback_items f
+       LEFT JOIN servers s ON s.id = f.server_id
+       WHERE f.id = $1`,
       [id],
     );
     const row = rows[0] as FeedbackDbRow | undefined;
@@ -200,11 +217,12 @@ export class PgFeedbackRepository implements FeedbackRepository {
       item.ticketKey = ticketKey;
     }
     await this.db.query(
-      `INSERT INTO feedback_items (id, ticket_key, kind, title, description, status, author_email, author_name, mr_url, created_at, updated_at, updated_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      `INSERT INTO feedback_items (id, ticket_key, server_id, kind, title, description, status, author_email, author_name, mr_url, created_at, updated_at, updated_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
       [
         item.id,
         ticketKey,
+        item.serverId ?? 'default',
         item.kind,
         item.title,
         item.description,

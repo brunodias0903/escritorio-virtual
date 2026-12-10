@@ -10,6 +10,7 @@ import {
   Copy,
   FlaskConical,
   GitBranch,
+  Globe,
   HelpCircle,
   Lightbulb,
   Link2,
@@ -19,7 +20,9 @@ import {
   Mic,
   Plus,
   RotateCcw,
+  Search,
   Send,
+  Server,
   Smartphone,
   Wrench,
 } from 'lucide-react';
@@ -44,9 +47,11 @@ import {
   canProgressFeedback,
   canResolveFeedback,
   canSeeFeedbackMr,
+  canViewGlobalFeedback,
   effectiveTiersOf,
   errorMessage,
   suggestedFeedbackBranch,
+  type AccountTier,
   type FeedbackItem,
   type FeedbackKind,
   type FeedbackStatus,
@@ -66,6 +71,10 @@ import {
 
 type Props = {
   session: Session;
+  serverId?: string;
+  serverName?: string;
+  serverTiers?: readonly AccountTier[];
+  initialScope?: 'server' | 'all';
   onClose: () => void;
   onNotify: (msg: string) => void;
 };
@@ -111,22 +120,39 @@ const renderKindIcon = (kind: FeedbackKind, size = 13): ReactNode => {
 /**
  * Central de Ajuda e Feedback em Tamagui (`Dialog`, `Tabs`, `Accordion`, `Card`) com ícones Lucide.
  */
-export function HelpFeedbackModal({ session, onClose, onNotify }: Props) {
+export function HelpFeedbackModal({
+  session,
+  serverId = 'default',
+  serverName,
+  serverTiers,
+  initialScope = 'server',
+  onClose,
+  onNotify,
+}: Props) {
   const { t } = useI18n();
-  const tiers = effectiveTiersOf(
-    session.user.tier ?? 'tester',
-    session.user.secondaryTiers,
-  );
+  const tiers =
+    serverTiers ??
+    effectiveTiersOf(
+      session.user.tier ?? 'tester',
+      session.user.secondaryTiers,
+    );
+  const canGlobal = canViewGlobalFeedback(tiers);
   const showMr = canSeeFeedbackMr(tiers);
   const canEditMr = canAttachFeedbackMr(tiers);
   const canResolve = canResolveFeedback(tiers);
   const canProgress = canProgressFeedback(tiers);
 
   const [tab, setTab] = useState<Tab>('feedback');
+  const [scope, setScope] = useState<'server' | 'all'>(
+    canGlobal && initialScope === 'all' ? 'all' : 'server',
+  );
   const [items, setItems] = useState<FeedbackItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<FeedbackStatus | 'all'>('all');
+  const [kindFilter, setKindFilter] = useState<FeedbackKind | 'all'>('all');
+  const [serverFilter, setServerFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [creating, setCreating] = useState(false);
 
   const [kind, setKind] = useState<FeedbackKind>('suggestion');
@@ -152,30 +178,36 @@ export function HelpFeedbackModal({ session, onClose, onNotify }: Props) {
 
   useEffect(() => {
     let alive = true;
-    void workspaceApi.listFeedback(session.token).then((res) => {
-      if (!alive) return;
-      setLoading(false);
-      if (res.ok) {
-        setItems(res.data.items);
-      } else {
-        setError(errorMessage(res.error));
-      }
-    });
+    void workspaceApi
+      .listFeedback(session.token, serverId, scope)
+      .then((res) => {
+        if (!alive) return;
+        setLoading(false);
+        if (res.ok) {
+          setItems(res.data.items);
+        } else {
+          setError(errorMessage(res.error));
+        }
+      });
     return () => {
       alive = false;
     };
-  }, [session.token]);
+  }, [session.token, serverId, scope]);
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !description.trim()) return;
     setSubmitting(true);
     setError('');
-    const res = await workspaceApi.createFeedback(session.token, {
-      kind,
-      title: title.trim(),
-      description: description.trim(),
-    });
+    const res = await workspaceApi.createFeedback(
+      session.token,
+      {
+        kind,
+        title: title.trim(),
+        description: description.trim(),
+      },
+      serverId,
+    );
     setSubmitting(false);
     if (!res.ok) {
       setError(errorMessage(res.error));
@@ -227,8 +259,32 @@ export function HelpFeedbackModal({ session, onClose, onNotify }: Props) {
     setCommentDrafts((prev) => ({ ...prev, [id]: '' }));
   };
 
-  const filtered =
-    filter === 'all' ? items : items.filter((it) => it.status === filter);
+  const availableServers = Array.from(
+    new Map(
+      items.map((it) => [
+        it.serverId ?? 'default',
+        it.serverName ?? it.serverId ?? 'Servidor',
+      ]),
+    ).entries(),
+  );
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filtered = items.filter((it) => {
+    if (filter !== 'all' && it.status !== filter) return false;
+    if (kindFilter !== 'all' && it.kind !== kindFilter) return false;
+    if (
+      scope === 'all' &&
+      serverFilter !== 'all' &&
+      (it.serverId ?? 'default') !== serverFilter
+    ) {
+      return false;
+    }
+    if (normalizedQuery) {
+      const haystack =
+        `${it.ticketKey ?? ''} ${it.title} ${it.description} ${it.authorName} ${it.serverName ?? ''}`.toLowerCase();
+      if (!haystack.includes(normalizedQuery)) return false;
+    }
+    return true;
+  });
 
   const guideItems = [
     {
@@ -398,6 +454,147 @@ export function HelpFeedbackModal({ session, onClose, onNotify }: Props) {
           </XStack>
         ) : (
           <YStack gap="$3.5">
+            {canGlobal ? (
+              <XStack gap="$2" flexWrap="wrap" alignItems="center">
+                <Button
+                  paddingHorizontal="$3"
+                  paddingVertical="$1.5"
+                  minHeight={32}
+                  borderRadius="$pill"
+                  backgroundColor={
+                    scope === 'server' ? '$accentChip' : '$bgSurface'
+                  }
+                  borderColor={
+                    scope === 'server' ? '$accentBorderSoft' : '$borderSubtle'
+                  }
+                  borderWidth={1}
+                  cursor="pointer"
+                  onPress={() => {
+                    if (scope !== 'server') {
+                      setLoading(true);
+                      setError('');
+                      setScope('server');
+                    }
+                    setServerFilter('all');
+                  }}
+                >
+                  <XStack alignItems="center" gap="$1.5">
+                    <Server size={13} aria-hidden={true} />
+                    <Text
+                      fontFamily="$body"
+                      fontSize="$2"
+                      fontWeight={scope === 'server' ? '700' : '500'}
+                      color={
+                        scope === 'server' ? '$textPrimary' : '$textSecondary'
+                      }
+                    >
+                      {serverName
+                        ? `Este servidor (${serverName})`
+                        : 'Este servidor'}
+                    </Text>
+                  </XStack>
+                </Button>
+                <Button
+                  paddingHorizontal="$3"
+                  paddingVertical="$1.5"
+                  minHeight={32}
+                  borderRadius="$pill"
+                  backgroundColor={
+                    scope === 'all' ? '$accentChip' : '$bgSurface'
+                  }
+                  borderColor={
+                    scope === 'all' ? '$accentBorderSoft' : '$borderSubtle'
+                  }
+                  borderWidth={1}
+                  cursor="pointer"
+                  onPress={() => {
+                    if (scope !== 'all') {
+                      setLoading(true);
+                      setError('');
+                      setScope('all');
+                    }
+                  }}
+                >
+                  <XStack alignItems="center" gap="$1.5">
+                    <Globe size={13} aria-hidden={true} />
+                    <Text
+                      fontFamily="$body"
+                      fontSize="$2"
+                      fontWeight={scope === 'all' ? '700' : '500'}
+                      color={
+                        scope === 'all' ? '$textPrimary' : '$textSecondary'
+                      }
+                    >
+                      Todos os servidores
+                    </Text>
+                  </XStack>
+                </Button>
+              </XStack>
+            ) : null}
+
+            <XStack gap="$2" flexWrap="wrap" alignItems="center">
+              <XStack flex={1} minWidth={200} alignItems="center" gap="$1.5">
+                <Search
+                  size={14}
+                  color="var(--text-muted)"
+                  aria-hidden={true}
+                />
+                <TextField
+                  id="feedback-search"
+                  flex={1}
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  placeholder="Buscar por título, autor, ticket..."
+                />
+              </XStack>
+              <select
+                aria-label="Filtrar por tipo"
+                value={kindFilter}
+                onChange={(e) =>
+                  setKindFilter(e.target.value as FeedbackKind | 'all')
+                }
+                style={{
+                  height: 36,
+                  padding: '0 10px',
+                  borderRadius: 8,
+                  border: '1px solid var(--border-subtle)',
+                  background: 'var(--bg-surface)',
+                  color: 'var(--text-primary)',
+                  fontSize: 13,
+                }}
+              >
+                <option value="all">Todos os tipos</option>
+                {FEEDBACK_KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {t(KIND_KEY[k])}
+                  </option>
+                ))}
+              </select>
+              {scope === 'all' && availableServers.length > 0 ? (
+                <select
+                  aria-label="Filtrar por servidor"
+                  value={serverFilter}
+                  onChange={(e) => setServerFilter(e.target.value)}
+                  style={{
+                    height: 36,
+                    padding: '0 10px',
+                    borderRadius: 8,
+                    border: '1px solid var(--border-subtle)',
+                    background: 'var(--bg-surface)',
+                    color: 'var(--text-primary)',
+                    fontSize: 13,
+                  }}
+                >
+                  <option value="all">Todos os servidores</option>
+                  {availableServers.map(([id, name]) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+            </XStack>
+
             <XStack
               alignItems="center"
               justifyContent="space-between"
@@ -610,6 +807,18 @@ export function HelpFeedbackModal({ session, onClose, onNotify }: Props) {
                                 <StatusBadge tone="neutral">
                                   {ticketTag}
                                 </StatusBadge>
+                                {scope === 'all' ? (
+                                  <StatusBadge
+                                    tone="accent"
+                                    icon={
+                                      <Server size={11} aria-hidden={true} />
+                                    }
+                                  >
+                                    {item.serverName ??
+                                      item.serverId ??
+                                      'Servidor'}
+                                  </StatusBadge>
+                                ) : null}
                                 <StatusBadge
                                   tone="neutral"
                                   icon={renderKindIcon(item.kind, 11)}
@@ -645,6 +854,10 @@ export function HelpFeedbackModal({ session, onClose, onNotify }: Props) {
                                 color="$textMuted"
                               >
                                 {item.authorName} ·{' '}
+                                {new Date(item.createdAt).toLocaleDateString(
+                                  'pt-BR',
+                                )}{' '}
+                                ·{' '}
                                 {t('feedback.comments.count', {
                                   count: item.comments.length,
                                 })}

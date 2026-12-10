@@ -202,14 +202,18 @@ export const handleWorkspaceRoutes = async (
     if (!claims) return error(401, 'unauthorized');
 
     if (method === 'GET') {
-      const items = await workspace.listFeedback(claims);
-      return json(200, { items });
+      const rawScope = req.query?.get('scope');
+      const scope = rawScope === 'all' ? 'all' : 'server';
+      return respond(
+        await workspace.listFeedback(claims, serverId, scope),
+        (items) => json(200, { items }),
+      );
     }
     if (method === 'POST') {
       const parsed = CreateFeedbackSchema.safeParse(body);
       if (!parsed.success) return error(400, 'invalid_request');
       return respond(
-        await workspace.createFeedback(claims, parsed.data),
+        await workspace.createFeedback(claims, parsed.data, serverId),
         (item) => json(201, { item }),
       );
     }

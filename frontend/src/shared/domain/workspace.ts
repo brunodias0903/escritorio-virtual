@@ -52,6 +52,10 @@ export const canResolveFeedback = (tiers: TierInput): boolean =>
 export const canProgressFeedback = (tiers: TierInput): boolean =>
   hasAnyTier(tiers, ['master', 'admin', 'developer', 'tester']);
 
+/** Tiers especiais que podem visualizar a listagem global de feedbacks de todos os servidores. */
+export const canViewGlobalFeedback = (tiers: TierInput): boolean =>
+  hasAnyTier(tiers, ['master', 'admin', 'developer', 'designer', 'tester']);
+
 export type ChannelAccess = {
   viewTiers?: readonly AccountTier[];
   writeTiers?: readonly AccountTier[];
@@ -206,6 +210,8 @@ export type FeedbackComment = z.infer<typeof FeedbackCommentSchema>;
 
 export const FeedbackItemSchema = z.object({
   id: z.string(),
+  serverId: z.string().optional(),
+  serverName: z.string().optional(),
   /** Tag sequencial estilo Jira (ex.: EV-12) para referenciar em branches e MRs. */
   ticketKey: z.string().optional(),
   kind: z.enum(FEEDBACK_KINDS),

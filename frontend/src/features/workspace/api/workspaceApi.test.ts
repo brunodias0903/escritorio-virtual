@@ -11,6 +11,7 @@ import {
   canProgressFeedback,
   canResolveFeedback,
   canSeeFeedbackMr,
+  canViewGlobalFeedback,
   canViewChannel,
   canWriteInChannel,
   effectiveTiersOf,
@@ -55,6 +56,9 @@ describe('workspace permissions & store', () => {
 
     expect(canProgressFeedback('developer')).toBe(true);
     expect(canProgressFeedback('designer')).toBe(false);
+    expect(canViewGlobalFeedback('master')).toBe(true);
+    expect(canViewGlobalFeedback('tester')).toBe(true);
+    expect(canViewGlobalFeedback('member')).toBe(false);
 
     expect(canWriteInChannel(['admin'], 'master')).toBe(true);
     expect(canWriteInChannel(['admin'], 'tester')).toBe(false);
@@ -175,6 +179,14 @@ describe('workspaceApi', () => {
     fetchMock.mockRejectedValueOnce(new Error('offline'));
     const netErr = await api.listFeedback('tok');
     expect(netErr).toEqual({ ok: false, error: 'network' });
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ items: [] }), { status: 200 }),
+    );
+    expect((await api.listFeedback('tok', 'srv-2', 'all')).ok).toBe(true);
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe(
+      'http://test.local/api/feedback?serverId=srv-2&scope=all',
+    );
 
     fetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify({ accounts: [] }), { status: 200 }),

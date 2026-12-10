@@ -12,6 +12,7 @@ import {
   canProgressFeedback,
   canResolveFeedback,
   canSeeFeedbackMr,
+  canViewGlobalFeedback,
   effectiveTiersOf,
   normalizeEmail,
   type AccountTier,
@@ -466,22 +467,62 @@ export class WorkspaceService {
     return copy;
   }
 
-  async listFeedback(claims: SessionClaims): Promise<FeedbackItem[]> {
-    const [tiers, items] = await Promise.all([
-      this.tiersOf(claims),
-      this.deps.feedback.list(),
-    ]);
-    return items.map((item) => this.redactForTiers(item, tiers));
+  async listFeedback(
+    claims: SessionClaims,
+    serverId = 'default',
+    scope: 'server' | 'all' = 'server',
+  ): Promise<HttpResult<FeedbackItem[]>> {
+    const tiers = await this.tiersOf(claims, serverId);
+    if (scope === 'all' && !canViewGlobalFeedback(tiers)) {
+      return httpFail(403, 'forbidden');
+    }
+    const items = await this.deps.feedback.list(
+      scope === 'all' ? undefined : serverId,
+    );
+    const serverNameCache = new Map<string, string>();
+    const enriched = await Promise.all(
+      items.map(async (item) => {
+        const itemServerId = item.serverId ?? 'default';
+        let serverName = item.serverName;
+        if (!serverName) {
+          if (serverNameCache.has(itemServerId)) {
+            serverName = serverNameCache.get(itemServerId);
+          } else {
+            const srv = await this.deps.servers?.get(itemServerId);
+            serverName =
+              srv?.name ??
+              (itemServerId === 'default'
+                ? (await this.deps.settings.get(itemServerId)).name
+                : itemServerId);
+            serverNameCache.set(itemServerId, serverName);
+          }
+        }
+        return this.redactForTiers(
+          { ...item, serverId: itemServerId, serverName },
+          tiers,
+        );
+      }),
+    );
+    return ok(enriched);
   }
 
   async createFeedback(
     claims: SessionClaims,
     input: CreateFeedback,
+    serverId = 'default',
   ): Promise<HttpResult<FeedbackItem>> {
-    const tiers = await this.tiersOf(claims);
+    const tiers = await this.tiersOf(claims, serverId);
     const now = this.now();
+    const srv = await this.deps.servers?.get(serverId);
+    const serverName =
+      srv?.name ??
+      (serverId === 'default'
+        ? (await this.deps.settings.get(serverId)).name
+        : serverId);
     const item: FeedbackItem = {
       id: this.newId(),
+      serverId,
+      serverName,
       kind: input.kind,
       title: input.title,
       description: input.description,
@@ -503,9 +544,9 @@ export class WorkspaceService {
     id: string,
     input: UpdateFeedback,
   ): Promise<HttpResult<FeedbackItem>> {
-    const tiers = await this.tiersOf(claims);
     const existing = await this.deps.feedback.get(id);
     if (!existing) return httpFail(404, 'not_found');
+    const tiers = await this.tiersOf(claims, existing.serverId ?? 'default');
 
     const wantsMr = input.mrUrl !== undefined;
     if (wantsMr && !canAttachFeedbackMr(tiers)) {
@@ -550,7 +591,7 @@ export class WorkspaceService {
     const existing = await this.deps.feedback.get(feedbackId);
     if (!existing) return httpFail(404, 'not_found');
 
-    const tiers = await this.tiersOf(claims);
+    const tiers = await this.tiersOf(claims, existing.serverId ?? 'default');
     const comment: FeedbackComment = {
       id: this.newId(),
       feedbackId,

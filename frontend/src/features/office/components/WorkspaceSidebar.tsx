@@ -6,6 +6,7 @@ import type { OfficeSend } from '@/pages/office/routeMessage';
 import {
   canCreateServer,
   canManageServer,
+  canViewGlobalFeedback,
   defaultAppearance,
   effectiveTiersOf,
   type AccountTier,
@@ -74,6 +75,7 @@ type Props = {
   onOpenAccount: () => void;
   onOpenServerSettings?: () => void;
   onOpenCreateServer?: () => void;
+  onOpenGlobalFeedback?: () => void;
   onExit: () => void;
   onNotify: (text: string) => void;
   send: OfficeSend;
@@ -172,6 +174,7 @@ export function WorkspaceSidebar({
   onOpenAccount,
   onOpenServerSettings,
   onOpenCreateServer,
+  onOpenGlobalFeedback,
   onExit,
   onNotify,
   send,
@@ -365,6 +368,14 @@ export function WorkspaceSidebar({
           badge={online > 0 ? String(online) : undefined}
           onClick={() => onSelectTab('people')}
         />
+        {canViewGlobalFeedback(userTiers) && onOpenGlobalFeedback ? (
+          <RailButton
+            icon="lightbulb"
+            label="Central global de melhorias"
+            active={false}
+            onClick={onOpenGlobalFeedback}
+          />
+        ) : null}
       </div>
 
       {/* Rodapé: perfil com avatar, recolher barra e sair */}

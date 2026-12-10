@@ -41,8 +41,9 @@ export class MemoryFeedbackRepository implements FeedbackRepository {
   private readonly items = new Map<string, FeedbackItem>();
   private nextTicketSeq = 1;
 
-  async list(): Promise<FeedbackItem[]> {
+  async list(serverId?: string): Promise<FeedbackItem[]> {
     return [...this.items.values()]
+      .filter((item) => !serverId || (item.serverId ?? 'default') === serverId)
       .map((item) => ({ ...item, comments: [...item.comments] }))
       .sort((a, b) => b.updatedAt - a.updatedAt);
   }

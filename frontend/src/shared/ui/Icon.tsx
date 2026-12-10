@@ -8,6 +8,7 @@ import {
   Gamepad2,
   HeadphoneOff,
   Headphones,
+  Lightbulb,
   Loader2,
   Lock,
   LogOut,
@@ -76,6 +77,7 @@ export type IconName =
   | 'palette'
   | 'settings'
   | 'remote'
+  | 'lightbulb'
   | 'loader';
 
 const LUCIDE_MAP: Record<IconName, LucideIcon> = {
@@ -115,6 +117,7 @@ const LUCIDE_MAP: Record<IconName, LucideIcon> = {
   palette: Palette,
   settings: Settings,
   remote: Gamepad2,
+  lightbulb: Lightbulb,
   loader: Loader2,
 };
 

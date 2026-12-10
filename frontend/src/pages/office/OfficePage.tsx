@@ -254,6 +254,9 @@ export function OfficePage({ session }: { session: Session }) {
   const [accountOpen, setAccountOpen] = useState(false);
   const [serverSettingsOpen, setServerSettingsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [helpInitialScope, setHelpInitialScope] = useState<'server' | 'all'>(
+    'server',
+  );
   const [displaced, setDisplaced] = useState(false);
   const [askVerifyEmail, setAskVerifyEmail] = useState(false);
   const [askEmailPrefs, setAskEmailPrefs] = useState(false);
@@ -941,6 +944,10 @@ export function OfficePage({ session }: { session: Session }) {
           onOpenAccount={openAccount}
           onOpenServerSettings={() => setServerSettingsOpen(true)}
           onOpenCreateServer={() => setCreateServerOpen(true)}
+          onOpenGlobalFeedback={() => {
+            setHelpInitialScope('all');
+            setHelpOpen(true);
+          }}
           onExit={() => void endSession(session.token)}
           onNotify={setNotice}
           send={send}
@@ -1069,7 +1076,10 @@ export function OfficePage({ session }: { session: Session }) {
           canZoomOut={zoom > MIN_ZOOM}
           onZoomIn={zoomIn}
           onZoomOut={zoomOut}
-          onOpenHelp={() => setHelpOpen(true)}
+          onOpenHelp={() => {
+            setHelpInitialScope('server');
+            setHelpOpen(true);
+          }}
         />
 
         <WelcomeGuide />
@@ -1223,6 +1233,13 @@ export function OfficePage({ session }: { session: Session }) {
       {helpOpen ? (
         <HelpFeedbackModal
           session={session}
+          serverId={activeServerId}
+          serverName={
+            servers.find((s) => s.id === activeServerId)?.name ??
+            serverSettings.name
+          }
+          serverTiers={activeUserTiers}
+          initialScope={helpInitialScope}
           onClose={() => setHelpOpen(false)}
           onNotify={setNotice}
         />

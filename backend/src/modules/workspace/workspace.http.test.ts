@@ -226,6 +226,16 @@ describe('handleWorkspaceRoutes', () => {
     });
     expect(listFb?.status).toBe(200);
 
+    const listFbGlobal = await handleWorkspaceRoutes(auth, workspace, {
+      method: 'GET',
+      path: '/api/feedback',
+      query: new URLSearchParams({ scope: 'all' }),
+      authorization: `Bearer ${devToken}`,
+      body: undefined,
+      ip: '127.0.0.1',
+    });
+    expect(listFbGlobal?.status).toBe(200);
+
     const patchFb = await handleWorkspaceRoutes(auth, workspace, {
       method: 'PATCH',
       path: `/api/feedback/${fbId}`,

@@ -82,7 +82,7 @@ export interface ServerInviteRepository {
 }
 
 export interface FeedbackRepository {
-  list(): Promise<FeedbackItem[]>;
+  list(serverId?: string): Promise<FeedbackItem[]>;
   get(id: string): Promise<FeedbackItem | undefined>;
   create(item: FeedbackItem): Promise<void>;
   update(
