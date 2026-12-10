@@ -151,27 +151,30 @@ export class PgFeedbackRepository implements FeedbackRepository {
   }
 
   async list(serverId?: string): Promise<FeedbackItem[]> {
-    const [itemsRes, commentsRes] = await Promise.all([
-      serverId
-        ? this.db.query(
-            `SELECT f.id, f.server_id, COALESCE(s.name, f.server_id) AS server_name, f.ticket_key, f.kind, f.title, f.description, f.status, f.author_email, f.author_name, f.mr_url, f.created_at, f.updated_at, f.updated_by
-             FROM feedback_items f
-             LEFT JOIN servers s ON s.id = f.server_id
-             WHERE f.server_id = $1
-             ORDER BY f.updated_at DESC LIMIT 200`,
-            [serverId],
-          )
-        : this.db.query(
-            `SELECT f.id, f.server_id, COALESCE(s.name, f.server_id) AS server_name, f.ticket_key, f.kind, f.title, f.description, f.status, f.author_email, f.author_name, f.mr_url, f.created_at, f.updated_at, f.updated_by
-             FROM feedback_items f
-             LEFT JOIN servers s ON s.id = f.server_id
-             ORDER BY f.updated_at DESC LIMIT 200`,
-          ),
-      this.db.query(
-        `SELECT id, feedback_id, author_email, author_name, author_tier, body, created_at
-         FROM feedback_comments ORDER BY created_at ASC`,
-      ),
-    ]);
+    const itemsRes = await (serverId
+      ? this.db.query(
+          `SELECT f.id, f.server_id, COALESCE(s.name, f.server_id) AS server_name, f.ticket_key, f.kind, f.title, f.description, f.status, f.author_email, f.author_name, f.mr_url, f.created_at, f.updated_at, f.updated_by
+           FROM feedback_items f
+           LEFT JOIN servers s ON s.id = f.server_id
+           WHERE f.server_id = $1
+           ORDER BY f.updated_at DESC LIMIT 200`,
+          [serverId],
+        )
+      : this.db.query(
+          `SELECT f.id, f.server_id, COALESCE(s.name, f.server_id) AS server_name, f.ticket_key, f.kind, f.title, f.description, f.status, f.author_email, f.author_name, f.mr_url, f.created_at, f.updated_at, f.updated_by
+           FROM feedback_items f
+           LEFT JOIN servers s ON s.id = f.server_id
+           ORDER BY f.updated_at DESC LIMIT 200`,
+        ));
+    if (itemsRes.rows.length === 0) return [];
+    const ids = itemsRes.rows.map((r) => (r as FeedbackDbRow).id);
+    const commentsRes = await this.db.query(
+      `SELECT id, feedback_id, author_email, author_name, author_tier, body, created_at
+       FROM feedback_comments
+       WHERE feedback_id = ANY($1)
+       ORDER BY created_at ASC`,
+      [ids],
+    );
     const byFeedback = new Map<string, FeedbackComment[]>();
     for (const raw of commentsRes.rows) {
       const comment = toComment(raw as FeedbackCommentDbRow);

@@ -19,6 +19,7 @@ import type { ServerMessage } from '../../shared/domain/index.js';
 
 const MAX_WS_PAYLOAD_BYTES = 65_536;
 const JOIN_TIMEOUT_MS = 5_000;
+const WS_HEARTBEAT_MS = 30_000;
 
 export type WsGatewayDeps = {
   office: OfficeService;
@@ -57,6 +58,7 @@ export class WsGateway {
   private readonly deps: WsGatewayDeps;
   private readonly onError: (error: unknown) => void;
   private wss: WebSocketServer | null = null;
+  private heartbeatTimer: NodeJS.Timeout | null = null;
 
   constructor(deps: WsGatewayDeps) {
     this.deps = deps;
@@ -103,7 +105,13 @@ export class WsGateway {
         isOriginAllowed(origin, this.deps.allowedOrigins),
     });
 
+    const alive = new WeakMap<WebSocket, boolean>();
+
     wss.on('connection', (socket) => {
+      alive.set(socket, true);
+      socket.on('pong', () => {
+        alive.set(socket, true);
+      });
       const id = randomUUID();
       const connection = new Connection({
         id,
@@ -164,11 +172,26 @@ export class WsGateway {
     });
 
     wss.on('error', this.onError);
+    this.heartbeatTimer = setInterval(() => {
+      for (const socket of this.sockets.values()) {
+        if (alive.get(socket) === false) {
+          socket.terminate();
+          continue;
+        }
+        alive.set(socket, false);
+        socket.ping();
+      }
+    }, WS_HEARTBEAT_MS);
+    this.heartbeatTimer.unref();
     this.wss = wss;
   }
 
   /** Encerra novas conexões e fecha os sockets abertos com código 1001. */
   close(): void {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
     this.wss?.close();
     for (const socket of this.sockets.values()) {
       socket.close(1001, 'server_shutdown');

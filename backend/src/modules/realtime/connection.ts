@@ -66,6 +66,7 @@ export const POSITION_SAVE_MS = 5000;
  */
 export class Connection {
   private state: State = 'new';
+  private closed = false;
   private claims: SessionClaims | null = null;
   private serverId = 'default';
   private savedAt = 0;
@@ -149,8 +150,13 @@ export class Connection {
 
   /** A ligação caiu: tira a pessoa do escritório e avisa os outros. */
   async dispose(): Promise<void> {
+    this.closed = true;
     if (this.claims) this.deps.releaseSession?.(this.claims.email);
-    if (this.state !== 'joined') return;
+    if (this.state !== 'joined') {
+      this.state = 'new';
+      this.deps.detach();
+      return;
+    }
     const { id, office, cluster } = this.deps;
     this.state = 'new';
     this.deps.detach();
@@ -388,6 +394,10 @@ export class Connection {
     this.state = 'joining';
 
     const hadOther = (await this.deps.claimSession?.(claims.email)) ?? false;
+    if (this.closed) {
+      this.deps.releaseSession?.(claims.email);
+      return;
+    }
 
     await profiles.touch(claims.email, claims.name, this.now());
     const profile = await profiles.get(claims.email);
@@ -396,6 +406,10 @@ export class Connection {
       this.serverId,
     );
     office.replaceRemote(await cluster.remotePlayers());
+    if (this.closed) {
+      this.deps.releaseSession?.(claims.email);
+      return;
+    }
 
     this.deps.attach();
     const outgoing = office.join(
@@ -414,6 +428,7 @@ export class Connection {
     const history = (
       await chat.history(claims.email, tiers, this.serverId)
     ).filter((msg) => visibleChannelIds.has(msg.channel));
+    if (this.closed || this.state !== 'joined') return;
     this.deps.send({
       type: 'channels',
       channels,
@@ -426,8 +441,11 @@ export class Connection {
       type: 'desks',
       desks: await this.deps.desks.list(this.serverId),
     });
+    if (this.closed || this.state !== 'joined') return;
     await cluster.dispatch(id, outgoing);
-    await cluster.playerChanged(office.players.get(id)!);
+    const joinedPlayer = office.players.get(id);
+    if (this.closed || this.state !== 'joined' || !joinedPlayer) return;
+    await cluster.playerChanged(joinedPlayer);
     if (hadOther) {
       this.deps.send({ type: 'multiDeviceNotice', activeElsewhere: true });
     }
@@ -435,7 +453,7 @@ export class Connection {
     const desk = await this.deps.desks.syncOwner(
       {
         email: claims.email,
-        name: office.players.get(id)!.name,
+        name: joinedPlayer.name,
         role: claims.role,
       },
       this.serverId,
