@@ -158,8 +158,24 @@
   padding: 8px 14px;
   border-radius: var(--radius-lg);
   background-color: var(--danger-banner);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   pointer-events: none;
   z-index: var(--z-hud);
+}
+
+.bannerSuccess {
+  background-color: color-mix(
+    in srgb,
+    var(--status-available) 24%,
+    var(--bg-surface-elevated)
+  );
+  border-color: color-mix(in srgb, var(--status-available) 65%, transparent);
+}
+
+.bannerInfo {
+  background-color: var(--bg-surface-elevated);
+  border-color: var(--border-bar);
 }
 
 .bannerText {

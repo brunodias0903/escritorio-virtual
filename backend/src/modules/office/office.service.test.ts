@@ -707,7 +707,12 @@ describe('OfficeService.everyone', () => {
     expect(office.nudge('a', 'carla@x.com', 'people')).toEqual([
       {
         to: 'self',
-        message: { type: 'nudgeResult', ok: false, reason: 'offline' },
+        message: {
+          type: 'nudgeResult',
+          ok: false,
+          targetEmail: 'carla@x.com',
+          reason: 'offline',
+        },
       },
     ]);
 
@@ -732,7 +737,12 @@ describe('OfficeService.everyone', () => {
     expect(office.nudge('a', 'bruno@x.com', 'desk')).toEqual([
       {
         to: 'self',
-        message: { type: 'nudgeResult', ok: false, reason: 'desk_not_ready' },
+        message: {
+          type: 'nudgeResult',
+          ok: false,
+          targetEmail: 'bruno@x.com',
+          reason: 'desk_not_ready',
+        },
       },
     ]);
 
@@ -757,17 +767,25 @@ describe('OfficeService.everyone', () => {
         message: {
           type: 'nudgeResult',
           ok: true,
+          targetEmail: 'bruno@x.com',
           targetName: 'Bruno',
+          retryAfterMs: NUDGE_COOLDOWN_MS,
           reason: 'sent',
         },
       },
     ]);
 
-    // Dentro do cooldown -> recusa
+    // Dentro do cooldown -> recusa com retryAfterMs
     expect(office.nudge('a', 'bruno@x.com', 'people')).toEqual([
       {
         to: 'self',
-        message: { type: 'nudgeResult', ok: false, reason: 'cooldown' },
+        message: {
+          type: 'nudgeResult',
+          ok: false,
+          targetEmail: 'bruno@x.com',
+          retryAfterMs: NUDGE_COOLDOWN_MS,
+          reason: 'cooldown',
+        },
       },
     ]);
 

@@ -149,6 +149,8 @@ type Props = {
   onAdoptDesk: (deskId: string) => void;
   onSitDesk?: (deskId: string) => void;
   onNudgeOwner?: (email: string) => void;
+  /** Segundos restantes de cooldown de cutucada por e-mail (normalizado em minúsculas). */
+  nudgeCooldowns?: Record<string, number>;
   onMoveDesk: (deskId: string) => void;
   onToggleDeskLock: (deskId: string) => void;
   onEditDesk: (deskId: string) => void;
@@ -178,6 +180,7 @@ export function OfficeMap({
   onAdoptDesk,
   onSitDesk,
   onNudgeOwner,
+  nudgeCooldowns,
   onMoveDesk,
   onToggleDeskLock,
   onEditDesk,
@@ -667,6 +670,11 @@ export function OfficeMap({
             isStanding={isStanding}
             isSeated={isSeated}
             ownerAtDesk={ownerAtDesk}
+            nudgeCooldownSec={
+              info?.owner
+                ? (nudgeCooldowns?.[info.owner.email.toLowerCase()] ?? 0)
+                : 0
+            }
             expanded={expanded}
             closing={isClosing}
             pendingAction={
@@ -696,7 +704,6 @@ export function OfficeMap({
               ownerAtDesk
                 ? () => {
                     onNudgeOwner(info.owner!.email);
-                    collapseDesk(desk.id);
                   }
                 : undefined
             }

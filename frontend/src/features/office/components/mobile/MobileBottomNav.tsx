@@ -81,6 +81,7 @@ type Props = {
   onGoToDesk: (desk: DeskInfo) => void;
   onOpenDm: (email: string) => void;
   onNudge?: (email: string) => void;
+  nudgeCooldowns?: Record<string, number>;
   onOpenAccount: () => void;
   onOpenTheme?: () => void;
   onOpenCalendar?: () => void;
@@ -123,6 +124,7 @@ export function MobileBottomNav({
   onGoToDesk,
   onOpenDm,
   onNudge,
+  nudgeCooldowns,
   onOpenAccount,
   onOpenTheme,
   onOpenCalendar,
@@ -347,6 +349,7 @@ export function MobileBottomNav({
                   onSelectTab('chat');
                 }}
                 onNudge={onNudge}
+                nudgeCooldowns={nudgeCooldowns}
                 onClose={() => onSelectTab('map')}
                 embedded
               />

@@ -44,6 +44,13 @@ export function routeServerMessage(
     fromName: string;
     source: 'desk' | 'people';
   }) => void,
+  onNudgeResult?: (result: {
+    ok: boolean;
+    targetEmail?: string;
+    targetName?: string;
+    retryAfterMs?: number;
+    reason?: 'sent' | 'offline' | 'cooldown' | 'desk_not_ready';
+  }) => void,
 ): void {
   const chat = useChatStore.getState();
   switch (message.type) {
@@ -184,14 +191,22 @@ export function routeServerMessage(
       });
       break;
     case 'nudgeResult':
-      if (message.ok) {
+      if (onNudgeResult) {
+        onNudgeResult({
+          ok: message.ok,
+          ...(message.targetEmail ? { targetEmail: message.targetEmail } : {}),
+          ...(message.targetName ? { targetName: message.targetName } : {}),
+          ...(message.retryAfterMs !== undefined
+            ? { retryAfterMs: message.retryAfterMs }
+            : {}),
+          ...(message.reason ? { reason: message.reason } : {}),
+        });
+      } else if (message.ok) {
         notify(
           message.targetName
             ? `Você cutucou ${message.targetName}!`
             : 'Cutucada enviada!',
         );
-      } else if (message.reason === 'cooldown') {
-        notify('Aguarde alguns segundos antes de cutucar novamente.');
       } else if (message.reason === 'offline') {
         notify('Essa pessoa não está online no momento.');
       } else if (message.reason === 'desk_not_ready') {

@@ -27,6 +27,8 @@ type Props = {
   onMessage: (email: string) => void;
   /** Cutuca um usuário online para chamar atenção. */
   onNudge?: (email: string) => void;
+  /** Segundos restantes de cooldown de cutucada por e-mail (minúsculas). */
+  nudgeCooldowns?: Record<string, number>;
   onClose: () => void;
   /** Embutido na sidebar esquerda: oculta o cabeçalho duplicado. */
   embedded?: boolean;
@@ -76,6 +78,7 @@ function Row({
   onHoverDesk,
   onMessage,
   onNudge,
+  nudgeCooldownSec = 0,
 }: {
   row: PersonRow;
   self: boolean;
@@ -83,6 +86,7 @@ function Row({
   onHoverDesk?: (desk: DeskInfo | null) => void;
   onMessage: (email: string) => void;
   onNudge?: (email: string) => void;
+  nudgeCooldownSec?: number;
 }) {
   const { person, desk } = row;
   const offline = person.status === 'offline';
@@ -168,8 +172,15 @@ function Row({
         {!self && !offline && onNudge ? (
           <Action
             icon="nudge"
-            label={`Cutucar ${person.name}`}
-            text="Cutucar"
+            label={
+              nudgeCooldownSec > 0
+                ? `Aguarde ${nudgeCooldownSec}s para cutucar ${person.name} novamente`
+                : `Cutucar ${person.name}`
+            }
+            text={
+              nudgeCooldownSec > 0 ? `Aguarde ${nudgeCooldownSec}s` : 'Cutucar'
+            }
+            disabled={nudgeCooldownSec > 0}
             onClick={() => onNudge(person.email)}
           />
         ) : null}
@@ -192,6 +203,7 @@ export function PeoplePanel({
   onHoverDesk,
   onMessage,
   onNudge,
+  nudgeCooldowns,
   onClose,
   embedded = false,
 }: Props) {
@@ -258,6 +270,9 @@ export function PeoplePanel({
               onHoverDesk={onHoverDesk}
               onMessage={onMessage}
               onNudge={onNudge}
+              nudgeCooldownSec={
+                nudgeCooldowns?.[row.person.email.toLowerCase()] ?? 0
+              }
             />
           ))
         )}

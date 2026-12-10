@@ -80,6 +80,7 @@ type Props = {
   onHoverDesk?: (desk: DeskInfo | null) => void;
   onOpenDm: (email: string) => void;
   onNudge?: (email: string) => void;
+  nudgeCooldowns?: Record<string, number>;
   accountOpen?: boolean;
   onOpenAccount: () => void;
   onOpenServerSettings?: () => void;
@@ -185,6 +186,7 @@ export function WorkspaceSidebar({
   onHoverDesk,
   onOpenDm,
   onNudge,
+  nudgeCooldowns,
   accountOpen = false,
   onOpenAccount,
   onOpenServerSettings,
@@ -553,6 +555,7 @@ export function WorkspaceSidebar({
               onHoverDesk={onHoverDesk}
               onMessage={onOpenDm}
               onNudge={onNudge}
+              nudgeCooldowns={nudgeCooldowns}
               onClose={onClose}
               embedded
             />

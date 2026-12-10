@@ -25,6 +25,8 @@ type Props = {
   isSeated?: boolean;
   /** True quando o dono desta mesa está nela no momento (libera "Cutucar" se bloqueada). */
   ownerAtDesk?: boolean;
+  /** Segundos restantes até poder cutucar novamente este usuário (0 = liberado). */
+  nudgeCooldownSec?: number;
   /** Ação em andamento nesta mesa (desabilita cliques repetidos e exibe spinner). */
   pendingAction?: 'adopt' | 'release' | 'lock' | null;
   onMouseEnter: () => void;
@@ -53,6 +55,7 @@ export function DeskBalloon({
   isStanding,
   isSeated = false,
   ownerAtDesk = false,
+  nudgeCooldownSec = 0,
   placeBelow = false,
   expanded,
   closing = false,
@@ -298,11 +301,18 @@ export function DeskBalloon({
                   <button
                     type="button"
                     className={styles.adoptBtn}
-                    aria-label={`Cutucar ${state.ownerName}`}
+                    disabled={nudgeCooldownSec > 0}
+                    aria-label={
+                      nudgeCooldownSec > 0
+                        ? `Aguarde ${nudgeCooldownSec}s para cutucar ${state.ownerName} novamente`
+                        : `Cutucar ${state.ownerName}`
+                    }
                     onClick={onNudge}
                   >
                     <Icon name="nudge" size={14} />
-                    Cutucar
+                    {nudgeCooldownSec > 0
+                      ? `Aguarde ${nudgeCooldownSec}s`
+                      : 'Cutucar'}
                   </button>
                 ) : null}
                 {state.canRelease ? (

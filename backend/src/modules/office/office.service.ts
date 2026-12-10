@@ -417,7 +417,12 @@ export class OfficeService {
       return [
         {
           to: 'self',
-          message: { type: 'nudgeResult', ok: false, reason: 'offline' },
+          message: {
+            type: 'nudgeResult',
+            ok: false,
+            targetEmail,
+            reason: 'offline',
+          },
         },
       ];
     }
@@ -440,6 +445,7 @@ export class OfficeService {
             message: {
               type: 'nudgeResult',
               ok: false,
+              targetEmail,
               reason: 'desk_not_ready',
             },
           },
@@ -454,7 +460,13 @@ export class OfficeService {
       return [
         {
           to: 'self',
-          message: { type: 'nudgeResult', ok: false, reason: 'cooldown' },
+          message: {
+            type: 'nudgeResult',
+            ok: false,
+            targetEmail,
+            retryAfterMs: NUDGE_COOLDOWN_MS - (at - last),
+            reason: 'cooldown',
+          },
         },
       ];
     }
@@ -477,7 +489,9 @@ export class OfficeService {
         message: {
           type: 'nudgeResult',
           ok: true,
+          targetEmail,
           targetName: target.name,
+          retryAfterMs: NUDGE_COOLDOWN_MS,
           reason: 'sent',
         },
       },

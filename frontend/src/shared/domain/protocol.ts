@@ -294,7 +294,9 @@ export const ServerMessageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('nudgeResult'),
     ok: z.boolean(),
+    targetEmail: z.string().optional(),
     targetName: z.string().optional(),
+    retryAfterMs: z.number().int().nonnegative().optional(),
     reason: z
       .enum(['sent', 'offline', 'cooldown', 'desk_not_ready'])
       .optional(),

@@ -405,6 +405,8 @@ export class Connection {
       claims.email,
       this.serverId,
     );
+    const serverDesks = await this.deps.desks.list(this.serverId);
+    office.syncDesks(serverDesks, this.serverId);
     office.replaceRemote(await cluster.remotePlayers());
     if (this.closed) {
       this.deps.releaseSession?.(claims.email);
@@ -439,7 +441,7 @@ export class Connection {
     });
     this.deps.send({
       type: 'desks',
-      desks: await this.deps.desks.list(this.serverId),
+      desks: serverDesks,
     });
     if (this.closed || this.state !== 'joined') return;
     await cluster.dispatch(id, outgoing);

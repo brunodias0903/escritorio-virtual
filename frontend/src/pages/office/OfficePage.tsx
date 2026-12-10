@@ -3,7 +3,7 @@ import {
   isMobileViewport,
   type MobileNavTab,
 } from '@design-system';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { authApi, workspaceApi } from '@/app/api';
 import { API_URL, WS_URL } from '@/app/config';
@@ -304,6 +304,7 @@ export function OfficePage({ session }: { session: Session }) {
     setMovingDeskId(null);
     setPantryExitPrompt(null);
     setIncomingNudge(null);
+    setNudgeCooldowns({});
     useChatStore.getState().reset();
     useDeskStore.getState().reset();
     usePeopleStore.getState().reset();
@@ -342,9 +343,22 @@ export function OfficePage({ session }: { session: Session }) {
   const [editingDeskId, setEditingDeskId] = useState<string | null>(null);
   const [movingDeskId, setMovingDeskId] = useState<string | null>(null);
   const [previewDesk, setPreviewDesk] = useState<DeskInfo | null>(null);
-  const [notice, setNotice] = useState('');
+  const [notice, setNoticeState] = useState('');
+  const [noticeTone, setNoticeTone] = useState<'danger' | 'success' | 'info'>(
+    'info',
+  );
+  const setNotice = useCallback(
+    (text: string, tone: 'danger' | 'success' | 'info' = 'info') => {
+      setNoticeTone(tone);
+      setNoticeState(text);
+    },
+    [setNoticeTone, setNoticeState],
+  );
   const [incomingNudge, setIncomingNudge] = useState<IncomingNudge | null>(
     null,
+  );
+  const [nudgeCooldowns, setNudgeCooldowns] = useState<Record<string, number>>(
+    {},
   );
   const nudgeCounterRef = useRef(0);
   const [pantryExitPrompt, setPantryExitPrompt] = useState<
@@ -585,6 +599,51 @@ export function OfficePage({ session }: { session: Session }) {
               tag: `office-nudge-${nudge.fromEmail}`,
             });
           },
+          (result) => {
+            const key = result.targetEmail?.toLowerCase();
+            if (result.ok) {
+              if (key) {
+                const sec = Math.max(
+                  1,
+                  Math.ceil((result.retryAfterMs ?? 15_000) / 1000),
+                );
+                setNudgeCooldowns((prev) => ({ ...prev, [key]: sec }));
+              }
+              setNotice(
+                result.targetName
+                  ? `Você cutucou ${result.targetName}!`
+                  : 'Cutucada enviada!',
+                'success',
+              );
+              return;
+            }
+            if (result.reason === 'cooldown') {
+              if (key) {
+                const sec = Math.max(
+                  1,
+                  Math.ceil((result.retryAfterMs ?? 15_000) / 1000),
+                );
+                setNudgeCooldowns((prev) => ({ ...prev, [key]: sec }));
+              }
+              return;
+            }
+            if (key) {
+              setNudgeCooldowns((prev) => {
+                if (!(key in prev)) return prev;
+                const next = { ...prev };
+                delete next[key];
+                return next;
+              });
+            }
+            if (result.reason === 'offline') {
+              setNotice('Essa pessoa não está online no momento.', 'danger');
+            } else if (result.reason === 'desk_not_ready') {
+              setNotice(
+                'Só é possível cutucar pela mesa quando o dono está nela com a mesa bloqueada.',
+                'danger',
+              );
+            }
+          },
         );
       },
       onStatus: (nextStatus) => {
@@ -664,6 +723,7 @@ export function OfficePage({ session }: { session: Session }) {
     socketReconnectNonce,
     world,
     keyboard,
+    setNotice,
   ]);
 
   const send: OfficeSend = (message) => {
@@ -692,7 +752,7 @@ export function OfficePage({ session }: { session: Session }) {
   // Avisos curtos (mesa já tem dono, mesa cheia...) somem sozinhos.
   useEffect(() => {
     if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 3500);
+    const timer = window.setTimeout(() => setNoticeState(''), 3500);
     return () => window.clearTimeout(timer);
   }, [notice]);
 
@@ -702,6 +762,22 @@ export function OfficePage({ session }: { session: Session }) {
     const timer = window.setTimeout(() => setIncomingNudge(null), 15_000);
     return () => window.clearTimeout(timer);
   }, [incomingNudge]);
+
+  // Contagem regressiva de 1s apenas enquanto houver algum botão "Cutucar" em cooldown.
+  const hasActiveNudgeCooldown = Object.keys(nudgeCooldowns).length > 0;
+  useEffect(() => {
+    if (!hasActiveNudgeCooldown) return;
+    const timer = window.setInterval(() => {
+      setNudgeCooldowns((prev) => {
+        const next: Record<string, number> = {};
+        for (const [email, sec] of Object.entries(prev)) {
+          if (sec > 1) next[email] = sec - 1;
+        }
+        return next;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [hasActiveNudgeCooldown]);
 
   const myEmail = session.user.email;
   const mine = myDesk(desks, myEmail);
@@ -734,10 +810,13 @@ export function OfficePage({ session }: { session: Session }) {
     if (isMobile) persistMobileTab('chat');
   };
   const sendNudge = (email: string, source: 'desk' | 'people') => {
+    const key = email.trim().toLowerCase();
+    if (!key || (nudgeCooldowns[key] ?? 0) > 0) return;
     if (status !== 'open') {
-      setNotice('Sem conexão com o servidor para cutucar.');
+      setNotice('Sem conexão com o servidor para cutucar.', 'danger');
       return;
     }
+    setNudgeCooldowns((prev) => ({ ...prev, [key]: 15 }));
     send({ type: 'nudge', email, source });
   };
   const openAccount = () => {
@@ -776,6 +855,10 @@ export function OfficePage({ session }: { session: Session }) {
       : view.snapshot.fullZone
         ? `${view.snapshot.fullZone} está cheia (${fullZoneCap} de ${fullZoneCap}). Espere alguém sair.`
         : notice;
+  const bannerTone: 'danger' | 'success' | 'info' =
+    reservedNotice || view.snapshot.lockedZone || view.snapshot.fullZone
+      ? 'danger'
+      : noticeTone;
 
   // A chamada em que devo estar: a da zona, a conversa com quem está perto
   // na estrada, ou nenhuma. Usa as posições de destino (o passo já valeu).
@@ -855,7 +938,7 @@ export function OfficePage({ session }: { session: Session }) {
       setNotice('Microfone mutado automaticamente após 1 minuto parado.');
     }, IDLE_MIC_MUTE_MS);
     return () => window.clearTimeout(timer);
-  }, [micActive, activityKey, me?.moving, localSpeaking]);
+  }, [micActive, activityKey, me?.moving, localSpeaking, setNotice]);
 
   // Trata retorno do OAuth do Google Agenda (?calendar=google-connected / google-error).
   useEffect(() => {
@@ -871,10 +954,11 @@ export function OfficePage({ session }: { session: Session }) {
         cal === 'google-connected'
           ? 'Google Agenda conectado com sucesso!'
           : 'Não foi possível conectar ao Google Agenda. Tente novamente.',
+        cal === 'google-connected' ? 'success' : 'danger',
       );
     }, 0);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [setNotice]);
 
   const meetingAuto = useMeetingAutoStatus({
     token: session.token,
@@ -1028,6 +1112,7 @@ export function OfficePage({ session }: { session: Session }) {
           onGoToDesk={goToDesk}
           onOpenDm={openDm}
           onNudge={(email) => sendNudge(email, 'people')}
+          nudgeCooldowns={nudgeCooldowns}
           onOpenAccount={openAccount}
           onOpenTheme={() => setThemeOpen(true)}
           onOpenCalendar={() => setCalendarOpen(true)}
@@ -1078,6 +1163,7 @@ export function OfficePage({ session }: { session: Session }) {
           onGoToDesk={goToDesk}
           onOpenDm={openDm}
           onNudge={(email) => sendNudge(email, 'people')}
+          nudgeCooldowns={nudgeCooldowns}
           accountOpen={accountOpen}
           onOpenAccount={openAccount}
           onOpenServerSettings={() => setServerSettingsOpen(true)}
@@ -1132,6 +1218,7 @@ export function OfficePage({ session }: { session: Session }) {
           }}
           onSitDesk={(deskId) => world.goTo({ map: view.snapshot.map, deskId })}
           onNudgeOwner={(email) => sendNudge(email, 'desk')}
+          nudgeCooldowns={nudgeCooldowns}
           onMoveDesk={(deskId) => setMovingDeskId(deskId)}
           onToggleDeskLock={(deskId) => {
             if (pendingDeskAction) return;
@@ -1269,7 +1356,16 @@ export function OfficePage({ session }: { session: Session }) {
         ) : null}
 
         {!effectiveMeetExpanded && banner ? (
-          <div className={styles.banner} role="status">
+          <div
+            className={`${styles.banner} ${
+              bannerTone === 'success'
+                ? styles.bannerSuccess
+                : bannerTone === 'info'
+                  ? styles.bannerInfo
+                  : ''
+            }`}
+            role="status"
+          >
             <span className={styles.bannerText}>{banner}</span>
           </div>
         ) : null}
