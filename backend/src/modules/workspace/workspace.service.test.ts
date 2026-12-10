@@ -1059,9 +1059,18 @@ describe('WorkspaceService', () => {
     expect(
       await servers.getMemberRoles?.(s2.value.id, 'tester@setter.app'),
     ).toEqual({ tier: 'developer', secondaryTiers: [] });
+    await service.addInvitedEmail(
+      master,
+      s1.value.id,
+      'pendente@setter.app',
+      'admin',
+    );
+    expect(
+      await invites.invitedServerEntriesForEmail?.('pendente@setter.app'),
+    ).toEqual([{ serverId: s1.value.id, tier: 'admin' }]);
     expect(
       await invites.invitedServerEntriesForEmail?.('tester@setter.app'),
-    ).toEqual([{ serverId: s1.value.id, tier: 'admin' }]);
+    ).toEqual([]);
   });
 
   it('envia e-mail ao convidar e notifica apenas convidados pendentes', async () => {

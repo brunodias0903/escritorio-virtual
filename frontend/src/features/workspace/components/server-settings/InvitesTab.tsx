@@ -116,6 +116,17 @@ export function InvitesTab({
       onError(errorMessage(res.error));
       return;
     }
+    if (res.data.invite.pending === false) {
+      onInvitedEmailsChange((prev) =>
+        prev.filter((item) => item.email !== res.data.invite.email),
+      );
+      setInviteEmailInput('');
+      setInviteEmailTier('member');
+      onNotify(
+        `${email} já tinha conta, foi adicionado ao servidor como ${ACCOUNT_TIER_LABELS[inviteEmailTier]} e notificado por e-mail.`,
+      );
+      return;
+    }
     onInvitedEmailsChange((prev) => [
       res.data.invite,
       ...prev.filter((item) => item.email !== res.data.invite.email),

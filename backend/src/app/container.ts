@@ -248,6 +248,7 @@ export const createContainer = async (
             secondaryTiers: [],
           });
         }
+        await serverInviteRepo.removeInvitedEmail?.(sid, email);
       }
     },
     isPublicRegistrationOpen: async () =>

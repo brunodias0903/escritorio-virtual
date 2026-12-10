@@ -1062,6 +1062,7 @@ export class WorkspaceService {
           secondaryTiers: [],
         });
       }
+      await this.deps.invites.removeInvitedEmail?.(server.id, claims.email);
       await this.deps.invites.incrementUse(invite.code);
     }
     return ok(server);
@@ -1088,7 +1089,17 @@ export class WorkspaceService {
     if (!canManageServer(actorTiers)) return httpFail(403, 'forbidden');
     const srv = await this.deps.servers.get(serverId);
     if (!srv) return httpFail(404, 'server_not_found');
-    return ok(await this.deps.invites.listInvitedEmails(serverId));
+    const entries = await this.deps.invites.listInvitedEmails(serverId);
+    const pending = [];
+    for (const entry of entries) {
+      const account = await this.deps.accounts.byEmail(entry.email);
+      const isMember = account
+        ? await this.deps.servers.isMember(serverId, entry.email)
+        : false;
+      if (account && isMember) continue;
+      pending.push(entry);
+    }
+    return ok(pending);
   }
 
   async addInvitedEmail(
@@ -1103,6 +1114,7 @@ export class WorkspaceService {
       tier: AccountTier;
       invitedBy: string;
       createdAt: number;
+      pending: boolean;
     }>
   > {
     if (
@@ -1119,25 +1131,9 @@ export class WorkspaceService {
 
     const safeTier: AccountTier = tier === 'master' ? 'member' : tier;
     const email = normalizeEmail(emailRaw);
-    if (srv.maxPendingInvites !== null) {
-      const existing = await this.deps.invites.listInvitedEmails(serverId);
-      if (
-        !existing.some((e) => e.email === email) &&
-        existing.length >= srv.maxPendingInvites
-      ) {
-        return httpFail(403, 'server_invite_limit_reached');
-      }
-    }
-
-    const createdAt = this.now();
-    await this.deps.invites.addInvitedEmail(
-      serverId,
-      email,
-      normalizeEmail(claims.email),
-      createdAt,
-      safeTier,
-    );
     const existingAccount = await this.deps.accounts.byEmail(email);
+    const createdAt = this.now();
+
     if (existingAccount) {
       await this.deps.servers.addMember(
         serverId,
@@ -1151,19 +1147,43 @@ export class WorkspaceService {
           secondaryTiers: [],
         });
       }
+      await this.deps.invites.removeInvitedEmail?.(serverId, email);
+      await this.sendInviteEmail(email, srv.name, safeTier, true);
+      return ok({
+        serverId,
+        email,
+        tier: safeTier,
+        invitedBy: normalizeEmail(claims.email),
+        createdAt,
+        pending: false,
+      });
     }
-    await this.sendInviteEmail(
+
+    if (srv.maxPendingInvites !== null) {
+      const existing = await this.deps.invites.listInvitedEmails(serverId);
+      if (
+        !existing.some((e) => e.email === email) &&
+        existing.length >= srv.maxPendingInvites
+      ) {
+        return httpFail(403, 'server_invite_limit_reached');
+      }
+    }
+
+    await this.deps.invites.addInvitedEmail(
+      serverId,
       email,
-      srv.name,
+      normalizeEmail(claims.email),
+      createdAt,
       safeTier,
-      Boolean(existingAccount),
     );
+    await this.sendInviteEmail(email, srv.name, safeTier, false);
     return ok({
       serverId,
       email,
       tier: safeTier,
       invitedBy: normalizeEmail(claims.email),
       createdAt,
+      pending: true,
     });
   }
 
@@ -1306,6 +1326,7 @@ ${safeUrl ? `<p>Acesse <a href="${safeUrl}">${safeUrl}</a> e clique em <b>Cadast
     }
 
     await this.deps.servers.addMember(serverId, email, 'member', this.now());
+    await this.deps.invites?.removeInvitedEmail?.(serverId, email);
     const deskList = this.deps.desks
       ? await this.deps.desks.list(serverId)
       : [];

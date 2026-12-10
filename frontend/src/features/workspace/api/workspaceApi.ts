@@ -345,6 +345,7 @@ export function createWorkspaceApi({ baseUrl }: { baseUrl: string }) {
               .default('member'),
             invitedBy: z.string(),
             createdAt: z.number(),
+            pending: z.boolean().optional().default(true),
           }),
         }),
         { method: 'POST', token, body: { email, tier } },
