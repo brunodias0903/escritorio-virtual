@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { MediaDeviceKindOption } from '../model/callTypes';
 import { useMediaPrefs } from '../model/mediaPrefs';
+import {
+  VIDEO_QUALITY_HINTS,
+  VIDEO_QUALITY_LABELS,
+  type VideoQualityMode,
+} from '../model/videoQuality';
 import styles from './DevicePopover.module.css';
 
 const TITLES: Record<MediaDeviceKindOption, string> = {
@@ -48,6 +53,8 @@ export function DevicePopover({
         ? s.audioInputId
         : s.videoInputId,
   );
+  const videoQualityMode = useMediaPrefs((s) => s.videoQualityMode);
+  const setVideoQualityMode = useMediaPrefs((s) => s.setVideoQualityMode);
 
   const [devices, setDevices] = useState<DeviceOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -231,6 +238,36 @@ export function DevicePopover({
           })
         )}
       </div>
+      {kind === 'videoinput' ? (
+        <div className={styles.qualitySection}>
+          <span className={styles.title}>Qualidade (câmera e tela)</span>
+          <div
+            className={styles.qualityToggle}
+            role="group"
+            aria-label="Qualidade de vídeo e tela"
+          >
+            {(
+              [
+                'fixed1080p',
+                'auto',
+              ] as const satisfies readonly VideoQualityMode[]
+            ).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                className={`${styles.qualityBtn} ${videoQualityMode === mode ? styles.qualityBtnActive : ''}`}
+                aria-pressed={videoQualityMode === mode}
+                onClick={() => setVideoQualityMode(mode)}
+              >
+                {VIDEO_QUALITY_LABELS[mode]}
+              </button>
+            ))}
+          </div>
+          <span className={styles.qualityHint}>
+            {VIDEO_QUALITY_HINTS[videoQualityMode]}
+          </span>
+        </div>
+      ) : null}
     </div>
   );
 }

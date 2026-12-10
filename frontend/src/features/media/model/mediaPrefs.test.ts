@@ -34,5 +34,10 @@ describe('useMediaPrefs', () => {
       cam: false,
       deafened: true,
     });
+
+    expect(useMediaPrefs.getState().videoQualityMode).toBe('fixed1080p');
+    useMediaPrefs.getState().setVideoQualityMode('auto');
+    expect(useMediaPrefs.getState().videoQualityMode).toBe('auto');
+    useMediaPrefs.getState().setVideoQualityMode('fixed1080p');
   });
 });

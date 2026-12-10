@@ -4,6 +4,7 @@ import {
   Room,
   RoomEvent,
   Track,
+  VideoQuality,
   type Participant,
   type RemoteTrack,
 } from 'livekit-client';
@@ -20,6 +21,13 @@ import type {
 } from '../model/callTypes';
 import { describeMediaError } from '../model/mediaErrors';
 import { useMediaPrefs } from '../model/mediaPrefs';
+import {
+  buildCameraCaptureOptions,
+  buildCameraPublishOptions,
+  buildRoomOptions,
+  buildScreenShareCaptureOptions,
+  buildScreenSharePublishOptions,
+} from '../model/videoQuality';
 
 type Snap = Pick<
   CallState,
@@ -129,7 +137,9 @@ export function useCall({
   const publish = useRef<() => void>(() => {});
   const audioElementsRef = useRef<Map<string, HTMLMediaElement>>(new Map());
   const lockedByBusyRef = useRef(lockedByBusy);
+  const activeAccessRef = useRef(access);
   const deafened = useMediaPrefs((state) => state.deafened);
+  const videoQualityMode = useMediaPrefs((state) => state.videoQualityMode);
   const [snap, setSnap] = useState<Snap>(EMPTY);
   const [sessionId, setSessionId] = useState(0);
   const [error, setError] = useState('');
@@ -137,6 +147,10 @@ export function useCall({
   useEffect(() => {
     lockedByBusyRef.current = lockedByBusy;
   }, [lockedByBusy]);
+
+  useEffect(() => {
+    activeAccessRef.current = access;
+  }, [access]);
 
   // Mantém todos os elementos de áudio remotos sincronizados com o botão de mutar áudio.
   useEffect(() => {
@@ -152,7 +166,7 @@ export function useCall({
 
   useEffect(() => {
     if (!access) return;
-    const next = new Room({ adaptiveStream: true, dynacast: true });
+    const next = new Room(buildRoomOptions(videoQualityMode));
     room.current = next;
     let alive = true;
     const audioElements = new Map<string, HTMLMediaElement>();
@@ -188,6 +202,12 @@ export function useCall({
 
     next
       .on(RoomEvent.TrackSubscribed, (track: RemoteTrack, publication) => {
+        if (
+          track.kind === Track.Kind.Video &&
+          videoQualityMode === 'fixed1080p'
+        ) {
+          publication.setVideoQuality(VideoQuality.HIGH);
+        }
         if (track.kind === Track.Kind.Audio) {
           const element = track.attach();
           const prefs = useMediaPrefs.getState();
@@ -240,9 +260,8 @@ export function useCall({
               () =>
                 next.localParticipant.setCameraEnabled(
                   true,
-                  prefs.videoInputId
-                    ? { deviceId: prefs.videoInputId }
-                    : undefined,
+                  buildCameraCaptureOptions(prefs.videoInputId || undefined),
+                  buildCameraPublishOptions(videoQualityMode),
                 ),
             ],
           ] as const) {
@@ -270,7 +289,10 @@ export function useCall({
     return () => {
       alive = false;
       // Ao encerrar/trocar de sala de chamada, garante que câmera e captura de tela desliguem.
-      useMediaPrefs.getState().resetVideo();
+      // Se apenas trocou o modo de qualidade na mesma sala, mantém a câmera ligada ao reconectar.
+      if (activeAccessRef.current !== access) {
+        useMediaPrefs.getState().resetVideo();
+      }
       for (const element of audioElements.values()) element.remove();
       if (audioElementsRef.current === audioElements) {
         audioElementsRef.current = new Map();
@@ -281,7 +303,7 @@ export function useCall({
       setSnap(EMPTY);
       setError('');
     };
-  }, [access, snapshotRef]);
+  }, [access, snapshotRef, videoQualityMode]);
 
   const muteMic = () => {
     useMediaPrefs.getState().setMic(false);
@@ -378,9 +400,10 @@ export function useCall({
           prefs.setCam(on);
           await local.setCameraEnabled(
             on,
-            on && prefs.videoInputId
-              ? { deviceId: prefs.videoInputId }
+            on
+              ? buildCameraCaptureOptions(prefs.videoInputId || undefined)
               : undefined,
+            on ? buildCameraPublishOptions(prefs.videoQualityMode) : undefined,
           );
         }
         if (what === 'screen') {
@@ -398,7 +421,13 @@ export function useCall({
             );
             return;
           }
-          await local.setScreenShareEnabled(wantOn);
+          await local.setScreenShareEnabled(
+            wantOn,
+            wantOn ? buildScreenShareCaptureOptions() : undefined,
+            wantOn
+              ? buildScreenSharePublishOptions(prefs.videoQualityMode)
+              : undefined,
+          );
         }
         publish.current();
       } catch (reason) {
