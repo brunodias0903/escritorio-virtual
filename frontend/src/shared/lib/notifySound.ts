@@ -43,11 +43,12 @@ export const setNotifySoundEnabled = (enabled: boolean): void => {
 /**
  * Toca um aviso sonoro suave via Web Audio API (100% gratuito, sem arquivos externos).
  * - `mention`: acorde ascendente de 3 notas para menções (@) e alertas prioritários.
+ * - `nudge`: toque duplo alegre para cutucadas (chamar atenção).
  * - `message`: 2 notas suaves para mensagens comuns.
  * - `join`: 2 notas graves suaves para entrada na chamada.
  */
 export const playNotifyChime = (
-  kind: 'message' | 'mention' | 'join' = 'message',
+  kind: 'message' | 'mention' | 'join' | 'nudge' = 'message',
 ): void => {
   if (typeof window === 'undefined' || !isNotifySoundEnabled()) return;
   const ctx = getAudioContext();
@@ -59,27 +60,30 @@ export const playNotifyChime = (
     }
     const now = ctx.currentTime;
     const notes =
-      kind === 'mention'
-        ? [659.25, 880, 1046.5]
-        : kind === 'join'
-          ? [523.25, 659.25]
-          : [587.33, 880];
+      kind === 'nudge'
+        ? [783.99, 1046.5, 783.99, 1046.5]
+        : kind === 'mention'
+          ? [659.25, 880, 1046.5]
+          : kind === 'join'
+            ? [523.25, 659.25]
+            : [587.33, 880];
+    const stepSec = kind === 'nudge' ? 0.11 : 0.08;
 
     notes.forEach((freq, i) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = kind === 'mention' ? 'triangle' : 'sine';
-      osc.frequency.setValueAtTime(freq, now + i * 0.08);
-      gain.gain.setValueAtTime(0.0001, now + i * 0.08);
+      osc.type = kind === 'mention' || kind === 'nudge' ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, now + i * stepSec);
+      gain.gain.setValueAtTime(0.0001, now + i * stepSec);
       gain.gain.exponentialRampToValueAtTime(
-        kind === 'mention' ? 0.08 : 0.06,
-        now + i * 0.08 + 0.02,
+        kind === 'nudge' ? 0.1 : kind === 'mention' ? 0.08 : 0.06,
+        now + i * stepSec + 0.02,
       );
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.08 + 0.24);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * stepSec + 0.24);
       osc.connect(gain);
       gain.connect(ctx.destination);
-      osc.start(now + i * 0.08);
-      osc.stop(now + i * 0.08 + 0.26);
+      osc.start(now + i * stepSec);
+      osc.stop(now + i * stepSec + 0.26);
     });
   } catch {
     // áudio bloqueado pelo navegador

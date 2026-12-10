@@ -185,6 +185,7 @@
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   padding-left: 46px;
 }

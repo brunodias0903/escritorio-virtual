@@ -486,6 +486,12 @@ export class Connection {
       case 'emote':
         return cluster.dispatch(id, office.emote(id, message.emote));
 
+      case 'nudge':
+        return cluster.dispatch(
+          id,
+          office.nudge(id, message.email, message.source),
+        );
+
       case 'appearance': {
         await profiles.setAppearance(claims.email, message.appearance);
         return cluster.dispatch(

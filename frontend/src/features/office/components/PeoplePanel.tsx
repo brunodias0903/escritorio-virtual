@@ -25,6 +25,8 @@ type Props = {
   onHoverDesk?: (desk: DeskInfo | null) => void;
   /** Abre a conversa direta com a pessoa (pelo e-mail). */
   onMessage: (email: string) => void;
+  /** Cutuca um usuário online para chamar atenção. */
+  onNudge?: (email: string) => void;
   onClose: () => void;
   /** Embutido na sidebar esquerda: oculta o cabeçalho duplicado. */
   embedded?: boolean;
@@ -73,12 +75,14 @@ function Row({
   onGoToDesk,
   onHoverDesk,
   onMessage,
+  onNudge,
 }: {
   row: PersonRow;
   self: boolean;
   onGoToDesk: (desk: DeskInfo) => void;
   onHoverDesk?: (desk: DeskInfo | null) => void;
   onMessage: (email: string) => void;
+  onNudge?: (email: string) => void;
 }) {
   const { person, desk } = row;
   const offline = person.status === 'offline';
@@ -161,6 +165,14 @@ function Row({
             onClick={() => onMessage(person.email)}
           />
         ) : null}
+        {!self && !offline && onNudge ? (
+          <Action
+            icon="nudge"
+            label={`Cutucar ${person.name}`}
+            text="Cutucar"
+            onClick={() => onNudge(person.email)}
+          />
+        ) : null}
       </div>
     </div>
   );
@@ -179,6 +191,7 @@ export function PeoplePanel({
   onGoToDesk,
   onHoverDesk,
   onMessage,
+  onNudge,
   onClose,
   embedded = false,
 }: Props) {
@@ -244,6 +257,7 @@ export function PeoplePanel({
               onGoToDesk={onGoToDesk}
               onHoverDesk={onHoverDesk}
               onMessage={onMessage}
+              onNudge={onNudge}
             />
           ))
         )}

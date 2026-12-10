@@ -23,6 +23,8 @@ type Props = {
   closing?: boolean;
   /** Usuário já está sentado exatamente na cadeira central da mesa. */
   isSeated?: boolean;
+  /** True quando o dono desta mesa está nela no momento (libera "Cutucar" se bloqueada). */
+  ownerAtDesk?: boolean;
   /** Ação em andamento nesta mesa (desabilita cliques repetidos e exibe spinner). */
   pendingAction?: 'adopt' | 'release' | 'lock' | null;
   onMouseEnter: () => void;
@@ -31,6 +33,7 @@ type Props = {
   onCollapse: () => void;
   onAdopt: () => void;
   onSit?: () => void;
+  onNudge?: () => void;
   onMove: () => void;
   onToggleLock: () => void;
   onEdit: () => void;
@@ -49,6 +52,7 @@ export function DeskBalloon({
   state,
   isStanding,
   isSeated = false,
+  ownerAtDesk = false,
   placeBelow = false,
   expanded,
   closing = false,
@@ -59,6 +63,7 @@ export function DeskBalloon({
   onCollapse,
   onAdopt,
   onSit,
+  onNudge,
   onMove,
   onToggleLock,
   onEdit,
@@ -275,7 +280,9 @@ export function DeskBalloon({
             ) : null}
 
             {state.kind === 'other' &&
-            ((!isStanding && !state.locked && onSit) || state.canRelease) ? (
+            ((!isStanding && !state.locked && onSit) ||
+              (state.locked && ownerAtDesk && onNudge) ||
+              state.canRelease) ? (
               <div className={styles.actions}>
                 {!isStanding && !state.locked && onSit ? (
                   <button
@@ -285,6 +292,17 @@ export function DeskBalloon({
                     onClick={onSit}
                   >
                     Sentar na mesa
+                  </button>
+                ) : null}
+                {state.locked && ownerAtDesk && onNudge ? (
+                  <button
+                    type="button"
+                    className={styles.adoptBtn}
+                    aria-label={`Cutucar ${state.ownerName}`}
+                    onClick={onNudge}
+                  >
+                    <Icon name="nudge" size={14} />
+                    Cutucar
                   </button>
                 ) : null}
                 {state.canRelease ? (

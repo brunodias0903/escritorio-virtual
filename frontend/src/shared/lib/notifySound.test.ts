@@ -68,10 +68,13 @@ describe('notifySound', () => {
     playNotifyChime('join');
     expect(start).toHaveBeenCalledTimes(7);
 
+    playNotifyChime('nudge');
+    expect(start).toHaveBeenCalledTimes(11);
+
     setNotifySoundEnabled(false);
     expect(isNotifySoundEnabled()).toBe(false);
     playNotifyChime('mention');
-    expect(start).toHaveBeenCalledTimes(7);
+    expect(start).toHaveBeenCalledTimes(11);
 
     setNotifySoundEnabled(true);
     expect(isNotifySoundEnabled()).toBe(true);

@@ -7,7 +7,11 @@ import {
   tileCenter,
   type Player,
 } from '../../shared/domain/index.js';
-import { EMOTE_MIN_INTERVAL_MS, OfficeService } from './office.service.js';
+import {
+  EMOTE_MIN_INTERVAL_MS,
+  NUDGE_COOLDOWN_MS,
+  OfficeService,
+} from './office.service.js';
 
 const appearance = defaultAppearance('teste');
 const lobby = getMap('lobby');
@@ -690,5 +694,93 @@ describe('OfficeService.everyone', () => {
       ...inside,
     });
     expect(office.players.get('d')).toMatchObject(lobby.spawn);
+  });
+
+  it('cutuca usuário online pela aba Pessoas ou pela mesa bloqueada quando o dono está nela e aplica cooldown', () => {
+    let clock = 1_000_000;
+    const office = new OfficeService({ now: () => clock });
+    office.join('a', 'Ana', 'ana@x.com', appearance, null, 'srv-1');
+    office.join('b', 'Bruno', 'bruno@x.com', appearance, null, 'srv-1');
+    office.join('c', 'Carla', 'carla@x.com', appearance); // servidor default
+
+    // Usuário offline ou em outro servidor -> offline
+    expect(office.nudge('a', 'carla@x.com', 'people')).toEqual([
+      {
+        to: 'self',
+        message: { type: 'nudgeResult', ok: false, reason: 'offline' },
+      },
+    ]);
+
+    // Cutucar pela mesa sem o dono nela ou sem bloqueio -> desk_not_ready
+    office.setDeskLock(
+      {
+        map: 'lobby',
+        deskId: 'mesa-7',
+        owner: { email: 'bruno@x.com', name: 'Bruno', role: '' },
+        config: {
+          color: 0,
+          rug: null,
+          items: [],
+          label: '',
+          computer: 'desktop',
+          locked: true,
+          position: null,
+        },
+      },
+      'srv-1',
+    );
+    expect(office.nudge('a', 'bruno@x.com', 'desk')).toEqual([
+      {
+        to: 'self',
+        message: { type: 'nudgeResult', ok: false, reason: 'desk_not_ready' },
+      },
+    ]);
+
+    // Coloca Bruno na própria mesa-7 (bloqueada) -> cutucar pela mesa funciona!
+    const deskSeat = tileCenter(14, 13);
+    office.players.get('b')!.x = deskSeat.x;
+    office.players.get('b')!.y = deskSeat.y;
+    expect(office.nudge('a', 'bruno@x.com', 'desk')).toEqual([
+      {
+        to: 'others',
+        serverId: 'srv-1',
+        emails: ['bruno@x.com'],
+        message: {
+          type: 'nudged',
+          fromEmail: 'ana@x.com',
+          fromName: 'Ana',
+          source: 'desk',
+        },
+      },
+      {
+        to: 'self',
+        message: {
+          type: 'nudgeResult',
+          ok: true,
+          targetName: 'Bruno',
+          reason: 'sent',
+        },
+      },
+    ]);
+
+    // Dentro do cooldown -> recusa
+    expect(office.nudge('a', 'bruno@x.com', 'people')).toEqual([
+      {
+        to: 'self',
+        message: { type: 'nudgeResult', ok: false, reason: 'cooldown' },
+      },
+    ]);
+
+    // Após cooldown, cutucar pela aba Pessoas funciona mesmo com Bruno fora da mesa
+    clock += NUDGE_COOLDOWN_MS;
+    office.players.get('b')!.x = lobby.spawn.x;
+    office.players.get('b')!.y = lobby.spawn.y;
+    const fromPeople = office.nudge('a', 'bruno@x.com', 'people');
+    expect(fromPeople[0]).toMatchObject({
+      to: 'others',
+      serverId: 'srv-1',
+      emails: ['bruno@x.com'],
+      message: { type: 'nudged', fromEmail: 'ana@x.com', source: 'people' },
+    });
   });
 });

@@ -147,6 +147,12 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('people') }),
   /** Assume o acesso ativo da conta neste dispositivo quando deslocado por outro. */
   z.object({ type: z.literal('takeover') }),
+  /** Cutuca outro usuário online (da aba Pessoas ou da mesa bloqueada com o dono nela). */
+  z.object({
+    type: z.literal('nudge'),
+    email: z.string().max(254),
+    source: z.enum(['desk', 'people']).optional().default('people'),
+  }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
 
@@ -276,6 +282,22 @@ export const ServerMessageSchema = z.discriminatedUnion('type', [
     secondaryTiers: z.array(z.enum(ACCOUNT_TIERS)),
     admin: z.boolean(),
     role: z.string(),
+  }),
+  /** Outro usuário cutucou você para chamar atenção (mesa bloqueada ou aba Pessoas). */
+  z.object({
+    type: z.literal('nudged'),
+    fromEmail: z.string(),
+    fromName: z.string(),
+    source: z.enum(['desk', 'people']),
+  }),
+  /** Confirmação ou recusa (offline/cooldown) enviada a quem cutucou. */
+  z.object({
+    type: z.literal('nudgeResult'),
+    ok: z.boolean(),
+    targetName: z.string().optional(),
+    reason: z
+      .enum(['sent', 'offline', 'cooldown', 'desk_not_ready'])
+      .optional(),
   }),
 ]);
 export type ServerMessage = z.infer<typeof ServerMessageSchema>;

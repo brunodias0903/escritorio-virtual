@@ -39,6 +39,11 @@ export function routeServerMessage(
     admin: boolean;
     role: string;
   }) => void,
+  onNudged?: (nudge: {
+    fromEmail: string;
+    fromName: string;
+    source: 'desk' | 'people';
+  }) => void,
 ): void {
   const chat = useChatStore.getState();
   switch (message.type) {
@@ -170,6 +175,30 @@ export function routeServerMessage(
       send({ type: 'channels' });
       send({ type: 'people' });
       notify('Seus cargos e acessos neste servidor foram atualizados.');
+      break;
+    case 'nudged':
+      onNudged?.({
+        fromEmail: message.fromEmail,
+        fromName: message.fromName,
+        source: message.source,
+      });
+      break;
+    case 'nudgeResult':
+      if (message.ok) {
+        notify(
+          message.targetName
+            ? `Você cutucou ${message.targetName}!`
+            : 'Cutucada enviada!',
+        );
+      } else if (message.reason === 'cooldown') {
+        notify('Aguarde alguns segundos antes de cutucar novamente.');
+      } else if (message.reason === 'offline') {
+        notify('Essa pessoa não está online no momento.');
+      } else if (message.reason === 'desk_not_ready') {
+        notify(
+          'Só é possível cutucar pela mesa quando o dono está nela com a mesa bloqueada.',
+        );
+      }
       break;
     default:
       world.apply(message);

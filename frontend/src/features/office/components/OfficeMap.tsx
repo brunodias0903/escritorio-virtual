@@ -148,6 +148,7 @@ type Props = {
   } | null;
   onAdoptDesk: (deskId: string) => void;
   onSitDesk?: (deskId: string) => void;
+  onNudgeOwner?: (email: string) => void;
   onMoveDesk: (deskId: string) => void;
   onToggleDeskLock: (deskId: string) => void;
   onEditDesk: (deskId: string) => void;
@@ -176,6 +177,7 @@ export function OfficeMap({
   pendingDeskAction = null,
   onAdoptDesk,
   onSitDesk,
+  onNudgeOwner,
   onMoveDesk,
   onToggleDeskLock,
   onEditDesk,
@@ -633,6 +635,14 @@ export function OfficeMap({
           me.x === desk.x + desk.w / 2 &&
           me.y === desk.y + desk.h + TILE / 2,
         );
+        const ownerAtDesk = Boolean(
+          info?.owner &&
+          snapshot.players.some(
+            (p) =>
+              p.email?.toLowerCase() === info.owner!.email.toLowerCase() &&
+              callZoneId(map, p) === desk.id,
+          ),
+        );
         const isClosing =
           desk.id === closingDeskId && desk.id !== hoveredDeskId;
         const expanded =
@@ -656,6 +666,7 @@ export function OfficeMap({
             state={state}
             isStanding={isStanding}
             isSeated={isSeated}
+            ownerAtDesk={ownerAtDesk}
             expanded={expanded}
             closing={isClosing}
             pendingAction={
@@ -677,6 +688,18 @@ export function OfficeMap({
             onCollapse={() => collapseDesk(desk.id)}
             onAdopt={() => onAdoptDesk(desk.id)}
             onSit={onSitDesk ? () => onSitDesk(desk.id) : undefined}
+            onNudge={
+              onNudgeOwner &&
+              info?.owner &&
+              state.kind === 'other' &&
+              state.locked &&
+              ownerAtDesk
+                ? () => {
+                    onNudgeOwner(info.owner!.email);
+                    collapseDesk(desk.id);
+                  }
+                : undefined
+            }
             onMove={() => onMoveDesk(desk.id)}
             onToggleLock={() => onToggleDeskLock(desk.id)}
             onEdit={() => onEditDesk(desk.id)}

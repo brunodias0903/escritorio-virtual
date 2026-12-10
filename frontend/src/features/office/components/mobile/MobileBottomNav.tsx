@@ -80,6 +80,7 @@ type Props = {
   onPeopleQuery: (query: string) => void;
   onGoToDesk: (desk: DeskInfo) => void;
   onOpenDm: (email: string) => void;
+  onNudge?: (email: string) => void;
   onOpenAccount: () => void;
   onOpenTheme?: () => void;
   onOpenCalendar?: () => void;
@@ -121,6 +122,7 @@ export function MobileBottomNav({
   onPeopleQuery,
   onGoToDesk,
   onOpenDm,
+  onNudge,
   onOpenAccount,
   onOpenTheme,
   onOpenCalendar,
@@ -344,6 +346,7 @@ export function MobileBottomNav({
                   onOpenDm(email);
                   onSelectTab('chat');
                 }}
+                onNudge={onNudge}
                 onClose={() => onSelectTab('map')}
                 embedded
               />

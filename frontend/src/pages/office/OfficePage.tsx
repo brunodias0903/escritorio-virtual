@@ -39,6 +39,10 @@ import { BottomBar } from '@/features/office/components/BottomBar';
 import { Joystick } from '@/features/office/components/Joystick';
 import { MobileBottomNav } from '@/features/office/components/mobile/MobileBottomNav';
 import { MobileCallBar } from '@/features/office/components/mobile/MobileCallBar';
+import {
+  NudgeAlertPopup,
+  type IncomingNudge,
+} from '@/features/office/components/NudgeAlertPopup';
 import { OfficeMap } from '@/features/office/components/OfficeMap';
 import { PantryExitPrompt } from '@/features/office/components/PantryExitPrompt';
 import { SessionDisplacedModal } from '@/features/office/components/SessionDisplacedModal';
@@ -299,6 +303,7 @@ export function OfficePage({ session }: { session: Session }) {
     setEditingDeskId(null);
     setMovingDeskId(null);
     setPantryExitPrompt(null);
+    setIncomingNudge(null);
     useChatStore.getState().reset();
     useDeskStore.getState().reset();
     usePeopleStore.getState().reset();
@@ -338,6 +343,10 @@ export function OfficePage({ session }: { session: Session }) {
   const [movingDeskId, setMovingDeskId] = useState<string | null>(null);
   const [previewDesk, setPreviewDesk] = useState<DeskInfo | null>(null);
   const [notice, setNotice] = useState('');
+  const [incomingNudge, setIncomingNudge] = useState<IncomingNudge | null>(
+    null,
+  );
+  const nudgeCounterRef = useRef(0);
   const [pantryExitPrompt, setPantryExitPrompt] = useState<
     'coffee' | 'lunch' | null
   >(null);
@@ -558,6 +567,24 @@ export function OfficePage({ session }: { session: Session }) {
               patchSessionUser(update);
             }
           },
+          (nudge) => {
+            playNotifyChime('nudge');
+            nudgeCounterRef.current += 1;
+            setIncomingNudge({
+              id: nudgeCounterRef.current,
+              fromEmail: nudge.fromEmail,
+              fromName: nudge.fromName,
+              source: nudge.source,
+            });
+            void showPwaNotification({
+              title: `${nudge.fromName} cutucou você!`,
+              body:
+                nudge.source === 'desk'
+                  ? 'Alguém está chamando você na sua mesa bloqueada.'
+                  : 'Alguém quer chamar sua atenção no escritório.',
+              tag: `office-nudge-${nudge.fromEmail}`,
+            });
+          },
         );
       },
       onStatus: (nextStatus) => {
@@ -669,6 +696,13 @@ export function OfficePage({ session }: { session: Session }) {
     return () => window.clearTimeout(timer);
   }, [notice]);
 
+  // Alerta de cutucada some sozinho após 15s se não for fechado antes.
+  useEffect(() => {
+    if (!incomingNudge) return;
+    const timer = window.setTimeout(() => setIncomingNudge(null), 15_000);
+    return () => window.clearTimeout(timer);
+  }, [incomingNudge]);
+
   const myEmail = session.user.email;
   const mine = myDesk(desks, myEmail);
   const people = peopleList(allPeople, desks, myEmail, peopleQuery);
@@ -697,6 +731,14 @@ export function OfficePage({ session }: { session: Session }) {
     send({ type: 'openDm', email });
     persistSidebarTab('channels');
     persistSidebarOpen(true);
+    if (isMobile) persistMobileTab('chat');
+  };
+  const sendNudge = (email: string, source: 'desk' | 'people') => {
+    if (status !== 'open') {
+      setNotice('Sem conexão com o servidor para cutucar.');
+      return;
+    }
+    send({ type: 'nudge', email, source });
   };
   const openAccount = () => {
     setAccountOpen(true);
@@ -985,6 +1027,7 @@ export function OfficePage({ session }: { session: Session }) {
           onPeopleQuery={setPeopleQuery}
           onGoToDesk={goToDesk}
           onOpenDm={openDm}
+          onNudge={(email) => sendNudge(email, 'people')}
           onOpenAccount={openAccount}
           onOpenTheme={() => setThemeOpen(true)}
           onOpenCalendar={() => setCalendarOpen(true)}
@@ -1034,6 +1077,7 @@ export function OfficePage({ session }: { session: Session }) {
           onClose={() => persistSidebarOpen(false)}
           onGoToDesk={goToDesk}
           onOpenDm={openDm}
+          onNudge={(email) => sendNudge(email, 'people')}
           accountOpen={accountOpen}
           onOpenAccount={openAccount}
           onOpenServerSettings={() => setServerSettingsOpen(true)}
@@ -1087,6 +1131,7 @@ export function OfficePage({ session }: { session: Session }) {
             }
           }}
           onSitDesk={(deskId) => world.goTo({ map: view.snapshot.map, deskId })}
+          onNudgeOwner={(email) => sendNudge(email, 'desk')}
           onMoveDesk={(deskId) => setMovingDeskId(deskId)}
           onToggleDeskLock={(deskId) => {
             if (pendingDeskAction) return;
@@ -1354,6 +1399,26 @@ export function OfficePage({ session }: { session: Session }) {
           }}
           onNotify={setNotice}
           onClose={() => setCalendarOpen(false)}
+        />
+      ) : null}
+
+      {incomingNudge && !displaced ? (
+        <NudgeAlertPopup
+          nudge={incomingNudge}
+          canUnlockDesk={Boolean(mine?.config.locked && mine.map === map.id)}
+          onOpenChat={(email) => openDm(email)}
+          onUnlockDesk={
+            mine?.config.locked
+              ? () => {
+                  saveDeskConfig(mine.deskId, {
+                    ...mine.config,
+                    locked: false,
+                  });
+                  setNotice('Sua mesa foi desbloqueada.');
+                }
+              : undefined
+          }
+          onDismiss={() => setIncomingNudge(null)}
         />
       ) : null}
 

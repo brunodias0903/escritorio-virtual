@@ -12,6 +12,7 @@ import {
   isTableChair,
   isTileCenter,
   MapIdSchema,
+  normalizeEmail,
   resolveMap,
   sanitizeName,
   type ActiveSpaceReservation,
@@ -54,6 +55,8 @@ type Options = {
 
 /** Intervalo mínimo entre dois emotes da mesma pessoa. */
 export const EMOTE_MIN_INTERVAL_MS = 600;
+/** Intervalo mínimo entre duas cutucadas do mesmo remetente para a mesma pessoa. */
+export const NUDGE_COOLDOWN_MS = 15_000;
 
 const shirtColor = (appearance: Appearance): number =>
   parseInt(SHIRT_COLORS[appearance.shirt].slice(1), 16);
@@ -71,6 +74,7 @@ export class OfficeService {
   private readonly emails = new Map<string, string>();
   private readonly serverIds = new Map<string, string>();
   private readonly lastEmoteAt = new Map<string, number>();
+  private readonly lastNudgeAt = new Map<string, number>();
   /** Estado atual das mesas adotadas (posição customizada e bloqueio). */
   private readonly deskInfos = new Map<string, Map<string, DeskInfo>>();
   private readonly now: () => number;
@@ -389,6 +393,93 @@ export class OfficeService {
         ...(serverId !== 'default' ? { serverId } : {}),
         message: { type: 'emote', id, emote },
         map: player.map,
+      },
+    ];
+  }
+
+  /** Cutuca outro usuário online no mesmo servidor (com cooldown anti-spam). */
+  nudge(
+    id: string,
+    rawTargetEmail: string,
+    source: 'desk' | 'people' = 'people',
+  ): Outgoing[] {
+    const sender = this.players.get(id);
+    if (!sender?.email) return [];
+    const serverId = this.serverIdOf(id);
+    const senderEmail = normalizeEmail(sender.email);
+    const targetEmail = normalizeEmail(rawTargetEmail);
+    if (!targetEmail || targetEmail === senderEmail) return [];
+
+    const target = this.everyone(serverId).find(
+      (p) => p.email && normalizeEmail(p.email) === targetEmail,
+    );
+    if (!target?.email) {
+      return [
+        {
+          to: 'self',
+          message: { type: 'nudgeResult', ok: false, reason: 'offline' },
+        },
+      ];
+    }
+
+    if (source === 'desk') {
+      const targetMap = this.mapOf(target.map, serverId);
+      const targetZone = callZoneId(targetMap, target);
+      const desk = targetZone
+        ? this.desksFor(serverId).get(deskKey(target.map, targetZone))
+        : undefined;
+      const ownerAtLockedDesk = Boolean(
+        desk?.owner &&
+        desk.config.locked &&
+        normalizeEmail(desk.owner.email) === targetEmail,
+      );
+      if (!ownerAtLockedDesk) {
+        return [
+          {
+            to: 'self',
+            message: {
+              type: 'nudgeResult',
+              ok: false,
+              reason: 'desk_not_ready',
+            },
+          },
+        ];
+      }
+    }
+
+    const at = this.now();
+    const pairKey = `${serverId}:${senderEmail}->${targetEmail}`;
+    const last = this.lastNudgeAt.get(pairKey);
+    if (last !== undefined && at - last < NUDGE_COOLDOWN_MS) {
+      return [
+        {
+          to: 'self',
+          message: { type: 'nudgeResult', ok: false, reason: 'cooldown' },
+        },
+      ];
+    }
+    this.lastNudgeAt.set(pairKey, at);
+
+    return [
+      {
+        to: 'others',
+        ...(serverId !== 'default' ? { serverId } : {}),
+        emails: [target.email],
+        message: {
+          type: 'nudged',
+          fromEmail: senderEmail,
+          fromName: sender.name,
+          source,
+        },
+      },
+      {
+        to: 'self',
+        message: {
+          type: 'nudgeResult',
+          ok: true,
+          targetName: target.name,
+          reason: 'sent',
+        },
       },
     ];
   }
