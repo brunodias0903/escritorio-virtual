@@ -93,7 +93,11 @@ export type AppContainer = {
 };
 
 const connectRedis = (url: string): Redis =>
-  new Redis(url, { maxRetriesPerRequest: 3 });
+  new Redis(url, {
+    maxRetriesPerRequest: 2,
+    connectTimeout: 5_000,
+    commandTimeout: 5_000,
+  });
 
 /**
  * Composition Root: inicializa banco/migrações (ou memória), Redis/Valkey (ou
@@ -119,7 +123,15 @@ export const createContainer = async (
     new MemoryServerInviteRepository();
 
   if (config.databaseUrl) {
-    const pool = new pg.Pool({ connectionString: config.databaseUrl, max: 10 });
+    const pool = new pg.Pool({
+      connectionString: config.databaseUrl,
+      max: 25,
+      connectionTimeoutMillis: 5_000,
+      idleTimeoutMillis: 30_000,
+      statement_timeout: 10_000,
+      query_timeout: 10_000,
+    });
+    pool.on('error', (error) => console.error('[postgres]', error.message));
     closers.push(() => pool.end());
 
     // Migração com uma conexão só: transação e advisory lock dependem disso.

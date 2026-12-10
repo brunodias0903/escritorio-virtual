@@ -43,6 +43,9 @@ describe('SmtpMailer', () => {
       port: 587,
       secure: false,
       auth: { user: 'u', pass: 'p' },
+      connectionTimeout: 8_000,
+      greetingTimeout: 8_000,
+      socketTimeout: 10_000,
     });
     expect(sendMail).toHaveBeenCalledWith({
       from: 'Escritório Virtual <nao-responda@empresa.com>',

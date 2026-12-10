@@ -53,6 +53,8 @@ async function request<T>(
   schema: z.ZodType<T>,
   options: { method?: string; token?: string; body?: unknown } = {},
 ): Promise<ApiResult<T>> {
+  const controller = new AbortController();
+  const timer = globalThis.setTimeout(() => controller.abort(), 15_000);
   try {
     const headers: Record<string, string> = {};
     if (options.token) headers.Authorization = `Bearer ${options.token}`;
@@ -64,6 +66,7 @@ async function request<T>(
       headers,
       body:
         options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      signal: controller.signal,
     });
     const raw: unknown = await res.json().catch(() => null);
     if (!res.ok) {
@@ -78,6 +81,8 @@ async function request<T>(
     return { ok: true, data: parsed.data };
   } catch {
     return { ok: false, error: 'network' };
+  } finally {
+    globalThis.clearTimeout(timer);
   }
 }
 

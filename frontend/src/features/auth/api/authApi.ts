@@ -42,6 +42,8 @@ export const createAuthApi = ({ baseUrl, fetchImpl = fetch }: Options) => {
     }: { method?: string; body?: unknown; token?: string },
   ): Promise<ApiResult<T>> => {
     let response: Response;
+    const controller = new AbortController();
+    const timer = globalThis.setTimeout(() => controller.abort(), 15_000);
     try {
       response = await fetchImpl(`${baseUrl}${path}`, {
         method,
@@ -50,9 +52,12 @@ export const createAuthApi = ({ baseUrl, fetchImpl = fetch }: Options) => {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
+        signal: controller.signal,
       });
     } catch {
       return { ok: false, error: 'network' };
+    } finally {
+      globalThis.clearTimeout(timer);
     }
 
     let data: unknown;
