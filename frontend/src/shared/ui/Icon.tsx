@@ -1,5 +1,6 @@
 import {
   Armchair,
+  CalendarDays,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
@@ -84,7 +85,8 @@ export type IconName =
   | 'loader'
   | 'grid'
   | 'pin'
-  | 'pinOff';
+  | 'pinOff'
+  | 'calendar';
 
 const LUCIDE_MAP: Record<IconName, LucideIcon> = {
   mic: Mic,
@@ -128,6 +130,7 @@ const LUCIDE_MAP: Record<IconName, LucideIcon> = {
   grid: LayoutGrid,
   pin: Pin,
   pinOff: PinOff,
+  calendar: CalendarDays,
 };
 
 type Props = { name: IconName; size?: number; color?: string };

@@ -12,6 +12,9 @@ import { useAccessibilityStore } from '@/features/accessibility/accessibilitySto
 import { AccountModal } from '@/features/auth/components/AccountModal';
 import { EmailPrefsPrompt } from '@/features/auth/components/EmailPrefsPrompt';
 import { VerifyEmailPrompt } from '@/features/auth/components/VerifyEmailPrompt';
+import { CalendarModal } from '@/features/calendar/components/CalendarModal';
+import { useMeetingAutoStatus } from '@/features/calendar/hooks/useMeetingAutoStatus';
+import { useCalendarStore } from '@/features/calendar/model/calendarStore';
 import { useChatStore } from '@/features/chat/model/chatStore';
 import {
   effectiveNotificationCounts,
@@ -256,6 +259,7 @@ export function OfficePage({ session }: { session: Session }) {
   const [themeOpen, setThemeOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [serverSettingsOpen, setServerSettingsOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpInitialScope, setHelpInitialScope] = useState<'server' | 'all'>(
     'server',
@@ -294,6 +298,7 @@ export function OfficePage({ session }: { session: Session }) {
     useChatStore.getState().reset();
     useDeskStore.getState().reset();
     usePeopleStore.getState().reset();
+    useCalendarStore.getState().reset();
     selectServer(id);
     const target = servers.find((s) => s.id === id);
     if (target) setNotice(`Servidor ativo: ${target.name}`);
@@ -618,6 +623,7 @@ export function OfficePage({ session }: { session: Session }) {
       useChatStore.getState().reset();
       useDeskStore.getState().reset();
       usePeopleStore.getState().reset();
+      useCalendarStore.getState().reset();
     };
   }, [
     serversReady,
@@ -799,7 +805,43 @@ export function OfficePage({ session }: { session: Session }) {
     return () => window.clearTimeout(timer);
   }, [micActive, activityKey, me?.moving, localSpeaking]);
 
-  const handleStatusChange = (next: Status) => {
+  // Trata retorno do OAuth do Google Agenda (?calendar=google-connected / google-error).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const cal = params.get('calendar');
+    if (cal !== 'google-connected' && cal !== 'google-error') return;
+    params.delete('calendar');
+    const clean = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}${window.location.hash}`;
+    window.history.replaceState({}, '', clean);
+    const timer = window.setTimeout(() => {
+      setCalendarOpen(true);
+      setNotice(
+        cal === 'google-connected'
+          ? 'Google Agenda conectado com sucesso!'
+          : 'Não foi possível conectar ao Google Agenda. Tente novamente.',
+      );
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const meetingAuto = useMeetingAutoStatus({
+    token: session.token,
+    serverId: activeServerId,
+    userEmail: session.user.email,
+    connected: status === 'open' && !displaced,
+    currentStatus: me?.status,
+    onAutoStatus: (next) => {
+      send({ type: 'status', status: next });
+      if (next === 'meeting') {
+        setNotice('Status alterado automaticamente para "Em reunião".');
+      }
+    },
+  });
+
+  const handleStatusChange = (next: Status, isAutomatic = false) => {
+    if (!isAutomatic) {
+      meetingAuto.notifyManualStatusChange(next);
+    }
     const prev = me?.status;
     setPantryExitPrompt(null);
     send({ type: 'status', status: next });
@@ -931,6 +973,7 @@ export function OfficePage({ session }: { session: Session }) {
           onOpenDm={openDm}
           onOpenAccount={openAccount}
           onOpenTheme={() => setThemeOpen(true)}
+          onOpenCalendar={() => setCalendarOpen(true)}
           onOpenServerSettings={() => setServerSettingsOpen(true)}
           onExit={() => void endSession(session.token)}
           send={send}
@@ -985,6 +1028,9 @@ export function OfficePage({ session }: { session: Session }) {
             setHelpInitialScope('all');
             setHelpOpen(true);
           }}
+          calendarOpen={calendarOpen}
+          hasActiveMeeting={meetingAuto.hasActiveMeeting}
+          onOpenCalendar={() => setCalendarOpen(true)}
           onExit={() => void endSession(session.token)}
           onNotify={setNotice}
           send={send}
@@ -1277,6 +1323,22 @@ export function OfficePage({ session }: { session: Session }) {
       ) : null}
 
       {themeOpen ? <ThemeModal onClose={() => setThemeOpen(false)} /> : null}
+
+      {calendarOpen ? (
+        <CalendarModal
+          session={session}
+          serverId={activeServerId}
+          serverName={activeServerName}
+          canManageAll={canConfigureActiveServer}
+          people={allPeople}
+          onGoToSpace={(targetMap, areaId) => {
+            world.goTo({ map: targetMap, areaId });
+            if (isMobile) persistMobileTab('map');
+          }}
+          onNotify={setNotice}
+          onClose={() => setCalendarOpen(false)}
+        />
+      ) : null}
 
       {accountOpen ? (
         <AccountModal

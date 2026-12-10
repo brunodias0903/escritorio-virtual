@@ -39,6 +39,7 @@ const DEFAULT_WIDTH = SIZES.sidebarDefault;
 
 const STATUS_COLORS: Record<Status, string> = {
   available: 'var(--status-available)',
+  meeting: 'var(--status-meeting)',
   busy: 'var(--status-busy)',
   coffee: '#e07a4b',
   lunch: '#f39c12',
@@ -83,6 +84,9 @@ type Props = {
   onOpenServerSettings?: () => void;
   onOpenCreateServer?: () => void;
   onOpenGlobalFeedback?: () => void;
+  calendarOpen?: boolean;
+  hasActiveMeeting?: boolean;
+  onOpenCalendar?: () => void;
   onExit: () => void;
   onNotify: (text: string) => void;
   send: OfficeSend;
@@ -183,6 +187,9 @@ export function WorkspaceSidebar({
   onOpenServerSettings,
   onOpenCreateServer,
   onOpenGlobalFeedback,
+  calendarOpen = false,
+  hasActiveMeeting = false,
+  onOpenCalendar,
   onExit,
   onNotify,
   send,
@@ -408,6 +415,20 @@ export function WorkspaceSidebar({
           badge={online > 0 ? String(online) : undefined}
           onClick={() => onSelectTab('people')}
         />
+        {onOpenCalendar ? (
+          <RailButton
+            icon="calendar"
+            label={
+              hasActiveMeeting
+                ? 'Calendário (reunião em andamento)'
+                : 'Calendário de reuniões'
+            }
+            active={calendarOpen}
+            badge={hasActiveMeeting ? '●' : undefined}
+            badgeAlert={hasActiveMeeting}
+            onClick={onOpenCalendar}
+          />
+        ) : null}
         {canViewGlobalFeedback(userTiers) && onOpenGlobalFeedback ? (
           <RailButton
             icon="lightbulb"

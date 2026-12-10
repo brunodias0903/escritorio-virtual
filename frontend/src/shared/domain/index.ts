@@ -1,6 +1,7 @@
 export * from './appearance';
 export * from './auth';
 export * from './brand';
+export * from './calendar';
 export * from './channels';
 export * from './desks';
 export * from './maps';

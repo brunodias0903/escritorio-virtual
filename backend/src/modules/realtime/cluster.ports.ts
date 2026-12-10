@@ -16,6 +16,8 @@ export const BusEventSchema = z.object({
   map: MapIdSchema.optional(),
   /** Só entrega a estas pessoas (conversas diretas). */
   emails: z.array(z.string()).optional(),
+  /** Só entrega a quem está neste servidor. */
+  serverId: z.string().optional(),
 });
 export type BusEvent = z.infer<typeof BusEventSchema>;
 

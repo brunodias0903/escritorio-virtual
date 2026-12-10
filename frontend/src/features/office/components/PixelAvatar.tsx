@@ -13,6 +13,7 @@ const SPRITE_SCALE = 2;
 
 const STATUS_COLORS: Record<Status, string> = {
   available: '#31e0c1',
+  meeting: '#8b5cf6',
   busy: '#ff6b81',
   coffee: '#e07a4b',
   lunch: '#f39c12',
@@ -294,6 +295,33 @@ export function PixelAvatar({
                 <path d="M2.6 -4v8M2.6 -4c1.3 0.7 1.3 2.7 0 3.4" />
               </g>
             )}
+          </g>
+        </g>
+      ) : null}
+
+      {/* Ícone flutuante de "Em reunião" ao lado da cabeça */}
+      {player.status === 'meeting' ? (
+        <g transform={`translate(14, ${top + 4})`}>
+          <rect
+            x={-8}
+            y={-8}
+            width={16}
+            height={16}
+            rx={8}
+            fill="#0f1430"
+            fillOpacity={0.92}
+            stroke="#8b5cf6"
+            strokeWidth={1.2}
+          />
+          <g
+            stroke="#ddd6fe"
+            strokeWidth={1.2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          >
+            <rect x={-4} y={-2.8} width={8} height={6.8} rx={1.2} />
+            <path d="M-2 -4.2v1.6M2 -4.2v1.6M-4 -0.4h8" />
           </g>
         </g>
       ) : null}

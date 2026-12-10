@@ -405,7 +405,15 @@ export const ManagedAccountSchema = z.object({
   secondaryTiers: z.array(z.enum(ACCOUNT_TIERS)).default([]),
   online: z.boolean().default(false),
   status: z
-    .enum(['available', 'busy', 'away', 'coffee', 'lunch', 'offline'])
+    .enum([
+      'available',
+      'meeting',
+      'busy',
+      'away',
+      'coffee',
+      'lunch',
+      'offline',
+    ])
     .default('offline'),
   map: z.string().nullable().default(null),
   bannedAt: z.number().nullable().default(null),

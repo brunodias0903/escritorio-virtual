@@ -5,6 +5,7 @@ import pg from 'pg';
 import type { AppConfig } from '../config/env.js';
 import { loadMigrations, runMigrations } from '../infra/database/migrate.js';
 import {
+  MemoryCalendarRepository,
   MemoryChannelRepository,
   MemoryChatRepository,
   MemoryDeskRepository,
@@ -20,6 +21,7 @@ import {
   MemoryServerSettingsRepository,
 } from '../infra/persistence/memory/index.js';
 import {
+  PgCalendarRepository,
   PgChannelRepository,
   PgChatRepository,
   PgDeskRepository,
@@ -49,6 +51,9 @@ import type {
 import { AuthService } from '../modules/auth/auth.service.js';
 import { CodeService } from '../modules/auth/codes.service.js';
 import { ConsoleMailer, SmtpMailer } from '../modules/auth/mailer.js';
+import type { CalendarRepository } from '../modules/calendar/calendar.repository.js';
+import { CalendarService } from '../modules/calendar/calendar.service.js';
+import { HttpGoogleCalendarClient } from '../modules/calendar/google-calendar.client.js';
 import type {
   ChannelRepository,
   ChatRepository,
@@ -87,6 +92,7 @@ export type AppContainer = {
   media: MediaService;
   office: OfficeService;
   workspace: WorkspaceService;
+  calendar: CalendarService;
   cluster: Cluster;
   wsGateway: WsGateway;
   close: () => Promise<void>;
@@ -121,6 +127,7 @@ export const createContainer = async (
   let serverRepo: ServerRepository = new MemoryServerRepository();
   let serverInviteRepo: ServerInviteRepository =
     new MemoryServerInviteRepository();
+  let calendarRepo: CalendarRepository = new MemoryCalendarRepository();
 
   if (config.databaseUrl) {
     const pool = new pg.Pool({
@@ -159,6 +166,7 @@ export const createContainer = async (
     feedbackRepo = new PgFeedbackRepository(pool);
     serverRepo = new PgServerRepository(pool);
     serverInviteRepo = new PgServerInviteRepository(pool);
+    calendarRepo = new PgCalendarRepository(pool);
   }
 
   let loginLimiter: RateLimit = new MemoryRateLimiter(
@@ -352,6 +360,28 @@ export const createContainer = async (
     onUserModerated: kickUser,
   });
 
+  const googleClient = config.googleCalendar
+    ? new HttpGoogleCalendarClient(config.googleCalendar)
+    : null;
+
+  const calendar = new CalendarService({
+    repo: calendarRepo,
+    servers: serverRepo,
+    accounts,
+    googleClient,
+    tokenSecret: config.googleCalendar?.encryptionKey ?? config.sessionSecret,
+    appUrl,
+    onCalendarChanged: (serverId) => {
+      void cluster.dispatch(instanceId, [
+        {
+          to: 'all',
+          serverId,
+          message: { type: 'calendarChanged' },
+        },
+      ]);
+    },
+  });
+
   return {
     instanceId,
     config,
@@ -361,6 +391,7 @@ export const createContainer = async (
     media,
     office,
     workspace,
+    calendar,
     cluster,
     wsGateway,
     close: async () => {

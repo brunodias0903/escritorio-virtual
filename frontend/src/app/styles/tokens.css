@@ -55,6 +55,7 @@
 
   /* Semânticas e status */
   --status-available: #31e0c1;
+  --status-meeting: #8b5cf6;
   --presence-soft: rgba(49, 224, 193, 0.16);
   --presence-border: rgba(49, 224, 193, 0.45);
   --presence-strong: #16a085;

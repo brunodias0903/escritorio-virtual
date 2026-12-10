@@ -1,0 +1,719 @@
+import { randomUUID } from 'node:crypto';
+import {
+  CALENDAR_MAX_EVENT_DURATION_MS,
+  CALENDAR_MAX_RANGE_MS,
+  canManageServer,
+  effectiveTiersOf,
+  findBookableSpace,
+  intervalsOverlap,
+  listBookableSpaces,
+  normalizeEmail,
+  type BookableSpaceAvailability,
+  type CalendarAvailabilityResponse,
+  type CalendarEvent,
+  type CalendarEventsResponse,
+  type CalendarMutationResponse,
+  type CreateCalendarEventInput,
+  type GoogleCalendarConnectionStatus,
+  type GoogleSyncResponse,
+  type MapId,
+  type UpdateCalendarEventInput,
+} from '../../shared/domain/index.js';
+import { httpFail, ok, type HttpResult } from '../../shared/result.js';
+import type { LocalAccountRepository } from '../auth/auth.repository.js';
+import type { SessionClaims } from '../auth/token.js';
+import type { ServerRepository } from '../workspace/workspace.repository.js';
+import type {
+  CalendarRepository,
+  GoogleCalendarConnectionRecord,
+  StoredCalendarEvent,
+} from './calendar.repository.js';
+import type { GoogleCalendarClient } from './google-calendar.client.js';
+import {
+  decryptToken,
+  encryptToken,
+  signOAuthState,
+  verifyOAuthState,
+} from './token-crypto.js';
+
+/** Intervalo mínimo entre sincronizações automáticas com o Google por usuário (2 min). */
+export const GOOGLE_AUTO_SYNC_TTL_MS = 2 * 60 * 1000;
+/** Cooldown mínimo para sincronização manual disparada pelo botão (15s). */
+export const GOOGLE_MANUAL_SYNC_COOLDOWN_MS = 15 * 1000;
+/** Janela sincronizada do Google Agenda em torno do instante atual (-14d a +60d). */
+const GOOGLE_SYNC_PAST_MS = 14 * 24 * 60 * 60 * 1000;
+const GOOGLE_SYNC_FUTURE_MS = 60 * 24 * 60 * 60 * 1000;
+/** Margem antes da expiração do access_token para renovar antecipadamente (60s). */
+const TOKEN_REFRESH_MARGIN_MS = 60 * 1000;
+/** Limite de escritas por usuário por minuto para proteger o servidor. */
+const WRITE_LIMIT_PER_MIN = 20;
+const WRITE_WINDOW_MS = 60 * 1000;
+
+export type CalendarServiceDeps = {
+  repo: CalendarRepository;
+  servers?: ServerRepository;
+  accounts?: LocalAccountRepository;
+  googleClient: GoogleCalendarClient | null;
+  tokenSecret: string;
+  appUrl?: string;
+  onCalendarChanged?: (serverId: string) => void;
+  now?: () => number;
+};
+
+const enrichEvent = (stored: StoredCalendarEvent): CalendarEvent => {
+  const space =
+    stored.map && stored.areaId
+      ? findBookableSpace(stored.map, stored.areaId)
+      : undefined;
+  return {
+    ...stored,
+    spaceName: space ? `${space.name} (${space.mapName})` : null,
+  };
+};
+
+const formatSpaceLocation = (
+  map: MapId | null,
+  areaId: string | null,
+): string | null => {
+  if (!map || !areaId) return null;
+  const space = findBookableSpace(map, areaId);
+  return space ? `Escritório Virtual — ${space.name} (${space.mapName})` : null;
+};
+
+const normalizeAttendees = (
+  attendees: readonly string[],
+  organizerEmail: string,
+): string[] => {
+  const set = new Set<string>();
+  const organizer = normalizeEmail(organizerEmail);
+  for (const raw of attendees) {
+    const email = normalizeEmail(raw);
+    if (email && email !== organizer) set.add(email);
+  }
+  return [...set].sort();
+};
+
+export class CalendarService {
+  private readonly deps: CalendarServiceDeps;
+  private readonly now: () => number;
+  private readonly inFlightSyncs = new Map<string, Promise<void>>();
+  private readonly writeHistory = new Map<string, number[]>();
+
+  constructor(deps: CalendarServiceDeps) {
+    this.deps = deps;
+    this.now = deps.now ?? Date.now;
+  }
+
+  get googleConfigured(): boolean {
+    return this.deps.googleClient !== null;
+  }
+
+  listSpaces() {
+    return listBookableSpaces();
+  }
+
+  private checkWriteLimit(email: string): boolean {
+    const current = this.now();
+    const cutoff = current - WRITE_WINDOW_MS;
+    const timestamps = (this.writeHistory.get(email) ?? []).filter(
+      (t) => t > cutoff,
+    );
+    if (timestamps.length >= WRITE_LIMIT_PER_MIN) {
+      this.writeHistory.set(email, timestamps);
+      return false;
+    }
+    timestamps.push(current);
+    this.writeHistory.set(email, timestamps);
+    return true;
+  }
+
+  private async isServerMember(
+    serverId: string,
+    email: string,
+  ): Promise<boolean> {
+    if (serverId === 'default' || !this.deps.servers) return true;
+    return this.deps.servers.isMember(serverId, email);
+  }
+
+  private async isServerAdmin(
+    claims: SessionClaims,
+    serverId: string,
+  ): Promise<boolean> {
+    if (serverId === 'default') {
+      const account = await this.deps.accounts?.byEmail(claims.email);
+      const tier = account?.tier ?? (claims.admin ? 'admin' : 'member');
+      const secondary = account?.secondaryTiers ?? [];
+      return canManageServer(effectiveTiersOf(tier, secondary));
+    }
+    const memberRoles = await this.deps.servers?.getMemberRoles?.(
+      serverId,
+      claims.email,
+    );
+    if (memberRoles) {
+      return canManageServer(
+        effectiveTiersOf(memberRoles.tier, memberRoles.secondaryTiers),
+      );
+    }
+    const server = await this.deps.servers?.get(serverId);
+    return server?.ownerEmail === claims.email;
+  }
+
+  private toConnectionStatus(
+    conn: GoogleCalendarConnectionRecord | null,
+  ): GoogleCalendarConnectionStatus {
+    return {
+      configured: this.googleConfigured,
+      connected: conn !== null,
+      googleEmail: conn?.googleEmail ?? null,
+      lastSyncedAt: conn?.lastSyncedAt ?? null,
+      lastError: conn?.lastError ?? null,
+    };
+  }
+
+  private async resolveValidAccessToken(
+    conn: GoogleCalendarConnectionRecord,
+  ): Promise<string> {
+    const client = this.deps.googleClient;
+    if (!client) throw new Error('google_not_configured');
+    const accessToken = decryptToken(
+      conn.accessTokenEnc,
+      this.deps.tokenSecret,
+    );
+    if (conn.expiresAt > this.now() + TOKEN_REFRESH_MARGIN_MS) {
+      return accessToken;
+    }
+    const refreshToken = decryptToken(
+      conn.refreshTokenEnc,
+      this.deps.tokenSecret,
+    );
+    const refreshed = await client.refreshAccessToken(refreshToken);
+    const updatedAt = this.now();
+    await this.deps.repo.upsertGoogleConnection({
+      ...conn,
+      accessTokenEnc: encryptToken(
+        refreshed.accessToken,
+        this.deps.tokenSecret,
+      ),
+      refreshTokenEnc: refreshed.refreshToken
+        ? encryptToken(refreshed.refreshToken, this.deps.tokenSecret)
+        : conn.refreshTokenEnc,
+      expiresAt: updatedAt + refreshed.expiresInSec * 1000,
+      scope: refreshed.scope || conn.scope,
+      lastError: null,
+      updatedAt,
+    });
+    return refreshed.accessToken;
+  }
+
+  private async runGoogleSync(
+    email: string,
+    conn: GoogleCalendarConnectionRecord,
+  ): Promise<{ ok: boolean; count: number; warning?: string }> {
+    const client = this.deps.googleClient;
+    if (!client)
+      return { ok: false, count: 0, warning: 'google_not_configured' };
+
+    const existingFlight = this.inFlightSyncs.get(email);
+    if (existingFlight) {
+      await existingFlight;
+      const cached = await this.deps.repo.listGoogleEventsInRange(
+        email,
+        this.now() - GOOGLE_SYNC_PAST_MS,
+        this.now() + GOOGLE_SYNC_FUTURE_MS,
+      );
+      return { ok: true, count: cached.length };
+    }
+
+    let result: { ok: boolean; count: number; warning?: string } = {
+      ok: true,
+      count: 0,
+    };
+    const task = (async () => {
+      try {
+        const accessToken = await this.resolveValidAccessToken(conn);
+        const current = this.now();
+        const events = await client.listEvents(
+          accessToken,
+          current - GOOGLE_SYNC_PAST_MS,
+          current + GOOGLE_SYNC_FUTURE_MS,
+        );
+        await this.deps.repo.replaceGoogleEvents(email, events, current);
+        await this.deps.repo.updateGoogleSyncStatus(email, {
+          lastSyncedAt: current,
+          lastError: null,
+          updatedAt: current,
+        });
+        result = { ok: true, count: events.length };
+      } catch (error) {
+        const reason =
+          error instanceof Error ? error.message : 'google_sync_failed';
+        await this.deps.repo.updateGoogleSyncStatus(email, {
+          lastError: reason,
+          updatedAt: this.now(),
+        });
+        result = {
+          ok: false,
+          count: 0,
+          warning:
+            'Não foi possível atualizar os eventos do Google Agenda agora. Exibindo o último cache salvo.',
+        };
+      } finally {
+        this.inFlightSyncs.delete(email);
+      }
+    })();
+
+    this.inFlightSyncs.set(email, task);
+    await task;
+    return result;
+  }
+
+  async getAvailability(
+    claims: SessionClaims,
+    serverId: string,
+    from: number,
+    to: number,
+    excludeEventId?: string,
+  ): Promise<HttpResult<CalendarAvailabilityResponse>> {
+    if (!(await this.isServerMember(serverId, claims.email))) {
+      return httpFail(403, 'forbidden');
+    }
+    if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) {
+      return httpFail(400, 'invalid_time_range');
+    }
+    if (to - from > CALENDAR_MAX_EVENT_DURATION_MS) {
+      return httpFail(400, 'invalid_time_range');
+    }
+
+    const events = await this.deps.repo.listEventsInRange(serverId, from, to);
+    const spaces: BookableSpaceAvailability[] = listBookableSpaces().map(
+      (space) => {
+        const conflicts = events
+          .filter(
+            (event) =>
+              event.map === space.map &&
+              event.areaId === space.areaId &&
+              event.id !== excludeEventId &&
+              intervalsOverlap(event.startsAt, event.endsAt, from, to),
+          )
+          .map((event) => ({
+            eventId: event.id,
+            title: event.title,
+            startsAt: event.startsAt,
+            endsAt: event.endsAt,
+            organizerEmail: event.organizerEmail,
+          }));
+        return {
+          ...space,
+          available: conflicts.length === 0,
+          conflicts,
+        };
+      },
+    );
+
+    return ok({ from, to, spaces });
+  }
+
+  async listEvents(
+    claims: SessionClaims,
+    serverId: string,
+    from: number,
+    to: number,
+  ): Promise<HttpResult<CalendarEventsResponse>> {
+    if (!(await this.isServerMember(serverId, claims.email))) {
+      return httpFail(403, 'forbidden');
+    }
+    if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) {
+      return httpFail(400, 'invalid_time_range');
+    }
+    if (to - from > CALENDAR_MAX_RANGE_MS) {
+      return httpFail(400, 'range_too_large');
+    }
+
+    const [nativeEvents, initialConn] = await Promise.all([
+      this.deps.repo.listEventsInRange(serverId, from, to),
+      this.deps.repo.getGoogleConnection(claims.email),
+    ]);
+
+    let conn = initialConn;
+    if (conn && this.deps.googleClient) {
+      const stale =
+        conn.lastSyncedAt === null ||
+        this.now() - conn.lastSyncedAt >= GOOGLE_AUTO_SYNC_TTL_MS;
+      if (stale) {
+        await this.runGoogleSync(claims.email, conn);
+        conn = await this.deps.repo.getGoogleConnection(claims.email);
+      }
+    }
+
+    const googleEvents = conn
+      ? await this.deps.repo.listGoogleEventsInRange(claims.email, from, to)
+      : [];
+
+    return ok({
+      events: nativeEvents.map(enrichEvent),
+      googleEvents,
+      googleConnection: this.toConnectionStatus(conn),
+    });
+  }
+
+  async createEvent(
+    claims: SessionClaims,
+    serverId: string,
+    input: CreateCalendarEventInput,
+  ): Promise<HttpResult<CalendarMutationResponse>> {
+    if (!(await this.isServerMember(serverId, claims.email))) {
+      return httpFail(403, 'forbidden');
+    }
+    if (!this.checkWriteLimit(claims.email)) {
+      return httpFail(429, 'too_many_attempts');
+    }
+    if (
+      input.map &&
+      input.areaId &&
+      !findBookableSpace(input.map, input.areaId)
+    ) {
+      return httpFail(400, 'invalid_space');
+    }
+
+    const now = this.now();
+    const attendees = normalizeAttendees(input.attendees, claims.email);
+    const created = await this.deps.repo.createEventAtomic({
+      id: randomUUID(),
+      serverId,
+      title: input.title,
+      description: input.description,
+      startsAt: input.startsAt,
+      endsAt: input.endsAt,
+      map: input.map,
+      areaId: input.areaId,
+      organizerEmail: claims.email,
+      attendees,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    if (!created.ok) {
+      return httpFail(409, 'space_unavailable');
+    }
+
+    let event = created.event;
+    let googleSyncWarning: string | undefined;
+
+    if (input.syncToGoogle && this.deps.googleClient) {
+      const conn = await this.deps.repo.getGoogleConnection(claims.email);
+      if (conn) {
+        try {
+          const accessToken = await this.resolveValidAccessToken(conn);
+          const mirrored = await this.deps.googleClient.createEvent(
+            accessToken,
+            {
+              title: event.title,
+              description: event.description,
+              startsAt: event.startsAt,
+              endsAt: event.endsAt,
+              location: formatSpaceLocation(event.map, event.areaId),
+              attendees: event.attendees,
+            },
+          );
+          await this.deps.repo.setGoogleLink(
+            event.id,
+            mirrored.id,
+            mirrored.htmlLink,
+            this.now(),
+          );
+          event = {
+            ...event,
+            googleEventId: mirrored.id,
+            googleHtmlLink: mirrored.htmlLink,
+          };
+        } catch {
+          googleSyncWarning =
+            'A reunião foi criada no escritório, mas não foi possível espelhar no Google Agenda agora.';
+        }
+      }
+    }
+
+    this.deps.onCalendarChanged?.(serverId);
+    return ok({
+      event: enrichEvent(event),
+      ...(googleSyncWarning ? { googleSyncWarning } : {}),
+    });
+  }
+
+  async updateEvent(
+    claims: SessionClaims,
+    serverId: string,
+    eventId: string,
+    input: UpdateCalendarEventInput,
+  ): Promise<HttpResult<CalendarMutationResponse>> {
+    if (!(await this.isServerMember(serverId, claims.email))) {
+      return httpFail(403, 'forbidden');
+    }
+    if (!this.checkWriteLimit(claims.email)) {
+      return httpFail(429, 'too_many_attempts');
+    }
+
+    const existing = await this.deps.repo.getEvent(eventId);
+    if (
+      !existing ||
+      existing.status !== 'active' ||
+      existing.serverId !== serverId
+    ) {
+      return httpFail(404, 'not_found');
+    }
+
+    const isOwner = existing.organizerEmail === claims.email;
+    if (!isOwner && !(await this.isServerAdmin(claims, serverId))) {
+      return httpFail(403, 'forbidden');
+    }
+
+    const nextStartsAt = input.startsAt ?? existing.startsAt;
+    const nextEndsAt = input.endsAt ?? existing.endsAt;
+    if (
+      nextEndsAt <= nextStartsAt ||
+      nextEndsAt - nextStartsAt > CALENDAR_MAX_EVENT_DURATION_MS
+    ) {
+      return httpFail(400, 'invalid_time_range');
+    }
+
+    const nextMap = input.map !== undefined ? input.map : existing.map;
+    const nextAreaId =
+      input.areaId !== undefined ? input.areaId : existing.areaId;
+    if ((nextMap === null) !== (nextAreaId === null)) {
+      return httpFail(400, 'invalid_space');
+    }
+    if (nextMap && nextAreaId && !findBookableSpace(nextMap, nextAreaId)) {
+      return httpFail(400, 'invalid_space');
+    }
+
+    const nextAttendees =
+      input.attendees !== undefined
+        ? normalizeAttendees(input.attendees, existing.organizerEmail)
+        : existing.attendees;
+
+    const updated = await this.deps.repo.updateEventAtomic(eventId, {
+      title: input.title ?? existing.title,
+      description: input.description ?? existing.description,
+      startsAt: nextStartsAt,
+      endsAt: nextEndsAt,
+      map: nextMap,
+      areaId: nextAreaId,
+      attendees: nextAttendees,
+      updatedAt: this.now(),
+    });
+
+    if (!updated.ok) {
+      return updated.reason === 'conflict'
+        ? httpFail(409, 'space_unavailable')
+        : httpFail(404, 'not_found');
+    }
+
+    let event = updated.event;
+    let googleSyncWarning: string | undefined;
+
+    if (
+      this.deps.googleClient &&
+      isOwner &&
+      (event.googleEventId || input.syncToGoogle)
+    ) {
+      const conn = await this.deps.repo.getGoogleConnection(claims.email);
+      if (conn) {
+        try {
+          const accessToken = await this.resolveValidAccessToken(conn);
+          const payload = {
+            title: event.title,
+            description: event.description,
+            startsAt: event.startsAt,
+            endsAt: event.endsAt,
+            location: formatSpaceLocation(event.map, event.areaId),
+            attendees: event.attendees,
+          };
+          const mirrored = event.googleEventId
+            ? await this.deps.googleClient.updateEvent(
+                accessToken,
+                event.googleEventId,
+                payload,
+              )
+            : await this.deps.googleClient.createEvent(accessToken, payload);
+          await this.deps.repo.setGoogleLink(
+            event.id,
+            mirrored.id,
+            mirrored.htmlLink,
+            this.now(),
+          );
+          event = {
+            ...event,
+            googleEventId: mirrored.id,
+            googleHtmlLink: mirrored.htmlLink,
+          };
+        } catch {
+          googleSyncWarning =
+            'A reunião foi atualizada no escritório, mas o espelhamento no Google Agenda falhou.';
+        }
+      }
+    }
+
+    this.deps.onCalendarChanged?.(serverId);
+    return ok({
+      event: enrichEvent(event),
+      ...(googleSyncWarning ? { googleSyncWarning } : {}),
+    });
+  }
+
+  async cancelEvent(
+    claims: SessionClaims,
+    serverId: string,
+    eventId: string,
+  ): Promise<HttpResult<CalendarMutationResponse>> {
+    if (!(await this.isServerMember(serverId, claims.email))) {
+      return httpFail(403, 'forbidden');
+    }
+    if (!this.checkWriteLimit(claims.email)) {
+      return httpFail(429, 'too_many_attempts');
+    }
+
+    const existing = await this.deps.repo.getEvent(eventId);
+    if (
+      !existing ||
+      existing.status !== 'active' ||
+      existing.serverId !== serverId
+    ) {
+      return httpFail(404, 'not_found');
+    }
+
+    const isOwner = existing.organizerEmail === claims.email;
+    if (!isOwner && !(await this.isServerAdmin(claims, serverId))) {
+      return httpFail(403, 'forbidden');
+    }
+
+    const cancelled = await this.deps.repo.cancelEvent(eventId, this.now());
+    if (!cancelled) return httpFail(404, 'not_found');
+
+    let googleSyncWarning: string | undefined;
+    if (this.deps.googleClient && cancelled.googleEventId) {
+      const conn = await this.deps.repo.getGoogleConnection(
+        cancelled.organizerEmail,
+      );
+      if (conn) {
+        try {
+          const accessToken = await this.resolveValidAccessToken(conn);
+          await this.deps.googleClient.deleteEvent(
+            accessToken,
+            cancelled.googleEventId,
+          );
+        } catch {
+          googleSyncWarning =
+            'A reunião foi cancelada no escritório, mas não foi possível remover do Google Agenda.';
+        }
+      }
+    }
+
+    this.deps.onCalendarChanged?.(serverId);
+    return ok({
+      event: enrichEvent(cancelled),
+      ...(googleSyncWarning ? { googleSyncWarning } : {}),
+    });
+  }
+
+  async getGoogleAuthUrl(
+    claims: SessionClaims,
+    serverId: string,
+  ): Promise<HttpResult<{ url: string }>> {
+    if (!this.deps.googleClient) {
+      return httpFail(503, 'google_not_configured');
+    }
+    const state = signOAuthState(
+      { email: claims.email, serverId },
+      this.deps.tokenSecret,
+      this.now(),
+    );
+    return ok({ url: this.deps.googleClient.buildAuthUrl(state) });
+  }
+
+  async handleGoogleCallback(
+    code: string | null,
+    state: string | null,
+  ): Promise<{ redirectTo: string }> {
+    const base = (this.deps.appUrl ?? '').replace(/\/$/, '');
+    const failRedirect = `${base}/?calendar=google-error`;
+    if (!this.deps.googleClient || !code || !state) {
+      return { redirectTo: failRedirect };
+    }
+    const verified = verifyOAuthState(state, this.deps.tokenSecret, this.now());
+    if (!verified) {
+      return { redirectTo: failRedirect };
+    }
+    try {
+      const tokens = await this.deps.googleClient.exchangeCode(code);
+      const googleEmail = await this.deps.googleClient.fetchUserEmail(
+        tokens.accessToken,
+      );
+      const existing = await this.deps.repo.getGoogleConnection(verified.email);
+      const refreshTokenEnc = tokens.refreshToken
+        ? encryptToken(tokens.refreshToken, this.deps.tokenSecret)
+        : existing?.refreshTokenEnc;
+      if (!refreshTokenEnc) {
+        return { redirectTo: failRedirect };
+      }
+      const now = this.now();
+      const record: GoogleCalendarConnectionRecord = {
+        email: verified.email,
+        googleEmail,
+        accessTokenEnc: encryptToken(tokens.accessToken, this.deps.tokenSecret),
+        refreshTokenEnc,
+        expiresAt: now + tokens.expiresInSec * 1000,
+        scope: tokens.scope,
+        lastSyncedAt: null,
+        lastError: null,
+        updatedAt: now,
+      };
+      await this.deps.repo.upsertGoogleConnection(record);
+      await this.runGoogleSync(verified.email, record);
+      return { redirectTo: `${base}/?calendar=google-connected` };
+    } catch {
+      return { redirectTo: failRedirect };
+    }
+  }
+
+  async syncGoogleNow(
+    claims: SessionClaims,
+  ): Promise<HttpResult<GoogleSyncResponse>> {
+    if (!this.deps.googleClient) {
+      return httpFail(503, 'google_not_configured');
+    }
+    const conn = await this.deps.repo.getGoogleConnection(claims.email);
+    if (!conn) {
+      return httpFail(404, 'google_not_connected');
+    }
+    if (
+      conn.lastSyncedAt !== null &&
+      this.now() - conn.lastSyncedAt < GOOGLE_MANUAL_SYNC_COOLDOWN_MS
+    ) {
+      return httpFail(429, 'google_sync_cooldown');
+    }
+    const outcome = await this.runGoogleSync(claims.email, conn);
+    const updatedConn = await this.deps.repo.getGoogleConnection(claims.email);
+    return ok({
+      synced: outcome.ok,
+      count: outcome.count,
+      googleConnection: this.toConnectionStatus(updatedConn),
+      ...(outcome.warning ? { warning: outcome.warning } : {}),
+    });
+  }
+
+  async disconnectGoogle(
+    claims: SessionClaims,
+  ): Promise<HttpResult<{ disconnected: true }>> {
+    const conn = await this.deps.repo.getGoogleConnection(claims.email);
+    if (conn && this.deps.googleClient) {
+      try {
+        const token = decryptToken(conn.refreshTokenEnc, this.deps.tokenSecret);
+        await this.deps.googleClient.revokeToken(token);
+      } catch {
+        // best-effort revoke
+      }
+    }
+    await this.deps.repo.deleteGoogleConnection(claims.email);
+    return ok({ disconnected: true });
+  }
+}

@@ -26,18 +26,20 @@ export const PersonSchema = z.object({
 });
 export type Person = z.infer<typeof PersonSchema>;
 
-/** Ordem da lista: disponível, ocupado, tomando café, almoçando, ausente e, por último, offline. */
+/** Ordem da lista: disponível, em reunião, ocupado, tomando café, almoçando, ausente e, por último, offline. */
 const STATUS_ORDER: Record<PersonStatus, number> = {
   available: 0,
-  busy: 1,
-  coffee: 2,
-  lunch: 3,
-  away: 4,
-  offline: 5,
+  meeting: 1,
+  busy: 2,
+  coffee: 3,
+  lunch: 4,
+  away: 5,
+  offline: 6,
 };
 
 export const PERSON_STATUS_LABELS: Record<PersonStatus, string> = {
   available: 'Disponível',
+  meeting: 'Em reunião',
   busy: 'Ocupado',
   coffee: 'Tomando um café',
   lunch: 'Almoçando',

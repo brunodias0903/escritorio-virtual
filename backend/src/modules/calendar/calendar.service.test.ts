@@ -1,0 +1,501 @@
+import { join } from 'node:path';
+import { newDb } from 'pg-mem';
+import { describe, expect, it, vi } from 'vitest';
+import { loadMigrations, runMigrations } from '../../infra/database/migrate.js';
+import type { SqlClient } from '../../infra/database/sql-client.js';
+import {
+  MemoryCalendarRepository,
+  MemoryServerRepository,
+} from '../../infra/persistence/memory/index.js';
+import { PgCalendarRepository } from '../../infra/persistence/postgres/index.js';
+import type { SessionClaims } from '../auth/token.js';
+import type { CalendarRepository } from './calendar.repository.js';
+import {
+  CalendarService,
+  GOOGLE_AUTO_SYNC_TTL_MS,
+  GOOGLE_MANUAL_SYNC_COOLDOWN_MS,
+} from './calendar.service.js';
+import type { GoogleCalendarClient } from './google-calendar.client.js';
+
+const MIGRATIONS_DIR = join(process.cwd(), 'migrations');
+const SECRET = 'segredo-teste-calendario-com-mais-de-32-caracteres';
+
+const claimsOf = (email: string, admin = false): SessionClaims => ({
+  email,
+  name: email.split('@')[0]!,
+  nickname: email.split('@')[0]!,
+  role: admin ? 'Admin' : 'Dev',
+  admin,
+  kind: 'company',
+  jti: 'jti-1',
+  exp: Math.floor(Date.now() / 1000) + 3600,
+});
+
+const makePgRepo = async (): Promise<CalendarRepository> => {
+  const db = newDb();
+  const { Pool } = db.adapters.createPg();
+  const pool = new Pool() as unknown as SqlClient & {
+    connect: () => Promise<SqlClient & { release: () => void }>;
+  };
+  await runMigrations(pool, loadMigrations(MIGRATIONS_DIR), { lock: false });
+  await pool.query(
+    `INSERT INTO servers (id, name, owner_email, created_at)
+     VALUES ('srv-b', 'Equipe B', 'ana@empresa.com', 1)
+     ON CONFLICT (id) DO NOTHING`,
+  );
+  return new PgCalendarRepository(pool);
+};
+
+const makeMockGoogle = (): GoogleCalendarClient => ({
+  buildAuthUrl: vi.fn((state) => `https://google.test/auth?state=${state}`),
+  exchangeCode: vi.fn(async () => ({
+    accessToken: 'g-access-1',
+    refreshToken: 'g-refresh-1',
+    expiresInSec: 3600,
+    scope: 'calendar',
+  })),
+  refreshAccessToken: vi.fn(async () => ({
+    accessToken: 'g-access-2',
+    refreshToken: 'g-refresh-1',
+    expiresInSec: 3600,
+    scope: 'calendar',
+  })),
+  fetchUserEmail: vi.fn(async () => 'ana@gmail.com'),
+  listEvents: vi.fn(async () => [
+    {
+      googleEventId: 'g-meet-1',
+      title: 'Reunião no Meet',
+      description: 'Cliente externo',
+      startsAt: 10_000_000,
+      endsAt: 13_600_000,
+      allDay: false,
+      meetLink: 'https://meet.google.com/aaa-bbbb-ccc',
+      htmlLink: 'https://calendar.google.com/ev/1',
+      responseStatus: 'accepted',
+    },
+  ]),
+  createEvent: vi.fn(async () => ({
+    id: 'g-mirrored-1',
+    htmlLink: 'https://calendar.google.com/ev/m1',
+  })),
+  updateEvent: vi.fn(async () => ({
+    id: 'g-mirrored-1',
+    htmlLink: 'https://calendar.google.com/ev/m1-upd',
+  })),
+  deleteEvent: vi.fn(async () => {}),
+  revokeToken: vi.fn(async () => {}),
+});
+
+const repoFactories: Array<[string, () => Promise<CalendarRepository>]> = [
+  ['memória', async () => new MemoryCalendarRepository()],
+  ['postgres (pg-mem)', makePgRepo],
+];
+
+for (const [label, createRepo] of repoFactories) {
+  describe(`CalendarService (${label})`, () => {
+    it('lista 12 espaços reserváveis, previne conflito na mesma sala/mesa e permite horários encostados', async () => {
+      const repo = await createRepo();
+      const changed: string[] = [];
+      const service = new CalendarService({
+        repo,
+        googleClient: null,
+        tokenSecret: SECRET,
+        onCalendarChanged: (sid) => changed.push(sid),
+      });
+
+      const spaces = service.listSpaces();
+      expect(spaces).toHaveLength(12);
+      expect(spaces.some((s) => s.areaId === 'sala-reuniao')).toBe(true);
+      expect(spaces.some((s) => s.areaId === 'reuniao-4-1')).toBe(true);
+      expect(spaces.some((s) => s.areaId === 'mesa-1')).toBe(false);
+
+      const ana = claimsOf('ana@empresa.com');
+      const bob = claimsOf('bob@empresa.com');
+
+      const first = await service.createEvent(ana, 'default', {
+        title: 'Design Review',
+        description: 'Revisão',
+        startsAt: 10_000_000,
+        endsAt: 13_600_000,
+        map: 'lobby',
+        areaId: 'reuniao-4-1',
+        attendees: ['bob@empresa.com'],
+        syncToGoogle: false,
+      });
+      expect(first.ok).toBe(true);
+      expect(changed).toEqual(['default']);
+
+      // Conflito sobreposto na mesma mesa -> 409 space_unavailable
+      const conflict = await service.createEvent(bob, 'default', {
+        title: 'Conflitante',
+        description: '',
+        startsAt: 11_800_000,
+        endsAt: 15_400_000,
+        map: 'lobby',
+        areaId: 'reuniao-4-1',
+        attendees: [],
+        syncToGoogle: false,
+      });
+      expect(conflict).toEqual({
+        ok: false,
+        status: 409,
+        error: 'space_unavailable',
+      });
+
+      // Disponibilidade mostra a mesa ocupada e as demais livres
+      const avail = await service.getAvailability(
+        bob,
+        'default',
+        11_800_000,
+        15_400_000,
+      );
+      expect(avail.ok).toBe(true);
+      if (avail.ok) {
+        const booked = avail.value.spaces.find(
+          (s) => s.map === 'lobby' && s.areaId === 'reuniao-4-1',
+        );
+        expect(booked?.available).toBe(false);
+        expect(booked?.conflicts).toHaveLength(1);
+        const freeSpaces = avail.value.spaces.filter((s) => s.available);
+        expect(freeSpaces).toHaveLength(11);
+      }
+
+      // Horário encostado (começa exatamente quando a primeira termina) -> permitido!
+      const backToBack = await service.createEvent(bob, 'default', {
+        title: 'Próxima',
+        description: '',
+        startsAt: 13_600_000,
+        endsAt: 15_400_000,
+        map: 'lobby',
+        areaId: 'reuniao-4-1',
+        attendees: [],
+        syncToGoogle: false,
+      });
+      expect(backToBack.ok).toBe(true);
+
+      // Reunião sem sala vinculada no mesmo horário -> permitida!
+      const spaceless = await service.createEvent(bob, 'default', {
+        title: 'Call livre',
+        description: '',
+        startsAt: 10_000_000,
+        endsAt: 13_600_000,
+        map: null,
+        areaId: null,
+        attendees: [],
+        syncToGoogle: false,
+      });
+      expect(spaceless.ok).toBe(true);
+
+      // Mesmo horário e mesma mesa em OUTRO servidor -> permitido e isolado!
+      const otherServer = await service.createEvent(ana, 'srv-b', {
+        title: 'Outro servidor',
+        description: '',
+        startsAt: 10_000_000,
+        endsAt: 13_600_000,
+        map: 'lobby',
+        areaId: 'reuniao-4-1',
+        attendees: [],
+        syncToGoogle: false,
+      });
+      expect(otherServer.ok).toBe(true);
+
+      // Permissões: bob não pode editar/cancelar evento da ana, mas admin pode
+      if (first.ok) {
+        const forbidden = await service.cancelEvent(
+          bob,
+          'default',
+          first.value.event.id,
+        );
+        expect(forbidden).toEqual({
+          ok: false,
+          status: 403,
+          error: 'forbidden',
+        });
+
+        const admin = claimsOf('adm@empresa.com', true);
+        const updated = await service.updateEvent(
+          admin,
+          'default',
+          first.value.event.id,
+          { title: 'Design Review Atualizado' },
+        );
+        expect(updated.ok).toBe(true);
+        if (updated.ok) {
+          expect(updated.value.event.title).toBe('Design Review Atualizado');
+        }
+
+        const cancelled = await service.cancelEvent(
+          ana,
+          'default',
+          first.value.event.id,
+        );
+        expect(cancelled.ok).toBe(true);
+      }
+    });
+
+    it('vincula Google Agenda, exibe eventos do Meet sem bloquear salas e isola falhas da Google API', async () => {
+      const repo = await createRepo();
+      const google = makeMockGoogle();
+      let clock = 9_000_000;
+      const service = new CalendarService({
+        repo,
+        googleClient: google,
+        tokenSecret: SECRET,
+        appUrl: 'https://escritorio.test',
+        now: () => clock,
+      });
+
+      const ana = claimsOf('ana@empresa.com');
+      const authUrlRes = await service.getGoogleAuthUrl(ana, 'default');
+      expect(authUrlRes.ok).toBe(true);
+      if (!authUrlRes.ok) return;
+
+      const state = new URL(authUrlRes.value.url).searchParams.get('state');
+      const cb = await service.handleGoogleCallback('code-ok', state);
+      expect(cb.redirectTo).toBe(
+        'https://escritorio.test/?calendar=google-connected',
+      );
+
+      // Lista eventos: traz evento do Google Meet no intervalo 10_000_000..13_600_000
+      const listed = await service.listEvents(
+        ana,
+        'default',
+        9_000_000,
+        20_000_000,
+      );
+      expect(listed.ok).toBe(true);
+      if (listed.ok) {
+        expect(listed.value.googleConnection.connected).toBe(true);
+        expect(listed.value.googleConnection.googleEmail).toBe('ana@gmail.com');
+        expect(listed.value.googleEvents).toHaveLength(1);
+        expect(listed.value.googleEvents[0]?.meetLink).toContain('meet.google');
+      }
+
+      // Evento do Google Meet no mesmo horário NÃO bloqueia reserva da sala no sistema!
+      const booked = await service.createEvent(ana, 'default', {
+        title: 'Reunião interna',
+        description: '',
+        startsAt: 10_000_000,
+        endsAt: 13_600_000,
+        map: 'lobby',
+        areaId: 'sala-reuniao',
+        attendees: [],
+        syncToGoogle: true,
+      });
+      expect(booked.ok).toBe(true);
+      if (booked.ok) {
+        expect(booked.value.event.googleEventId).toBe('g-mirrored-1');
+      }
+
+      // Sync manual imediato respeita cooldown
+      const tooFast = await service.syncGoogleNow(ana);
+      expect(tooFast).toEqual({
+        ok: false,
+        status: 429,
+        error: 'google_sync_cooldown',
+      });
+
+      // Após cooldown, se a Google API falhar, não derruba o servidor e mantém eventos nativos
+      clock += GOOGLE_MANUAL_SYNC_COOLDOWN_MS + 1000;
+      vi.mocked(google.listEvents).mockRejectedValueOnce(new Error('timeout'));
+      const failedSync = await service.syncGoogleNow(ana);
+      expect(failedSync.ok).toBe(true);
+      if (failedSync.ok) {
+        expect(failedSync.value.synced).toBe(false);
+        expect(failedSync.value.googleConnection.lastError).toBe('timeout');
+      }
+
+      // Após TTL + expiração do token, renova access_token automaticamente
+      clock += GOOGLE_AUTO_SYNC_TTL_MS + 4_000_000;
+      const afterRefresh = await service.listEvents(
+        ana,
+        'default',
+        9_000_000,
+        20_000_000,
+      );
+      expect(afterRefresh.ok).toBe(true);
+      expect(google.refreshAccessToken).toHaveBeenCalled();
+
+      // Desconectar remove conexão e limpa cache
+      const disc = await service.disconnectGoogle(ana);
+      expect(disc.ok).toBe(true);
+      const afterDisc = await service.listEvents(
+        ana,
+        'default',
+        9_000_000,
+        20_000_000,
+      );
+      expect(afterDisc.ok).toBe(true);
+      if (afterDisc.ok) {
+        expect(afterDisc.value.googleConnection.connected).toBe(false);
+        expect(afterDisc.value.googleEvents).toEqual([]);
+      }
+    });
+  });
+}
+
+describe('CalendarService — validações de acesso e membro de servidor', () => {
+  it('bloqueia acesso a servidor privado para quem não é membro e valida janela máxima', async () => {
+    const servers = new MemoryServerRepository();
+    await servers.create(
+      {
+        id: 'priv-1',
+        name: 'Privado',
+        description: '',
+        accentColor: '#5b6cff',
+        visibility: 'invite',
+        planTier: 'free',
+        maxMembers: 20,
+        maxPendingInvites: 10,
+        ownerEmail: 'ana@empresa.com',
+        createdAt: 1,
+      },
+      'ana@empresa.com',
+    );
+    const service = new CalendarService({
+      repo: new MemoryCalendarRepository(),
+      servers,
+      googleClient: null,
+      tokenSecret: SECRET,
+    });
+
+    const outsider = claimsOf('intruso@empresa.com');
+    expect(await service.listEvents(outsider, 'priv-1', 1000, 2000)).toEqual({
+      ok: false,
+      status: 403,
+      error: 'forbidden',
+    });
+
+    const ana = claimsOf('ana@empresa.com');
+    expect(
+      await service.listEvents(
+        ana,
+        'priv-1',
+        1000,
+        1000 + 70 * 24 * 60 * 60 * 1000,
+      ),
+    ).toEqual({ ok: false, status: 400, error: 'range_too_large' });
+
+    expect(await service.getGoogleAuthUrl(ana, 'default')).toEqual({
+      ok: false,
+      status: 503,
+      error: 'google_not_configured',
+    });
+
+    expect(await service.syncGoogleNow(ana)).toEqual({
+      ok: false,
+      status: 503,
+      error: 'google_not_configured',
+    });
+
+    expect(await service.handleGoogleCallback(null, null)).toEqual({
+      redirectTo: '/?calendar=google-error',
+    });
+  });
+
+  it('trata avisos não bloqueantes quando espelhamento Google falha no create/update/cancel e callback inválido', async () => {
+    const repo = new MemoryCalendarRepository();
+    const google = makeMockGoogle();
+    const service = new CalendarService({
+      repo,
+      googleClient: google,
+      tokenSecret: SECRET,
+      appUrl: 'https://escritorio.test',
+    });
+    const ana = claimsOf('ana@empresa.com');
+
+    // Callback com state inválido
+    expect(await service.handleGoogleCallback('code', 'invalid.state')).toEqual(
+      {
+        redirectTo: 'https://escritorio.test/?calendar=google-error',
+      },
+    );
+
+    // Conecta normalmente
+    const authUrl = await service.getGoogleAuthUrl(ana, 'default');
+    if (!authUrl.ok) throw new Error('expected authUrl');
+    const state = new URL(authUrl.value.url).searchParams.get('state');
+    await service.handleGoogleCallback('code', state);
+
+    // Espelhamento falha ao criar -> evento nativo continua salvo com warning
+    vi.mocked(google.createEvent).mockRejectedValueOnce(new Error('quota'));
+    const created = await service.createEvent(ana, 'default', {
+      title: 'Reunião resiliente',
+      description: '',
+      startsAt: 10_000_000,
+      endsAt: 13_600_000,
+      map: 'lobby',
+      areaId: 'sala-reuniao',
+      attendees: [],
+      syncToGoogle: true,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.value.googleSyncWarning).toBeTruthy();
+
+    // Update espelhando com sucesso e depois cancelando com falha no Google
+    const updated = await service.updateEvent(
+      ana,
+      'default',
+      created.value.event.id,
+      { title: 'Reunião atualizada', syncToGoogle: true },
+    );
+    expect(updated.ok).toBe(true);
+    if (updated.ok) {
+      expect(updated.value.event.googleEventId).toBe('g-mirrored-1');
+    }
+
+    vi.mocked(google.updateEvent).mockRejectedValueOnce(new Error('500'));
+    const updatedFail = await service.updateEvent(
+      ana,
+      'default',
+      created.value.event.id,
+      { title: 'Reunião v3' },
+    );
+    expect(updatedFail.ok).toBe(true);
+    if (updatedFail.ok) {
+      expect(updatedFail.value.googleSyncWarning).toBeTruthy();
+    }
+
+    vi.mocked(google.deleteEvent).mockRejectedValueOnce(new Error('500'));
+    const cancelled = await service.cancelEvent(
+      ana,
+      'default',
+      created.value.event.id,
+    );
+    expect(cancelled.ok).toBe(true);
+    if (cancelled.ok) {
+      expect(cancelled.value.googleSyncWarning).toBeTruthy();
+    }
+
+    // Validações de erro (espaço inexistente, evento inexistente, intervalo inválido)
+    expect(
+      await service.createEvent(ana, 'default', {
+        title: 'Espaço inválido',
+        description: '',
+        startsAt: 10_000_000,
+        endsAt: 13_600_000,
+        map: 'lobby',
+        areaId: 'mesa-1',
+        attendees: [],
+        syncToGoogle: false,
+      }),
+    ).toEqual({ ok: false, status: 400, error: 'invalid_space' });
+
+    expect(
+      await service.updateEvent(ana, 'default', 'inexistente', { title: 'x' }),
+    ).toEqual({ ok: false, status: 404, error: 'not_found' });
+
+    expect(await service.cancelEvent(ana, 'default', 'inexistente')).toEqual({
+      ok: false,
+      status: 404,
+      error: 'not_found',
+    });
+
+    expect(await service.getAvailability(ana, 'default', 5000, 1000)).toEqual({
+      ok: false,
+      status: 400,
+      error: 'invalid_time_range',
+    });
+  });
+});

@@ -1,6 +1,7 @@
 export * from './appearance.js';
 export * from './auth.js';
 export * from './brand.js';
+export * from './calendar.js';
 export * from './channels.js';
 export * from './desks.js';
 export * from './maps.js';
