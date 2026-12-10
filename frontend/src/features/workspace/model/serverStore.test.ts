@@ -4,7 +4,9 @@ import type { WorkspaceServer } from '@/shared/domain';
 
 import {
   ACTIVE_SERVER_STORAGE_KEY,
+  SERVER_ORDER_STORAGE_KEY,
   readSavedActiveServerId,
+  readSavedServerOrder,
   useServerStore,
 } from './serverStore';
 
@@ -89,5 +91,42 @@ describe('useServerStore persistence', () => {
     expect(window.localStorage.getItem(ACTIVE_SERVER_STORAGE_KEY)).toBe(
       'default',
     );
+  });
+
+  it('persists per-user server order and applies it when loading servers', () => {
+    const srvDefault = makeServer('default', 'Escritório Virtual');
+    const srvDesign = makeServer('srv-design', 'Design');
+    const srvEng = makeServer('srv-eng', 'Engenharia');
+
+    useServerStore.getState().setServers([srvDefault, srvDesign, srvEng]);
+    useServerStore
+      .getState()
+      .reorderServers(['srv-eng', 'srv-design', 'default']);
+
+    expect(useServerStore.getState().servers.map((s) => s.id)).toEqual([
+      'srv-eng',
+      'srv-design',
+      'default',
+    ]);
+    expect(readSavedServerOrder()).toEqual([
+      'srv-eng',
+      'srv-design',
+      'default',
+    ]);
+    expect(window.localStorage.getItem(SERVER_ORDER_STORAGE_KEY)).toBe(
+      JSON.stringify(['srv-eng', 'srv-design', 'default']),
+    );
+
+    // Ao recarregar os servidores da API (incluindo um servidor novo), preserva a ordem salva
+    const srvNew = makeServer('srv-new', 'Novo');
+    useServerStore
+      .getState()
+      .setServers([srvDefault, srvDesign, srvEng, srvNew]);
+    expect(useServerStore.getState().servers.map((s) => s.id)).toEqual([
+      'srv-eng',
+      'srv-design',
+      'default',
+      'srv-new',
+    ]);
   });
 });

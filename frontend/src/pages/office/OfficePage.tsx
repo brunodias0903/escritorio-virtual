@@ -267,6 +267,7 @@ export function OfficePage({ session }: { session: Session }) {
   const setServers = useServerStore((s) => s.setServers);
   const addServer = useServerStore((s) => s.addServer);
   const selectServer = useServerStore((s) => s.selectServer);
+  const reorderServers = useServerStore((s) => s.reorderServers);
   const [createServerOpen, setCreateServerOpen] = useState(false);
   const [switchingServer, setSwitchingServer] = useState(false);
   const [serversReady, setServersReady] = useState(false);
@@ -919,6 +920,7 @@ export function OfficePage({ session }: { session: Session }) {
           servers={servers}
           activeServerId={activeServerId}
           onSelectServer={handleSelectServer}
+          onReorderServers={reorderServers}
           session={session}
           userTiers={activeUserTiers}
           status={me?.status ?? 'available'}

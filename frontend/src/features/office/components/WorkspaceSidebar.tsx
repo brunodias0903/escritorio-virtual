@@ -1,5 +1,11 @@
 import { SIZES } from '@design-system';
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type PointerEvent,
+} from 'react';
 
 import { SlackChatView } from '@/features/chat/components/SlackChatView';
 import type { OfficeSend } from '@/pages/office/routeMessage';
@@ -47,6 +53,7 @@ type Props = {
   servers?: WorkspaceServer[];
   activeServerId?: string;
   onSelectServer?: (id: string) => void;
+  onReorderServers?: (orderedIds: string[]) => void;
   session: Session;
   /** Cargos efetivos do usuário no servidor ativo. */
   userTiers?: readonly AccountTier[];
@@ -148,6 +155,7 @@ export function WorkspaceSidebar({
   servers = [],
   activeServerId = 'default',
   onSelectServer,
+  onReorderServers,
   session,
   userTiers: userTiersProp,
   status,
@@ -190,6 +198,8 @@ export function WorkspaceSidebar({
     Boolean(onOpenServerSettings) && canManageServer(userTiers);
   const [width, setWidth] = useState<number>(DEFAULT_WIDTH);
   const [resizing, setResizing] = useState(false);
+  const [dragServerId, setDragServerId] = useState<string | null>(null);
+  const [dropServerId, setDropServerId] = useState<string | null>(null);
   const dragging = useRef(false);
 
   const isChatTab = tab === 'channels';
@@ -237,103 +247,133 @@ export function WorkspaceSidebar({
 
   const myAppearance = appearance ?? defaultAppearance(session.user.email);
   const headerLabel = tab === 'people' ? 'Pessoas' : serverName;
-  const defaultServer = servers.find((s) => s.id === 'default');
-  const defaultServerName =
-    defaultServer?.name ??
-    (activeServerId === 'default' ? serverName : 'Escritório Virtual');
-  const isDefaultSelected = activeServerId === 'default';
-  const defaultServerIcon = isDefaultSelected
-    ? (serverIcon ?? defaultServer?.icon ?? null)
-    : (defaultServer?.icon ?? null);
+  const railServers: Array<{
+    id: string;
+    name: string;
+    icon: string | null;
+    accentColor?: string;
+  }> =
+    servers.length > 0
+      ? servers.map((srv) => ({
+          id: srv.id,
+          name: srv.name,
+          icon: srv.icon ?? null,
+          accentColor: srv.id === 'default' ? undefined : srv.accentColor,
+        }))
+      : [
+          {
+            id: 'default',
+            name:
+              activeServerId === 'default' ? serverName : 'Escritório Virtual',
+            icon: serverIcon ?? null,
+          },
+        ];
+  const canReorderServers = railServers.length > 1 && Boolean(onReorderServers);
+
+  const handleServerDragStart = (
+    event: DragEvent<HTMLButtonElement>,
+    id: string,
+  ) => {
+    if (!canReorderServers) return;
+    setDragServerId(id);
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', id);
+  };
+
+  const handleServerDragOver = (
+    event: DragEvent<HTMLButtonElement>,
+    id: string,
+  ) => {
+    if (!canReorderServers || !dragServerId || dragServerId === id) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    if (dropServerId !== id) setDropServerId(id);
+  };
+
+  const handleServerDrop = (
+    event: DragEvent<HTMLButtonElement>,
+    targetId: string,
+  ) => {
+    event.preventDefault();
+    const sourceId = dragServerId || event.dataTransfer.getData('text/plain');
+    setDragServerId(null);
+    setDropServerId(null);
+    if (!canReorderServers || !sourceId || sourceId === targetId) return;
+    const ids = railServers.map((s) => s.id);
+    const fromIdx = ids.indexOf(sourceId);
+    const toIdx = ids.indexOf(targetId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const [moved] = ids.splice(fromIdx, 1);
+    if (!moved) return;
+    ids.splice(toIdx, 0, moved);
+    onReorderServers?.(ids);
+  };
 
   const rail = (
     <nav className={styles.rail} aria-label="Servidores e navegação">
       {/* Topo: servidor (canais e DMs) e pessoas */}
       <div className={styles.railGroup}>
-        {defaultServer || servers.length === 0 ? (
-          <Tip label={defaultServerName} placement="right">
-            <button
-              type="button"
-              aria-label={`Servidor ${defaultServerName}`}
-              aria-pressed={isDefaultSelected}
-              className={`${styles.serverBadge} ${isDefaultSelected ? styles.serverBadgeOpen : ''}`}
-              onClick={() => {
-                if (!isDefaultSelected) onSelectServer?.('default');
-                onSelectTab('channels');
-              }}
-            >
-              <span
-                className={`${styles.serverPill} ${isDefaultSelected ? styles.serverPillActive : ''}`}
-                aria-hidden="true"
-              />
-              {defaultServerIcon ? (
-                <img
-                  src={defaultServerIcon}
-                  alt={defaultServerName}
-                  className={styles.serverIconImg}
-                />
-              ) : (
-                <span className={styles.serverLetter}>
-                  {defaultServerName.charAt(0).toUpperCase()}
-                </span>
-              )}
-              {isDefaultSelected && serverBadge ? (
-                <span
-                  className={`${styles.badge} ${totalMentions > 0 ? styles.badgeAlert : ''}`}
-                >
-                  {serverBadge}
-                </span>
-              ) : null}
-            </button>
-          </Tip>
-        ) : null}
-
-        {servers
-          .filter((srv) => srv.id !== 'default')
-          .map((srv) => {
-            const isSelected = srv.id === activeServerId;
-            const srvIcon = isSelected
-              ? (serverIcon ?? srv.icon ?? null)
-              : (srv.icon ?? null);
-            return (
-              <Tip key={srv.id} label={srv.name} placement="right">
-                <button
-                  type="button"
-                  aria-label={`Servidor ${srv.name}`}
-                  aria-pressed={isSelected}
-                  className={`${styles.serverBadge} ${isSelected ? styles.serverBadgeOpen : ''}`}
-                  style={srvIcon ? undefined : { background: srv.accentColor }}
-                  onClick={() => {
+        {railServers.map((srv) => {
+          const isSelected = srv.id === activeServerId;
+          const srvIcon = isSelected ? (serverIcon ?? srv.icon) : srv.icon;
+          const isDragging = dragServerId === srv.id;
+          const isDropTarget = dropServerId === srv.id;
+          return (
+            <Tip key={srv.id} label={srv.name} placement="right">
+              <button
+                type="button"
+                aria-label={`Servidor ${srv.name}`}
+                aria-pressed={isSelected}
+                draggable={canReorderServers}
+                onDragStart={(e) => handleServerDragStart(e, srv.id)}
+                onDragOver={(e) => handleServerDragOver(e, srv.id)}
+                onDragLeave={() => {
+                  if (dropServerId === srv.id) setDropServerId(null);
+                }}
+                onDrop={(e) => handleServerDrop(e, srv.id)}
+                onDragEnd={() => {
+                  setDragServerId(null);
+                  setDropServerId(null);
+                }}
+                className={`${styles.serverBadge} ${isSelected ? styles.serverBadgeOpen : ''} ${isDragging ? styles.serverBadgeDragging : ''} ${isDropTarget ? styles.serverBadgeDropTarget : ''}`}
+                style={
+                  srvIcon || !srv.accentColor
+                    ? undefined
+                    : { background: srv.accentColor }
+                }
+                onClick={() => {
+                  if (!isSelected || srv.id !== 'default') {
                     onSelectServer?.(srv.id);
-                    onSelectTab('channels');
-                  }}
-                >
-                  <span
-                    className={`${styles.serverPill} ${isSelected ? styles.serverPillActive : ''}`}
-                    aria-hidden="true"
+                  }
+                  onSelectTab('channels');
+                }}
+              >
+                <span
+                  className={`${styles.serverPill} ${isSelected ? styles.serverPillActive : ''}`}
+                  aria-hidden="true"
+                />
+                {srvIcon ? (
+                  <img
+                    src={srvIcon}
+                    alt={srv.name}
+                    className={styles.serverIconImg}
                   />
-                  {srvIcon ? (
-                    <img
-                      src={srvIcon}
-                      alt={srv.name}
-                      className={styles.serverIconImg}
-                    />
-                  ) : (
-                    <span className={styles.serverLetter}>
-                      {srv.name.charAt(0).toUpperCase()}
-                    </span>
-                  )}
-                  {isSelected && serverBadge ? (
-                    <span
-                      className={`${styles.badge} ${totalMentions > 0 ? styles.badgeAlert : ''}`}
-                    >
-                      {serverBadge}
-                    </span>
-                  ) : null}
-                </button>
-              </Tip>
-            );
-          })}
+                ) : (
+                  <span className={styles.serverLetter}>
+                    {srv.name.charAt(0).toUpperCase()}
+                  </span>
+                )}
+                {isSelected && serverBadge ? (
+                  <span
+                    className={`${styles.badge} ${totalMentions > 0 ? styles.badgeAlert : ''}`}
+                  >
+                    {serverBadge}
+                  </span>
+                ) : null}
+              </button>
+            </Tip>
+          );
+        })}
 
         <Tip
           label={

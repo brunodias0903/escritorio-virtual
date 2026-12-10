@@ -7,6 +7,48 @@ import {
 } from '@/shared/domain';
 
 export const ACTIVE_SERVER_STORAGE_KEY = 'ev.activeServerId';
+export const SERVER_ORDER_STORAGE_KEY = 'ev.serverOrder';
+
+export const readSavedServerOrder = (): string[] => {
+  try {
+    const raw = window.localStorage.getItem(SERVER_ORDER_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (Array.isArray(parsed)) {
+      return parsed.filter((id): id is string => typeof id === 'string');
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return [];
+};
+
+const saveServerOrder = (orderedIds: string[]): void => {
+  try {
+    window.localStorage.setItem(
+      SERVER_ORDER_STORAGE_KEY,
+      JSON.stringify(orderedIds),
+    );
+  } catch {
+    // ignore storage errors
+  }
+};
+
+const applyServerOrder = (
+  servers: WorkspaceServer[],
+  orderedIds: string[],
+): WorkspaceServer[] => {
+  if (orderedIds.length === 0 || servers.length <= 1) return servers;
+  const rank = new Map(orderedIds.map((id, idx) => [id, idx]));
+  return [...servers].sort((a, b) => {
+    const ra = rank.get(a.id);
+    const rb = rank.get(b.id);
+    if (ra !== undefined && rb !== undefined) return ra - rb;
+    if (ra !== undefined) return -1;
+    if (rb !== undefined) return 1;
+    return 0;
+  });
+};
 
 export const readSavedActiveServerId = (): string => {
   try {
@@ -40,6 +82,7 @@ type ServerState = {
     >,
   ) => void;
   selectServer: (id: string) => void;
+  reorderServers: (orderedIds: string[]) => void;
 };
 
 export const useServerStore = create<ServerState>((set) => ({
@@ -47,8 +90,9 @@ export const useServerStore = create<ServerState>((set) => ({
   servers: [],
   activeServerId: readSavedActiveServerId(),
   setSettings: (settings) => set({ settings }),
-  setServers: (servers) =>
+  setServers: (rawServers) =>
     set((state) => {
+      const servers = applyServerOrder(rawServers, readSavedServerOrder());
       if (
         servers.length > 0 &&
         !servers.some((s) => s.id === state.activeServerId)
@@ -76,5 +120,11 @@ export const useServerStore = create<ServerState>((set) => ({
   selectServer: (activeServerId) => {
     saveActiveServerId(activeServerId);
     set({ activeServerId });
+  },
+  reorderServers: (orderedIds) => {
+    saveServerOrder(orderedIds);
+    set((state) => ({
+      servers: applyServerOrder(state.servers, orderedIds),
+    }));
   },
 }));

@@ -153,6 +153,18 @@
     0 0 0 2px var(--accent-border-soft);
 }
 
+.serverBadgeDragging {
+  opacity: 0.45;
+  transform: scale(0.94);
+}
+
+.serverBadgeDropTarget {
+  box-shadow:
+    0 0 0 2px var(--accent-link),
+    0 0 14px var(--accent-glow);
+  transform: translateY(-2px) scale(1.04);
+}
+
 .serverIconImg {
   width: 100%;
   height: 100%;
