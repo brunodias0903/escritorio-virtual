@@ -783,7 +783,8 @@ export function CalendarModal({
                       key={dayMs}
                       className={`${styles.dayCol} ${dayMs === todayMs ? styles.dayColToday : ''}`}
                     >
-                      <div
+                      <button
+                        type="button"
                         className={styles.dayHeader}
                         onClick={() => openCreateForm(dayMs)}
                         title="Clique para agendar neste dia"
@@ -792,7 +793,7 @@ export function CalendarModal({
                           {WEEKDAY_SHORT[d.getDay()]}
                         </span>
                         <span className={styles.dayNumber}>{d.getDate()}</span>
-                      </div>
+                      </button>
                       {dayItems.length === 0 ? (
                         <span className={styles.spaceMeta}>Livre</span>
                       ) : (
@@ -820,7 +821,8 @@ export function CalendarModal({
                         key={dayMs}
                         className={`${styles.monthCell} ${!sameMonth ? styles.monthCellMuted : ''} ${dayMs === todayMs ? styles.monthCellToday : ''}`}
                       >
-                        <div
+                        <button
+                          type="button"
                           className={styles.dayHeader}
                           onClick={() => {
                             setAnchorMs(dayMs);
@@ -830,7 +832,7 @@ export function CalendarModal({
                           <span className={styles.dayNumber}>
                             {d.getDate()}
                           </span>
-                        </div>
+                        </button>
                         {dayItems.slice(0, 3).map(renderItemChip)}
                         {dayItems.length > 3 ? (
                           <span className={styles.spaceMeta}>
