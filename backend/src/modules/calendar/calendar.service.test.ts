@@ -305,7 +305,7 @@ for (const [label, createRepo] of repoFactories) {
         expect(failedSync.value.googleConnection.lastError).toBe('timeout');
       }
 
-      // Após TTL + expiração do token, renova access_token automaticamente
+      // Após TTL + expiração do token, devolve cache sem travar e renova access_token em segundo plano
       clock += GOOGLE_AUTO_SYNC_TTL_MS + 4_000_000;
       const afterRefresh = await service.listEvents(
         ana,
@@ -314,7 +314,9 @@ for (const [label, createRepo] of repoFactories) {
         20_000_000,
       );
       expect(afterRefresh.ok).toBe(true);
-      expect(google.refreshAccessToken).toHaveBeenCalled();
+      await vi.waitFor(() => {
+        expect(google.refreshAccessToken).toHaveBeenCalled();
+      });
 
       // Desconectar remove conexão e limpa cache
       const disc = await service.disconnectGoogle(ana);
@@ -497,5 +499,97 @@ describe('CalendarService — validações de acesso e membro de servidor', () =
       status: 400,
       error: 'invalid_time_range',
     });
+  });
+
+  it('devolve cache do Google imediatamente (stale-while-revalidate) e notifica após sync em segundo plano', async () => {
+    let clock = 1_000_000;
+    const repo = new MemoryCalendarRepository();
+    const google = makeMockGoogle();
+    const onUserCalendarSynced = vi.fn();
+    const service = new CalendarService({
+      repo,
+      googleClient: google,
+      tokenSecret: SECRET,
+      appUrl: 'https://escritorio.test',
+      now: () => clock,
+      onUserCalendarSynced,
+    });
+    const ana = claimsOf('ana@empresa.com');
+
+    // Conecta Google e faz a primeira carga (popula cache com 1 evento)
+    const authUrl = await service.getGoogleAuthUrl(ana, 'default');
+    if (!authUrl.ok) throw new Error('expected authUrl');
+    const state = new URL(authUrl.value.url).searchParams.get('state');
+    await service.handleGoogleCallback('code', state);
+
+    const initial = await service.listEvents(
+      ana,
+      'default',
+      9_000_000,
+      20_000_000,
+    );
+    expect(initial.ok).toBe(true);
+    if (!initial.ok) return;
+    expect(initial.value.googleEvents).toHaveLength(1);
+
+    // Expira TTL do sync automático e deixa o próximo listEvents do Google pendente
+    clock += GOOGLE_AUTO_SYNC_TTL_MS + 1000;
+    let resolveSlowGoogle!: (
+      value: Awaited<ReturnType<typeof google.listEvents>>,
+    ) => void;
+    vi.mocked(google.listEvents).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSlowGoogle = resolve;
+        }),
+    );
+
+    // listEvents deve resolver imediatamente com os eventos já cacheados, sem aguardar a Google API
+    const fast = await service.listEvents(
+      ana,
+      'default',
+      9_000_000,
+      20_000_000,
+    );
+    expect(fast.ok).toBe(true);
+    if (fast.ok) {
+      expect(fast.value.googleEvents).toHaveLength(1);
+      expect(fast.value.googleEvents[0]?.title).toBe('Reunião no Meet');
+    }
+    expect(onUserCalendarSynced).not.toHaveBeenCalled();
+
+    // Quando a sincronização em segundo plano termina, atualiza cache e dispara callback
+    resolveSlowGoogle([
+      {
+        googleEventId: 'g-2',
+        title: 'Reunião atualizada',
+        description: '',
+        startsAt: 11_000_000,
+        endsAt: 12_000_000,
+        allDay: false,
+        meetLink: 'https://meet.google.com/xyz-123',
+        htmlLink: null,
+        responseStatus: 'accepted',
+      },
+    ]);
+
+    await vi.waitFor(() => {
+      expect(onUserCalendarSynced).toHaveBeenCalledWith(
+        'ana@empresa.com',
+        'default',
+      );
+    });
+
+    const afterBg = await service.listEvents(
+      ana,
+      'default',
+      9_000_000,
+      20_000_000,
+    );
+    expect(afterBg.ok).toBe(true);
+    if (afterBg.ok) {
+      expect(afterBg.value.googleEvents).toHaveLength(1);
+      expect(afterBg.value.googleEvents[0]?.title).toBe('Reunião atualizada');
+    }
   });
 });

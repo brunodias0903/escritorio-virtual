@@ -15,8 +15,8 @@ import {
   type UpcomingMeetingReminder,
 } from '../model/meetingReminder';
 
-const POLL_WINDOW_PAST_MS = 2 * 60 * 60 * 1000;
-const POLL_WINDOW_FUTURE_MS = 12 * 60 * 60 * 1000;
+const POLL_WINDOW_PAST_MS = 24 * 60 * 60 * 1000;
+const POLL_WINDOW_FUTURE_MS = 7 * 24 * 60 * 60 * 1000;
 const BACKGROUND_REFRESH_MS = 2 * 60 * 1000;
 const STATUS_AND_REMINDER_CHECK_MS = 15 * 1000;
 
@@ -68,21 +68,24 @@ export function useMeetingAutoStatus({
     onAutoStatusRef.current = onAutoStatus;
   }, [onAutoStatus]);
 
-  // Busca a janela de hoje ao conectar, periodicamente e com debounce/jitter após `calendarChanged`.
+  // Restaura cache local e pré-carrega a semana em segundo plano (sem apagar outras janelas já carregadas).
   useEffect(() => {
     if (!connected) return;
     let alive = true;
+    useCalendarStore.getState().hydrateForServer(serverId);
 
     const loadWindow = async () => {
       const now = Date.now();
-      const res = await calendarApi.listEvents(
-        token,
-        serverId,
-        now - POLL_WINDOW_PAST_MS,
-        now + POLL_WINDOW_FUTURE_MS,
-      );
+      const from = now - POLL_WINDOW_PAST_MS;
+      const to = now + POLL_WINDOW_FUTURE_MS;
+      const res = await calendarApi.listEvents(token, serverId, from, to);
       if (alive && res.ok) {
-        useCalendarStore.getState().setSnapshot(res.data);
+        useCalendarStore.getState().mergeSnapshot({
+          serverId,
+          from,
+          to,
+          ...res.data,
+        });
       }
     };
 

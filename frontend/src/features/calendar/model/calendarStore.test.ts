@@ -1,26 +1,133 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import type { CalendarEvent, GoogleCalendarEvent } from '@/shared/domain';
+
 import { useCalendarStore } from './calendarStore';
+
+const CONN = {
+  configured: true,
+  connected: true,
+  googleEmail: 'ana@gmail.com',
+  lastSyncedAt: 1000,
+  lastError: null,
+};
+
+const makeEvent = (
+  id: string,
+  startsAt: number,
+  endsAt: number,
+): CalendarEvent => ({
+  id,
+  serverId: 'default',
+  title: `Reunião ${id}`,
+  description: '',
+  startsAt,
+  endsAt,
+  map: 'lobby',
+  areaId: 'sala-reuniao',
+  spaceName: 'Sala de reunião (Recepção)',
+  organizerEmail: 'ana@empresa.com',
+  attendees: [],
+  googleEventId: null,
+  googleHtmlLink: null,
+  status: 'active',
+  createdAt: 1,
+  updatedAt: 1,
+});
+
+const makeGoogle = (
+  id: string,
+  startsAt: number,
+  endsAt: number,
+): GoogleCalendarEvent => ({
+  googleEventId: id,
+  title: `Google ${id}`,
+  description: '',
+  startsAt,
+  endsAt,
+  allDay: false,
+  meetLink: null,
+  htmlLink: null,
+  responseStatus: 'accepted',
+});
 
 beforeEach(() => {
   useCalendarStore.getState().reset();
 });
 
 describe('useCalendarStore', () => {
-  it('armazena snapshot, incrementa revision, alterna preferência e reseta ao trocar de servidor', () => {
+  it('mescla janelas distintas sem apagar eventos de outros dias quando o polling de hoje roda', () => {
     const store = useCalendarStore.getState();
+
+    // 1. Modal carrega a semana toda (0..7000) com evento hoje (1000..2000) e sexta (5000..6000)
+    store.mergeSnapshot({
+      serverId: 'default',
+      from: 0,
+      to: 7000,
+      events: [makeEvent('hoje', 1000, 2000), makeEvent('sexta', 5000, 6000)],
+      googleEvents: [
+        makeGoogle('g-hoje', 1500, 1800),
+        makeGoogle('g-sexta', 5500, 5800),
+      ],
+      googleConnection: CONN,
+    });
+    expect(useCalendarStore.getState().events.map((e) => e.id)).toEqual([
+      'hoje',
+      'sexta',
+    ]);
+
+    // 2. Polling em segundo plano busca apenas a janela de hoje (500..2500)
+    store.mergeSnapshot({
+      serverId: 'default',
+      from: 500,
+      to: 2500,
+      events: [makeEvent('hoje', 1000, 2000)],
+      googleEvents: [makeGoogle('g-hoje', 1500, 1800)],
+      googleConnection: CONN,
+    });
+
+    // Evento de sexta (nativo e Google) CONTINUA preservado!
+    expect(useCalendarStore.getState().events.map((e) => e.id)).toEqual([
+      'hoje',
+      'sexta',
+    ]);
+    expect(
+      useCalendarStore.getState().googleEvents.map((g) => g.googleEventId),
+    ).toEqual(['g-hoje', 'g-sexta']);
+
+    // 3. Se o evento de hoje for cancelado na janela (500..2500), ele sai mas sexta fica!
+    store.mergeSnapshot({
+      serverId: 'default',
+      from: 500,
+      to: 2500,
+      events: [],
+      googleEvents: [makeGoogle('g-hoje', 1500, 1800)],
+      googleConnection: CONN,
+    });
+    expect(useCalendarStore.getState().events.map((e) => e.id)).toEqual([
+      'sexta',
+    ]);
+  });
+
+  it('atualiza otimisticamente com upsertEvent/removeEvent, alterna preferências e reseta ao trocar servidor', () => {
+    const store = useCalendarStore.getState();
+    store.hydrateForServer('srv-1');
+    store.upsertEvent(makeEvent('ev-1', 1000, 2000));
+    expect(useCalendarStore.getState().events).toHaveLength(1);
+
+    store.removeEvent('ev-1');
+    expect(useCalendarStore.getState().events).toHaveLength(0);
+
     store.setSnapshot({
       events: [],
-      googleEvents: [],
-      googleConnection: {
-        configured: true,
-        connected: true,
-        googleEmail: 'ana@gmail.com',
-        lastSyncedAt: 1000,
-        lastError: null,
-      },
+      googleEvents: [makeGoogle('g-1', 1000, 2000)],
+      googleConnection: CONN,
     });
     expect(useCalendarStore.getState().googleConnection.connected).toBe(true);
+
+    // Ao desconectar Google, limpa googleEvents
+    store.setGoogleConnection({ ...CONN, connected: false, googleEmail: null });
+    expect(useCalendarStore.getState().googleEvents).toEqual([]);
 
     const prevRev = useCalendarStore.getState().revision;
     store.bumpRevision();
@@ -37,6 +144,7 @@ describe('useCalendarStore', () => {
     expect(useCalendarStore.getState().reminderMinutes).toBe(10);
 
     store.reset();
+    expect(useCalendarStore.getState().hasLoaded).toBe(false);
     expect(useCalendarStore.getState().googleConnection.connected).toBe(false);
   });
 });

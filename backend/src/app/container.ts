@@ -380,6 +380,16 @@ export const createContainer = async (
         },
       ]);
     },
+    onUserCalendarSynced: (email, serverId) => {
+      void cluster.dispatch(instanceId, [
+        {
+          to: 'all',
+          serverId,
+          emails: [email],
+          message: { type: 'calendarChanged' },
+        },
+      ]);
+    },
   });
 
   return {

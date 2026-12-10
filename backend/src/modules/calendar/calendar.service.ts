@@ -57,6 +57,8 @@ export type CalendarServiceDeps = {
   tokenSecret: string;
   appUrl?: string;
   onCalendarChanged?: (serverId: string) => void;
+  /** Notifica somente o usuário quando um sync em segundo plano do Google Agenda termina. */
+  onUserCalendarSynced?: (email: string, serverId: string) => void;
   now?: () => number;
 };
 
@@ -340,8 +342,19 @@ export class CalendarService {
         conn.lastSyncedAt === null ||
         this.now() - conn.lastSyncedAt >= GOOGLE_AUTO_SYNC_TTL_MS;
       if (stale) {
-        await this.runGoogleSync(claims.email, conn);
-        conn = await this.deps.repo.getGoogleConnection(claims.email);
+        if (conn.lastSyncedAt === null) {
+          // Primeira sincronização com cache vazio: aguarda para já devolver os eventos.
+          await this.runGoogleSync(claims.email, conn);
+          conn = await this.deps.repo.getGoogleConnection(claims.email);
+        } else {
+          // Stale-while-revalidate: devolve o cache na hora e atualiza o Google em segundo plano.
+          const currentConn = conn;
+          void this.runGoogleSync(claims.email, currentConn).then((outcome) => {
+            if (outcome.ok) {
+              this.deps.onUserCalendarSynced?.(claims.email, serverId);
+            }
+          });
+        }
       }
     }
 

@@ -1,10 +1,15 @@
 import { create } from 'zustand';
 
-import type {
-  CalendarEvent,
-  GoogleCalendarConnectionStatus,
-  GoogleCalendarEvent,
+import {
+  CalendarEventSchema,
+  GoogleCalendarConnectionStatusSchema,
+  GoogleCalendarEventSchema,
+  intervalsOverlap,
+  type CalendarEvent,
+  type GoogleCalendarConnectionStatus,
+  type GoogleCalendarEvent,
 } from '@/shared/domain';
+import { z } from 'zod';
 
 import {
   readAutoMeetingStatusPref,
@@ -16,6 +21,9 @@ import {
   type MeetingReminderMinutes,
 } from './meetingReminder';
 
+const CACHE_KEY_PREFIX = 'ev.calendar.cache:';
+const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
 const DEFAULT_GOOGLE_CONNECTION: GoogleCalendarConnectionStatus = {
   configured: false,
   connected: false,
@@ -24,7 +32,79 @@ const DEFAULT_GOOGLE_CONNECTION: GoogleCalendarConnectionStatus = {
   lastError: null,
 };
 
+const PersistedCacheSchema = z.object({
+  savedAt: z.number(),
+  events: z.array(CalendarEventSchema),
+  googleEvents: z.array(GoogleCalendarEventSchema),
+  googleConnection: GoogleCalendarConnectionStatusSchema,
+});
+
+const readPersistedCache = (serverId: string) => {
+  try {
+    const raw = window.localStorage.getItem(`${CACHE_KEY_PREFIX}${serverId}`);
+    if (!raw) return null;
+    const parsed = PersistedCacheSchema.safeParse(JSON.parse(raw));
+    if (!parsed.success) return null;
+    if (Date.now() - parsed.data.savedAt > CACHE_MAX_AGE_MS) return null;
+    return parsed.data;
+  } catch {
+    return null;
+  }
+};
+
+const writePersistedCache = (
+  serverId: string,
+  payload: {
+    events: CalendarEvent[];
+    googleEvents: GoogleCalendarEvent[];
+    googleConnection: GoogleCalendarConnectionStatus;
+  },
+) => {
+  try {
+    window.localStorage.setItem(
+      `${CACHE_KEY_PREFIX}${serverId}`,
+      JSON.stringify({
+        savedAt: Date.now(),
+        events: payload.events.slice(0, 300),
+        googleEvents: payload.googleEvents.slice(0, 300),
+        googleConnection: payload.googleConnection,
+      }),
+    );
+  } catch {
+    // ignore storage quota/availability errors
+  }
+};
+
+const mergeByRange = <T extends { startsAt: number; endsAt: number }>(
+  existing: readonly T[],
+  incoming: readonly T[],
+  from: number,
+  to: number,
+  getId: (item: T) => string,
+): T[] => {
+  const incomingIds = new Set(incoming.map(getId));
+  const kept = existing.filter(
+    (item) =>
+      !incomingIds.has(getId(item)) &&
+      !intervalsOverlap(item.startsAt, item.endsAt, from, to),
+  );
+  return [...kept, ...incoming].sort(
+    (a, b) => a.startsAt - b.startsAt || getId(a).localeCompare(getId(b)),
+  );
+};
+
+export type MergeSnapshotInput = {
+  serverId: string;
+  from: number;
+  to: number;
+  events: CalendarEvent[];
+  googleEvents: GoogleCalendarEvent[];
+  googleConnection: GoogleCalendarConnectionStatus;
+};
+
 type CalendarState = {
+  cachedServerId: string | null;
+  hasLoaded: boolean;
   events: CalendarEvent[];
   googleEvents: GoogleCalendarEvent[];
   googleConnection: GoogleCalendarConnectionStatus;
@@ -32,11 +112,17 @@ type CalendarState = {
   revision: number;
   autoMeetingStatus: boolean;
   reminderMinutes: MeetingReminderMinutes;
+  /** Restaura instantaneamente o cache salvo no navegador ao abrir/trocar de servidor. */
+  hydrateForServer: (serverId: string) => void;
+  /** Mescla apenas a janela [from, to) sem apagar eventos já carregados de outros dias/semanas. */
+  mergeSnapshot: (input: MergeSnapshotInput) => void;
   setSnapshot: (snapshot: {
     events: CalendarEvent[];
     googleEvents: GoogleCalendarEvent[];
     googleConnection: GoogleCalendarConnectionStatus;
   }) => void;
+  upsertEvent: (event: CalendarEvent) => void;
+  removeEvent: (eventId: string) => void;
   setGoogleConnection: (conn: GoogleCalendarConnectionStatus) => void;
   bumpRevision: () => void;
   setAutoMeetingStatus: (enabled: boolean) => void;
@@ -45,26 +131,138 @@ type CalendarState = {
 };
 
 export const useCalendarStore = create<CalendarState>((set) => ({
+  cachedServerId: null,
+  hasLoaded: false,
   events: [],
   googleEvents: [],
   googleConnection: DEFAULT_GOOGLE_CONNECTION,
   revision: 0,
   autoMeetingStatus: readAutoMeetingStatusPref(),
   reminderMinutes: readReminderMinutesPref(),
+
+  hydrateForServer: (serverId) =>
+    set((state) => {
+      if (state.cachedServerId === serverId && state.hasLoaded) return state;
+      const persisted = readPersistedCache(serverId);
+      if (persisted) {
+        return {
+          cachedServerId: serverId,
+          hasLoaded: true,
+          events: persisted.events,
+          googleEvents: persisted.googleEvents,
+          googleConnection: persisted.googleConnection,
+        };
+      }
+      if (state.cachedServerId === serverId) return state;
+      return {
+        cachedServerId: serverId,
+        hasLoaded: false,
+        events: [],
+        googleEvents: [],
+        googleConnection: DEFAULT_GOOGLE_CONNECTION,
+      };
+    }),
+
+  mergeSnapshot: ({
+    serverId,
+    from,
+    to,
+    events,
+    googleEvents,
+    googleConnection,
+  }) =>
+    set((state) => {
+      const sameServer = state.cachedServerId === serverId;
+      const nextEvents = sameServer
+        ? mergeByRange(state.events, events, from, to, (e) => e.id)
+        : [...events].sort(
+            (a, b) => a.startsAt - b.startsAt || a.id.localeCompare(b.id),
+          );
+      const nextGoogleEvents = !googleConnection.connected
+        ? []
+        : sameServer
+          ? mergeByRange(
+              state.googleEvents,
+              googleEvents,
+              from,
+              to,
+              (g) => g.googleEventId,
+            )
+          : [...googleEvents].sort(
+              (a, b) =>
+                a.startsAt - b.startsAt ||
+                a.googleEventId.localeCompare(b.googleEventId),
+            );
+
+      writePersistedCache(serverId, {
+        events: nextEvents,
+        googleEvents: nextGoogleEvents,
+        googleConnection,
+      });
+
+      return {
+        cachedServerId: serverId,
+        hasLoaded: true,
+        events: nextEvents,
+        googleEvents: nextGoogleEvents,
+        googleConnection,
+      };
+    }),
+
   setSnapshot: ({ events, googleEvents, googleConnection }) =>
-    set({ events, googleEvents, googleConnection }),
-  setGoogleConnection: (googleConnection) => set({ googleConnection }),
+    set({ hasLoaded: true, events, googleEvents, googleConnection }),
+
+  upsertEvent: (event) =>
+    set((state) => {
+      const nextEvents = [
+        ...state.events.filter((item) => item.id !== event.id),
+        event,
+      ].sort((a, b) => a.startsAt - b.startsAt || a.id.localeCompare(b.id));
+      if (state.cachedServerId) {
+        writePersistedCache(state.cachedServerId, {
+          events: nextEvents,
+          googleEvents: state.googleEvents,
+          googleConnection: state.googleConnection,
+        });
+      }
+      return { events: nextEvents, hasLoaded: true };
+    }),
+
+  removeEvent: (eventId) =>
+    set((state) => {
+      const nextEvents = state.events.filter((item) => item.id !== eventId);
+      if (state.cachedServerId) {
+        writePersistedCache(state.cachedServerId, {
+          events: nextEvents,
+          googleEvents: state.googleEvents,
+          googleConnection: state.googleConnection,
+        });
+      }
+      return { events: nextEvents };
+    }),
+
+  setGoogleConnection: (googleConnection) =>
+    set((state) => ({
+      googleConnection,
+      googleEvents: googleConnection.connected ? state.googleEvents : [],
+    })),
+
   bumpRevision: () => set((state) => ({ revision: state.revision + 1 })),
+
   setAutoMeetingStatus: (enabled) => {
     saveAutoMeetingStatusPref(enabled);
     set({ autoMeetingStatus: enabled });
   },
+
   setReminderMinutes: (minutes) => {
     saveReminderMinutesPref(minutes);
     set({ reminderMinutes: minutes });
   },
+
   reset: () =>
     set({
+      cachedServerId: null,
+      hasLoaded: false,
       events: [],
       googleEvents: [],
       googleConnection: DEFAULT_GOOGLE_CONNECTION,

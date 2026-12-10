@@ -12,7 +12,7 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { calendarApi } from '@/app/api';
 import {
@@ -126,11 +126,13 @@ export function CalendarModal({
   const events = useCalendarStore((s) => s.events);
   const googleEvents = useCalendarStore((s) => s.googleEvents);
   const googleConnection = useCalendarStore((s) => s.googleConnection);
+  const hasLoaded = useCalendarStore((s) => s.hasLoaded);
   const revision = useCalendarStore((s) => s.revision);
   const autoMeetingStatus = useCalendarStore((s) => s.autoMeetingStatus);
   const setAutoMeetingStatus = useCalendarStore((s) => s.setAutoMeetingStatus);
   const reminderMinutes = useCalendarStore((s) => s.reminderMinutes);
   const setReminderMinutes = useCalendarStore((s) => s.setReminderMinutes);
+  const requestIdRef = useRef(0);
 
   const [view, setView] = useState<CalendarViewMode>('week');
   const [todayMs] = useState(() => startOfLocalDay(Date.now()));
@@ -176,6 +178,7 @@ export function CalendarModal({
   );
 
   const fetchRange = useCallback(async () => {
+    const reqId = ++requestIdRef.current;
     setLoading(true);
     setError('');
     const res = await calendarApi.listEvents(
@@ -184,13 +187,23 @@ export function CalendarModal({
       range.from,
       range.to,
     );
+    if (reqId !== requestIdRef.current) return;
     setLoading(false);
     if (!res.ok) {
       setError(errorMessage(res.error));
       return;
     }
-    useCalendarStore.getState().setSnapshot(res.data);
+    useCalendarStore.getState().mergeSnapshot({
+      serverId,
+      from: range.from,
+      to: range.to,
+      ...res.data,
+    });
   }, [session.token, serverId, range.from, range.to]);
+
+  useEffect(() => {
+    useCalendarStore.getState().hydrateForServer(serverId);
+  }, [serverId]);
 
   useEffect(() => {
     const delay = revision > 0 ? 150 + Math.floor(Math.random() * 200) : 0;
@@ -389,6 +402,7 @@ export function CalendarModal({
       return;
     }
 
+    useCalendarStore.getState().upsertEvent(res.data.event);
     onNotify(
       res.data.googleSyncWarning ??
         (mode.kind === 'form' && mode.editing
@@ -412,6 +426,7 @@ export function CalendarModal({
       setError(errorMessage(res.error));
       return;
     }
+    useCalendarStore.getState().removeEvent(event.id);
     onNotify(res.data.googleSyncWarning ?? 'Reunião cancelada.');
     setMode({ kind: 'browse' });
     void fetchRange();
@@ -579,7 +594,9 @@ export function CalendarModal({
             <div>
               <h2 className={styles.titleText}>Calendário — {serverName}</h2>
               <span className={styles.subtitle}>
-                Atualização em tempo real · Salas e mesas reserváveis
+                {loading && hasLoaded
+                  ? 'Atualizando agenda…'
+                  : 'Atualização em tempo real · Salas e mesas reserváveis'}
               </span>
             </div>
           </div>
@@ -771,7 +788,7 @@ export function CalendarModal({
           ) : null}
 
           {mode.kind === 'browse' ? (
-            loading && items.length === 0 ? (
+            !hasLoaded && loading && items.length === 0 ? (
               <div className={styles.emptyState}>Carregando agenda…</div>
             ) : view === 'week' ? (
               <div className={styles.weekGrid}>
