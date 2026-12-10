@@ -55,7 +55,7 @@ export function TextAreaField({
         color="$textPrimary"
         placeholderTextColor="$textPlaceholder"
         fontFamily="$body"
-        fontSize="$4"
+        fontSize={16}
         outlineStyle="none"
         {...rest}
       />

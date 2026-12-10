@@ -71,11 +71,11 @@ export function TextField({
           borderWidth={0}
           paddingHorizontal={0}
           paddingVertical={0}
-          height={compact ? 34 : 38}
+          height={compact ? 40 : 44}
           color="$textPrimary"
           placeholderTextColor="$textPlaceholder"
           fontFamily="$body"
-          fontSize={compact ? '$3' : '$4'}
+          fontSize={16}
           outlineStyle="none"
           {...rest}
         />

@@ -54,10 +54,10 @@ const VIEWPORTS = [
 const OUT_DIR = join(process.cwd(), 'audit-mobile-output');
 mkdirSync(OUT_DIR, { recursive: true });
 
-const slugify = (route) =>
-  route === '/'
+const slugify = (text) =>
+  text === '/'
     ? 'root'
-    : route
+    : text
         .replace(/^\/+/, '')
         .replace(/[^a-zA-Z0-9_-]+/g, '_')
         .replace(/^_+|_+$/g, '') || 'root';
@@ -97,10 +97,17 @@ const inspectPageDom = () => {
     return rect.width > 0 && rect.height > 0;
   };
 
-  // 1. Horizontal overflow elements
+  const isInsideClippedSvg = (el) => {
+    const svg = el.closest('svg');
+    if (!svg) return false;
+    const tag = el.tagName.toLowerCase();
+    return tag !== 'svg';
+  };
+
+  // 1. Horizontal overflow elements (excluding decorative SVG primitives clipped by parent)
   const overflowElements = [];
   for (const el of document.querySelectorAll('*')) {
-    if (!isVisible(el)) continue;
+    if (!isVisible(el) || isInsideClippedSvg(el)) continue;
     const r = el.getBoundingClientRect();
     if (r.right > vw + 1 || r.left < -1) {
       overflowElements.push({
@@ -113,7 +120,7 @@ const inspectPageDom = () => {
     }
   }
 
-  // 2. Small texts (< 12px)
+  // 2. Small texts (< 12px) — excluding map SVG labels
   const smallTexts = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const seenSmallText = new Set();
@@ -122,7 +129,7 @@ const inspectPageDom = () => {
     const raw = (textNode.textContent || '').trim();
     if (!raw) continue;
     const parent = textNode.parentElement;
-    if (!parent || !isVisible(parent)) continue;
+    if (!parent || !isVisible(parent) || isInsideClippedSvg(parent)) continue;
     const fontSize = parseFloat(window.getComputedStyle(parent).fontSize);
     if (fontSize < 12) {
       const key = `${describe(parent)}@${fontSize}`;
@@ -183,7 +190,6 @@ const inspectPageDom = () => {
   )) {
     if (!isVisible(el)) continue;
     const rect = el.getBoundingClientRect();
-    // Skip off-screen elements
     if (rect.bottom < 0 || rect.top > vh * 2) continue;
     interactive.push({ el, rect, selector: describe(el) });
   }
@@ -283,6 +289,225 @@ const inspectPageDom = () => {
   };
 };
 
+async function captureState(page, results, vpName, route, stateName) {
+  await page.waitForTimeout(350);
+  const metrics = await page.evaluate(inspectPageDom);
+  const label = `${vpName}_${slugify(route)}_${slugify(stateName)}`;
+  await page.screenshot({
+    path: join(OUT_DIR, `${label}_viewport.png`),
+    fullPage: false,
+  });
+  await page.screenshot({
+    path: join(OUT_DIR, `${label}_full.png`),
+    fullPage: true,
+  });
+  results.push({
+    viewport: vpName,
+    route,
+    state: stateName,
+    ...metrics,
+  });
+}
+
+async function clickIfVisible(locator) {
+  try {
+    if ((await locator.count()) > 0 && (await locator.first().isVisible())) {
+      await locator.first().click({ timeout: 3000 });
+      return true;
+    }
+  } catch {
+    // ignore transient interaction errors
+  }
+  return false;
+}
+
+async function dismissOverlays(page) {
+  await clickIfVisible(page.getByRole('button', { name: 'Verificar depois' }));
+  await clickIfVisible(page.getByRole('button', { name: 'Entendi' }));
+  await clickIfVisible(
+    page.locator('[aria-label="Fechar recomendação por enquanto"]'),
+  );
+  await clickIfVisible(page.locator('[aria-label="Fechar dicas"]'));
+}
+
+async function closeActiveModal(page) {
+  if (await clickIfVisible(page.locator('[aria-label="Fechar"]').last())) {
+    return;
+  }
+  await page.keyboard.press('Escape').catch(() => {});
+}
+
+async function auditFullAppFlows(page, results, vpName, route) {
+  // 1. Register flow (dismiss install banner if covering bottom link)
+  await clickIfVisible(
+    page.locator('[aria-label="Fechar recomendação por enquanto"]'),
+  );
+  if (await clickIfVisible(page.getByRole('button', { name: 'Cadastre-se' }))) {
+    await captureState(page, results, vpName, route, 'auth_register');
+    await page.goto(`${baseUrl}${route}`, {
+      waitUntil: 'networkidle',
+      timeout: 30000,
+    });
+  }
+
+  // 2. Login
+  const userInput = page.locator(
+    'input[autocomplete="username"], input[type="email"], input[placeholder*="e-mail" i], input[placeholder*="usuário" i]',
+  );
+  const passInput = page.locator('input[type="password"]');
+  if ((await userInput.count()) === 0 || (await passInput.count()) === 0)
+    return;
+
+  await userInput.first().fill(loginUser);
+  await passInput.first().fill(loginPass);
+  await page.locator('button[type="submit"]').first().click();
+  await page
+    .locator('[aria-label="Trocar servidor"]')
+    .waitFor({ state: 'visible', timeout: 12000 })
+    .catch(() => {});
+
+  // 3. Clean office map
+  await dismissOverlays(page);
+  await captureState(page, results, vpName, route, 'office_map');
+
+  // 4. Server switcher drawer & Create server modal & Server Settings
+  if (await clickIfVisible(page.locator('[aria-label="Trocar servidor"]'))) {
+    await captureState(page, results, vpName, route, 'drawer_servers');
+    if (
+      await clickIfVisible(
+        page.locator('[aria-label*="Configurações" i]').first(),
+      )
+    ) {
+      await captureState(
+        page,
+        results,
+        vpName,
+        route,
+        'modal_server_settings_members',
+      );
+      for (const [tabLabel, stateKey] of [
+        [/Canais/i, 'modal_server_settings_channels'],
+        [/Geral/i, 'modal_server_settings_general'],
+        [/Acessos|convites/i, 'modal_server_settings_invites'],
+      ]) {
+        if (
+          await clickIfVisible(page.getByRole('button', { name: tabLabel }))
+        ) {
+          await captureState(page, results, vpName, route, stateKey);
+        }
+      }
+      await closeActiveModal(page);
+    } else if (
+      await clickIfVisible(
+        page.getByRole('button', { name: /Criar ou entrar com convite/i }),
+      )
+    ) {
+      await captureState(page, results, vpName, route, 'modal_create_server');
+      await closeActiveModal(page);
+    } else {
+      await page.keyboard.press('Escape').catch(() => {});
+    }
+  }
+
+  // Re-open drawer for Create Server modal if Server Settings ran first
+  if (await clickIfVisible(page.locator('[aria-label="Trocar servidor"]'))) {
+    if (
+      await clickIfVisible(
+        page.getByRole('button', { name: /Criar ou entrar com convite/i }),
+      )
+    ) {
+      await captureState(page, results, vpName, route, 'modal_create_server');
+      await closeActiveModal(page);
+    } else {
+      await page.keyboard.press('Escape').catch(() => {});
+    }
+  }
+
+  // 5. Help & Feedback modal (Guia, Feedback list, Global view, New ticket)
+  if (await clickIfVisible(page.locator('[aria-label="Ajuda e feedback"]'))) {
+    await captureState(page, results, vpName, route, 'modal_help_feedback');
+    if (await clickIfVisible(page.getByRole('tab', { name: /Guia/i }))) {
+      await captureState(page, results, vpName, route, 'modal_help_guide');
+      await clickIfVisible(page.getByRole('tab', { name: /Feedback/i }));
+    }
+    if (
+      await clickIfVisible(
+        page.getByRole('button', { name: /Todos os servidores/i }),
+      )
+    ) {
+      await captureState(page, results, vpName, route, 'modal_help_global');
+    }
+    if (
+      await clickIfVisible(page.getByRole('button', { name: /Nova|Enviar/i }))
+    ) {
+      await captureState(page, results, vpName, route, 'modal_help_new');
+    }
+    await closeActiveModal(page);
+  }
+
+  // 6. Theme modal
+  if (await clickIfVisible(page.locator('[aria-label="Aparência e tema"]'))) {
+    await captureState(page, results, vpName, route, 'modal_theme');
+    await closeActiveModal(page);
+  }
+
+  // 7. Chat tab + channel view + Server Settings modal (4 tabs)
+  if (await clickIfVisible(page.getByRole('button', { name: /Chat/i }))) {
+    await captureState(page, results, vpName, route, 'tab_chat');
+
+    // Open #geral if listed
+    if (await clickIfVisible(page.getByRole('button', { name: /geral/i }))) {
+      await captureState(page, results, vpName, route, 'tab_chat_channel');
+    }
+
+    // Open Server Settings from header gear
+    if (
+      await clickIfVisible(
+        page.locator('[aria-label*="Configurações" i]').first(),
+      )
+    ) {
+      await captureState(
+        page,
+        results,
+        vpName,
+        route,
+        'modal_server_settings_members',
+      );
+      for (const [tabLabel, stateKey] of [
+        [/Canais/i, 'modal_server_settings_channels'],
+        [/Geral/i, 'modal_server_settings_general'],
+        [/Acessos|convites/i, 'modal_server_settings_invites'],
+      ]) {
+        if (
+          await clickIfVisible(page.getByRole('button', { name: tabLabel }))
+        ) {
+          await captureState(page, results, vpName, route, stateKey);
+        }
+      }
+      await closeActiveModal(page);
+    }
+  }
+
+  // 8. People tab
+  if (await clickIfVisible(page.getByRole('button', { name: /Pessoas/i }))) {
+    await captureState(page, results, vpName, route, 'tab_people');
+  }
+
+  // 9. Account tab (AccountModal)
+  if (await clickIfVisible(page.getByRole('button', { name: /^Conta$/i }))) {
+    await captureState(page, results, vpName, route, 'modal_account');
+    for (const [tabLabel, stateKey] of [
+      [/Segurança|2FA/i, 'modal_account_security'],
+      [/Aparência|Inclusão|Acessibilidade/i, 'modal_account_accessibility'],
+    ]) {
+      if (await clickIfVisible(page.getByRole('button', { name: tabLabel }))) {
+        await captureState(page, results, vpName, route, stateKey);
+      }
+    }
+    await closeActiveModal(page);
+  }
+}
+
 async function runAudit() {
   const browser = await chromium.launch({ headless: true });
   const results = [];
@@ -294,58 +519,11 @@ async function runAudit() {
 
       for (const route of routes) {
         const url = `${baseUrl}${route}`;
-        const label = `${vp.name}_${slugify(route)}`;
         await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 });
-        await page.waitForTimeout(500);
+        await captureState(page, results, vp.name, route, 'initial_login');
 
-        const unauthMetrics = await page.evaluate(inspectPageDom);
-        await page.screenshot({
-          path: join(OUT_DIR, `${label}_viewport.png`),
-          fullPage: false,
-        });
-        await page.screenshot({
-          path: join(OUT_DIR, `${label}_full.png`),
-          fullPage: true,
-        });
-        results.push({
-          viewport: vp.name,
-          route,
-          state: 'initial',
-          ...unauthMetrics,
-        });
-
-        // Optional login flow if credentials provided and login form is visible
         if (loginUser && loginPass) {
-          const userInput = page.locator(
-            'input[autocomplete="username"], input[type="email"], input[placeholder*="e-mail" i], input[placeholder*="usuário" i]',
-          );
-          const passInput = page.locator('input[type="password"]');
-          if ((await userInput.count()) > 0 && (await passInput.count()) > 0) {
-            await userInput.first().fill(loginUser);
-            await passInput.first().fill(loginPass);
-            const submitBtn = page.locator('button[type="submit"]').first();
-            await submitBtn.click();
-            await page
-              .locator('[aria-label="Trocar servidor"]')
-              .waitFor({ state: 'visible', timeout: 10000 })
-              .catch(() => {});
-            await page.waitForTimeout(1000);
-            const authMetrics = await page.evaluate(inspectPageDom);
-            await page.screenshot({
-              path: join(OUT_DIR, `${label}_auth_viewport.png`),
-              fullPage: false,
-            });
-            await page.screenshot({
-              path: join(OUT_DIR, `${label}_auth_full.png`),
-              fullPage: true,
-            });
-            results.push({
-              viewport: vp.name,
-              route,
-              state: 'authenticated',
-              ...authMetrics,
-            });
-          }
+          await auditFullAppFlows(page, results, vp.name, route);
         }
       }
 

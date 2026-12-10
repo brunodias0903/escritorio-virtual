@@ -337,10 +337,15 @@ export function HelpFeedbackModal({
           borderWidth={1}
           borderColor="$borderSubtle"
           gap="$1"
+          flexWrap="wrap"
+          width="100%"
         >
           <Tabs.Tab
             value="feedback"
             flex={1}
+            minWidth={185}
+            minHeight={44}
+            paddingHorizontal="$2.5"
             paddingVertical="$2"
             borderRadius="$md"
             backgroundColor={tab === 'feedback' ? '$accentChip' : 'transparent'}
@@ -366,6 +371,9 @@ export function HelpFeedbackModal({
           <Tabs.Tab
             value="guide"
             flex={1}
+            minWidth={185}
+            minHeight={44}
+            paddingHorizontal="$2.5"
             paddingVertical="$2"
             borderRadius="$md"
             backgroundColor={tab === 'guide' ? '$accentChip' : 'transparent'}
@@ -554,13 +562,13 @@ export function HelpFeedbackModal({
                   setKindFilter(e.target.value as FeedbackKind | 'all')
                 }
                 style={{
-                  height: 36,
+                  height: 44,
                   padding: '0 10px',
                   borderRadius: 8,
                   border: '1px solid var(--border-subtle)',
                   background: 'var(--bg-surface)',
                   color: 'var(--text-primary)',
-                  fontSize: 13,
+                  fontSize: 16,
                 }}
               >
                 <option value="all">Todos os tipos</option>
@@ -576,13 +584,13 @@ export function HelpFeedbackModal({
                   value={serverFilter}
                   onChange={(e) => setServerFilter(e.target.value)}
                   style={{
-                    height: 36,
+                    height: 44,
                     padding: '0 10px',
                     borderRadius: 8,
                     border: '1px solid var(--border-subtle)',
                     background: 'var(--bg-surface)',
                     color: 'var(--text-primary)',
-                    fontSize: 13,
+                    fontSize: 16,
                   }}
                 >
                   <option value="all">Todos os servidores</option>
@@ -600,8 +608,9 @@ export function HelpFeedbackModal({
               justifyContent="space-between"
               gap="$2"
               flexWrap="wrap"
+              width="100%"
             >
-              <XStack gap="$1.5" flexWrap="wrap">
+              <XStack gap="$1.5" flexWrap="wrap" width="100%">
                 <Button
                   paddingHorizontal="$3"
                   paddingVertical="$1.5"
