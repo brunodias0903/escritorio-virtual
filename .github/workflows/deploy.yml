@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: https://escritoriovirtual.duckdns.org
+      url: https://escritorio-virtual.dev.br
     steps:
       - name: Check production secrets
         id: check
