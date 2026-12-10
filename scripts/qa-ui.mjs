@@ -11,9 +11,23 @@ const QA_PASS = '@QaAudit2026!';
 
 function spawnBg(cmd, args, env = {}) {
   return spawn(cmd, args, {
-    stdio: 'pipe',
+    stdio: 'ignore',
+    detached: true,
     env: { ...process.env, ...env },
   });
+}
+
+function killProcessTree(child) {
+  if (!child.pid) return;
+  try {
+    process.kill(-child.pid, 'SIGTERM');
+  } catch {
+    try {
+      child.kill('SIGKILL');
+    } catch {
+      // already exited
+    }
+  }
 }
 
 function runForeground(cmd, args) {
@@ -65,25 +79,35 @@ async function main() {
   ]);
 
   try {
+    console.log('[qa:ui] Waiting for backend and frontend servers...');
     await Promise.all([
       waitForHttp(`http://127.0.0.1:${BACKEND_PORT}/api/server`),
       waitForHttp(BASE_URL),
     ]);
 
-    await fetch(`http://127.0.0.1:${BACKEND_PORT}/api/auth/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: QA_EMAIL,
-        nickname: QA_USER,
-        fullName: 'QA Audit',
-        role: 'Master',
-        password: QA_PASS,
-        acceptedTerms: true,
-        emailMarketingOptIn: false,
-      }),
-    });
+    console.log('[qa:ui] Registering temporary QA user...');
+    const regRes = await fetch(
+      `http://127.0.0.1:${BACKEND_PORT}/api/auth/register`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: QA_EMAIL,
+          nickname: QA_USER,
+          fullName: 'QA Audit',
+          role: 'Master',
+          password: QA_PASS,
+          acceptedTerms: true,
+          emailMarketingOptIn: false,
+        }),
+      },
+    );
+    if (!regRes.ok && regRes.status !== 409) {
+      const body = await regRes.text().catch(() => '');
+      throw new Error(`Failed to register QA user (${regRes.status}): ${body}`);
+    }
 
+    console.log('[qa:ui] Running mobile/PWA audit...');
     await runForeground('node', [
       '.agents/skills/pwa-mobile-qa/scripts/mobile-audit.mjs',
       BASE_URL,
@@ -95,6 +119,7 @@ async function main() {
       '--assert',
     ]);
 
+    console.log('[qa:ui] Running desktop/tablet responsive audit...');
     await runForeground('node', [
       '.agents/skills/responsive-web-qa/scripts/desktop-audit.mjs',
       BASE_URL,
@@ -105,10 +130,13 @@ async function main() {
       QA_PASS,
       '--assert',
     ]);
+    console.log('[qa:ui] UI audits finished cleanly.');
   } finally {
-    backend.kill('SIGTERM');
-    frontend.kill('SIGTERM');
+    console.log('[qa:ui] Stopping background servers...');
+    killProcessTree(backend);
+    killProcessTree(frontend);
   }
+  process.exit(0);
 }
 
 main().catch((err) => {

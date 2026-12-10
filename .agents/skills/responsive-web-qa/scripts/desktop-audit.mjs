@@ -255,9 +255,14 @@ async function auditFullAppFlows(page, results, vpName, route, width) {
   if (await clickIfVisible(page.getByRole('button', { name: 'Cadastre-se' }))) {
     await captureState(page, results, vpName, route, 'auth_register');
     await page.goto(`${baseUrl}${route}`, {
-      waitUntil: 'networkidle',
+      waitUntil: 'domcontentloaded',
       timeout: 30000,
     });
+    await page
+      .locator('button[type="submit"]')
+      .first()
+      .waitFor({ state: 'visible', timeout: 15000 })
+      .catch(() => {});
   }
 
   const userInput = page.locator(
@@ -383,7 +388,12 @@ async function runAudit() {
 
       for (const route of routes) {
         const url = `${baseUrl}${route}`;
-        await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 });
+        await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        await page
+          .locator('button[type="submit"], main')
+          .first()
+          .waitFor({ state: 'visible', timeout: 20000 })
+          .catch(() => {});
         await captureState(page, results, vp.name, route, 'initial_login');
 
         if (loginUser && loginPass) {
