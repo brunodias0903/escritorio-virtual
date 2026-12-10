@@ -1133,9 +1133,10 @@ export class WorkspaceService {
     const entries = await this.deps.invites.listInvitedEmails(serverId);
     const pending = [];
     for (const entry of entries) {
-      const account = await this.deps.accounts.byEmail(entry.email);
+      const email = normalizeEmail(entry.email);
+      const account = await this.deps.accounts.byEmail(email);
       const isMember = account
-        ? await this.deps.servers.isMember(serverId, entry.email)
+        ? await this.deps.servers.isMember(serverId, email)
         : false;
       if (account && isMember) continue;
       pending.push(entry);
@@ -1304,9 +1305,10 @@ ${safeUrl ? `<p>Acesse <a href="${safeUrl}">${safeUrl}</a> e clique em <b>Cadast
     let sent = 0;
     let failed = 0;
     for (const entry of entries) {
-      const account = await this.deps.accounts.byEmail(entry.email);
+      const email = normalizeEmail(entry.email);
+      const account = await this.deps.accounts.byEmail(email);
       const isMember = account
-        ? await this.deps.servers.isMember(serverId, entry.email)
+        ? await this.deps.servers.isMember(serverId, email)
         : false;
       if (account && isMember) continue;
       const okSend = await this.sendInviteEmail(

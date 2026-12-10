@@ -333,7 +333,7 @@ export function InvitesTab({
             <Separator flex={0} width="100%" borderColor="$borderSubtle" />
             <XStack alignItems="center" justifyContent="space-between" gap="$2">
               <Text fontFamily="$body" fontSize="$2" color="$textMuted">
-                Convidados ({invitedEmails.length})
+                Convidados pendentes ({invitedEmails.length})
               </Text>
               <ActionButton
                 variant="secondary"

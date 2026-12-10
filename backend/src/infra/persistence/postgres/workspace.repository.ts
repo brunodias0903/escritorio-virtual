@@ -488,7 +488,7 @@ export class PgServerRepository implements ServerRepository {
     const { rows } = await this.db.query(
       `SELECT 1
        FROM servers s
-       LEFT JOIN server_members m ON m.server_id = s.id AND m.user_email = $2
+       LEFT JOIN server_members m ON m.server_id = s.id AND LOWER(m.user_email) = $2
        WHERE s.id = $1
          AND (
            s.visibility = 'open'
@@ -575,10 +575,23 @@ export class PgServerInviteRepository implements ServerInviteRepository {
 
   async listInvitedEmails(serverId: string) {
     const { rows } = await this.db.query(
-      `SELECT server_id, email, tier, invited_by, created_at
-       FROM server_email_invites
-       WHERE server_id = $1
-       ORDER BY created_at DESC`,
+      `SELECT sei.server_id, sei.email, sei.tier, sei.invited_by, sei.created_at
+       FROM server_email_invites sei
+       WHERE sei.server_id = $1
+         AND NOT EXISTS (
+           SELECT 1
+           FROM local_accounts la
+           JOIN servers s ON s.id = sei.server_id
+           LEFT JOIN server_members sm
+             ON sm.server_id = s.id AND LOWER(sm.user_email) = LOWER(sei.email)
+           WHERE LOWER(la.email) = LOWER(sei.email)
+             AND (
+               s.visibility = 'open'
+               OR LOWER(s.owner_email) = LOWER(sei.email)
+               OR sm.user_email IS NOT NULL
+             )
+         )
+       ORDER BY sei.created_at DESC`,
       [serverId],
     );
     return (
