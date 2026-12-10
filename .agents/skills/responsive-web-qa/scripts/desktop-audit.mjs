@@ -189,6 +189,29 @@ const inspectPageDom = () => {
     }
   }
 
+  const parseBgAlpha = (el) => {
+    if (!el || !isVisible(el)) return 0;
+    const bg = window.getComputedStyle(el).backgroundColor;
+    if (!bg || bg === 'transparent') return 0;
+    const match = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+    if (!match) return 0;
+    return match[4] !== undefined ? Number(match[4]) : 1;
+  };
+
+  const transparentDialogs = [];
+  for (const dialog of document.querySelectorAll('[role="dialog"]')) {
+    if (!isVisible(dialog)) continue;
+    const dialogAlpha = parseBgAlpha(dialog);
+    const childAlpha = parseBgAlpha(dialog.firstElementChild);
+    if (Math.max(dialogAlpha, childAlpha) < 0.85) {
+      const target = dialog.firstElementChild || dialog;
+      transparentDialogs.push({
+        selector: describe(target),
+        backgroundColor: window.getComputedStyle(target).backgroundColor,
+      });
+    }
+  }
+
   return {
     viewport: { width: vw, height: vh },
     document: { scrollWidth, scrollHeight },
@@ -201,6 +224,8 @@ const inspectPageDom = () => {
     clippedTexts,
     vhUsagesCount: vhUsages.length,
     vhUsages: vhUsages.slice(0, 15),
+    transparentDialogsCount: transparentDialogs.length,
+    transparentDialogs,
   };
 };
 
@@ -309,6 +334,23 @@ async function auditFullAppFlows(page, results, vpName, route, width) {
   ) {
     await captureState(page, results, vpName, route, 'modal_create_server');
     await closeActiveModal(page);
+  }
+
+  // Calendar modal (Week view + New meeting form with room availability)
+  if (
+    await clickIfVisible(page.locator('[aria-label*="Calendário" i]').first())
+  ) {
+    await captureState(page, results, vpName, route, 'modal_calendar');
+    if (
+      await clickIfVisible(page.getByRole('button', { name: /Nova reunião/i }))
+    ) {
+      await captureState(page, results, vpName, route, 'modal_calendar_new');
+    }
+    if (
+      !(await clickIfVisible(page.locator('[aria-label="Fechar calendário"]')))
+    ) {
+      await closeActiveModal(page);
+    }
   }
 
   // Help & Feedback modal
@@ -426,7 +468,10 @@ async function runAudit() {
 
   if (assertClean) {
     const failures = results.filter(
-      (r) => r.horizontalOverflow || r.clippedTextsCount > 0,
+      (r) =>
+        r.horizontalOverflow ||
+        r.clippedTextsCount > 0 ||
+        r.transparentDialogsCount > 0,
     );
     if (failures.length > 0) {
       console.error(
@@ -437,6 +482,7 @@ async function runAudit() {
             state: f.state,
             horizontalOverflow: f.horizontalOverflow,
             clippedTextsCount: f.clippedTextsCount,
+            transparentDialogsCount: f.transparentDialogsCount,
           })),
           null,
           2,
