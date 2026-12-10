@@ -23,6 +23,7 @@ import { FaceAvatar } from './FaceAvatar';
 
 const STATUS_COLORS: Record<Status, string> = {
   available: 'var(--status-available)',
+  meeting: 'var(--status-meeting)',
   busy: 'var(--status-busy)',
   coffee: '#e07a4b',
   lunch: '#f39c12',

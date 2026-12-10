@@ -2,6 +2,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isOriginAllowed } from '../../config/origin.js';
 import { handleAuthRoutes } from '../../modules/auth/auth.http.js';
 import type { AuthService } from '../../modules/auth/auth.service.js';
+import { handleCalendarRoutes } from '../../modules/calendar/calendar.http.js';
+import type { CalendarService } from '../../modules/calendar/calendar.service.js';
 import { handleWorkspaceRoutes } from '../../modules/workspace/workspace.http.js';
 import type { WorkspaceService } from '../../modules/workspace/workspace.service.js';
 
@@ -10,6 +12,7 @@ export const MAX_BODY_BYTES = 64 * 1024;
 export type HttpHandlerOptions = {
   auth: AuthService;
   workspace?: WorkspaceService;
+  calendar?: CalendarService;
   allowedOrigins: readonly string[];
   trustProxy: boolean;
   onError?: (error: unknown) => void;
@@ -72,6 +75,7 @@ const sendJson = (res: ServerResponse, status: number, body: unknown): void => {
 export const createHttpHandler = ({
   auth,
   workspace,
+  calendar,
   allowedOrigins,
   trustProxy,
   onError = (error) => console.error('[erro]', error),
@@ -116,9 +120,23 @@ export const createHttpHandler = ({
         body: await readJsonBody(req),
         ip: extractClientIp(req, trustProxy),
       };
-      const workspaceRes = workspace
-        ? await handleWorkspaceRoutes(auth, workspace, apiReq)
+      const calendarRes = calendar
+        ? await handleCalendarRoutes(auth, calendar, apiReq)
         : null;
+      if (calendarRes?.redirectTo) {
+        res.writeHead(calendarRes.status, {
+          Location: calendarRes.redirectTo,
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end();
+        return;
+      }
+      const workspaceRes =
+        calendarRes ??
+        (workspace
+          ? await handleWorkspaceRoutes(auth, workspace, apiReq)
+          : null);
       const response = workspaceRes ?? (await handleAuthRoutes(auth, apiReq));
       sendJson(res, response.status, response.body);
     } catch (error) {

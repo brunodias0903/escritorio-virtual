@@ -395,6 +395,45 @@ export const MAPS: Record<MapId, MapDef> = {
 
 export const getMap = (id: MapId): MapDef => MAPS[id];
 
+/** Espaço compartilhado reservável no calendário (salas de reunião e mesas 1:1 / 4 lugares). */
+export type BookableSpace = {
+  map: MapId;
+  mapName: string;
+  areaId: string;
+  name: string;
+  capacity: number | null;
+  private: boolean;
+};
+
+/** Lista todos os espaços reserváveis do escritório (todas as áreas que não são mesinhas pessoais). */
+export const listBookableSpaces = (): BookableSpace[] => {
+  const spaces: BookableSpace[] = [];
+  for (const mapId of MAP_IDS) {
+    const map = MAPS[mapId];
+    for (const area of map.areas) {
+      if (area.desk) continue;
+      spaces.push({
+        map: mapId,
+        mapName: map.name,
+        areaId: area.id,
+        name: area.name,
+        capacity: area.capacity ?? null,
+        private: area.private,
+      });
+    }
+  }
+  return spaces;
+};
+
+/** Encontra um espaço reservável pelo andar e id da área. */
+export const findBookableSpace = (
+  map: MapId,
+  areaId: string,
+): BookableSpace | undefined =>
+  listBookableSpaces().find(
+    (space) => space.map === map && space.areaId === areaId,
+  );
+
 /** O ponto está dentro do retângulo? (a borda de cima e da esquerda contam, as outras não) */
 const inside = (rect: Rect, { x, y }: Point): boolean =>
   x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;

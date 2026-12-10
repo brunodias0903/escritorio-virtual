@@ -321,6 +321,7 @@ export const defaultAppearance = (seed: string): Appearance => {
 
 export const STATUSES = [
   'available',
+  'meeting',
   'busy',
   'away',
   'coffee',
@@ -331,6 +332,7 @@ export type Status = z.infer<typeof StatusSchema>;
 
 export const STATUS_LABELS: Record<Status, string> = {
   available: 'Disponível',
+  meeting: 'Em reunião',
   busy: 'Ocupado',
   away: 'Ausente',
   coffee: 'Tomando um café',

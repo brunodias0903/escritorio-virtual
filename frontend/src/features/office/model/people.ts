@@ -8,6 +8,7 @@ import {
 
 export const PERSON_STATUS_COLORS: Record<PersonStatus, string> = {
   available: '#31e0c1',
+  meeting: '#8b5cf6',
   busy: '#ff6b81',
   coffee: '#e07a4b',
   lunch: '#f39c12',

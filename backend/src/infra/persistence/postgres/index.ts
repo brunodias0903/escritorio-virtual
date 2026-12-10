@@ -1,4 +1,5 @@
 export { PgLocalAccountRepository } from './account.repository.js';
+export { PgCalendarRepository } from './calendar.repository.js';
 export { PgChannelRepository } from './channel.repository.js';
 export { PgChatRepository } from './chat.repository.js';
 export { PgDeskRepository } from './desk.repository.js';

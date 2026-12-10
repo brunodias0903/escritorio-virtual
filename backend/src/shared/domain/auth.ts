@@ -556,6 +556,18 @@ export const ERROR_MESSAGES: Record<string, string> = {
   invalid_desk: 'Mesa não encontrada.',
   invalid_desk_position: 'Não é possível colocar a mesa nesse lugar.',
   zone_full: 'A mesa está cheia (3 de 3).',
+  space_unavailable: 'Esta sala ou mesa já está reservada nesse horário.',
+  invalid_space: 'Sala ou mesa selecionada não encontrada.',
+  invalid_time_range:
+    'Escolha um horário de término posterior ao início (máximo de 12 horas).',
+  range_too_large: 'O período consultado não pode ultrapassar 62 dias.',
+  google_not_configured:
+    'A integração com o Google Agenda ainda não foi configurada neste servidor.',
+  google_not_connected: 'Conecte sua conta do Google Agenda para sincronizar.',
+  google_sync_cooldown:
+    'Aguarde alguns segundos antes de sincronizar novamente.',
+  google_oauth_failed:
+    'Não foi possível concluir a conexão com o Google Agenda.',
   network: 'Não foi possível falar com o servidor.',
 };
 

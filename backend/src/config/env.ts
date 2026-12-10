@@ -5,6 +5,7 @@ import {
   parseAccountAccess,
   type AccountAccess,
 } from '../shared/domain/index.js';
+import type { GoogleCalendarConfig } from '../modules/calendar/google-calendar.client.js';
 import { parseAllowedOrigins } from './origin.js';
 
 export type SmtpConfig = {
@@ -48,6 +49,8 @@ export type AppConfig = {
   allowRegistration: boolean;
   /** Servidor de e-mail (códigos de confirmação). Sem ele, só em desenvolvimento (terminal). */
   smtp: SmtpConfig | null;
+  /** Integração opcional com Google Agenda (OAuth 2.0). */
+  googleCalendar: GoogleCalendarConfig | null;
   warnings: string[];
 };
 
@@ -146,6 +149,19 @@ export const loadConfig = (
           from: env.SMTP_FROM ?? `${APP_NAME} <nao-responda@exemplo.com>`,
         }
       : null,
+    googleCalendar:
+      env.GOOGLE_CLIENT_ID &&
+      env.GOOGLE_CLIENT_SECRET &&
+      env.GOOGLE_REDIRECT_URI
+        ? {
+            clientId: env.GOOGLE_CLIENT_ID.trim(),
+            clientSecret: env.GOOGLE_CLIENT_SECRET.trim(),
+            redirectUri: env.GOOGLE_REDIRECT_URI.trim(),
+            ...(env.GOOGLE_TOKEN_ENCRYPTION_KEY?.trim()
+              ? { encryptionKey: env.GOOGLE_TOKEN_ENCRYPTION_KEY.trim() }
+              : {}),
+          }
+        : null,
     warnings,
   };
 };

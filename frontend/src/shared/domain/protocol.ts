@@ -217,6 +217,8 @@ export const ServerMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('mediaUnavailable') }),
   /** A lista de canais mudou: peça de novo com `channels`. */
   z.object({ type: z.literal('channelsChanged') }),
+  /** Eventos do calendário deste servidor mudaram: atualize a janela ativa. */
+  z.object({ type: z.literal('calendarChanged') }),
   z.object({ type: z.literal('channelOpened'), channel: ChannelInfoSchema }),
   z.object({
     type: z.literal('directory'),

@@ -41,6 +41,7 @@ export class Cluster {
         message: event.message,
         ...(event.map ? { map: event.map } : {}),
         ...(event.emails ? { emails: event.emails } : {}),
+        ...(event.serverId ? { serverId: event.serverId } : {}),
       });
     });
   }
@@ -57,6 +58,7 @@ export class Cluster {
         message: item.message,
         ...(item.map ? { map: item.map } : {}),
         ...(item.emails ? { emails: item.emails } : {}),
+        ...(item.serverId ? { serverId: item.serverId } : {}),
       });
     }
   }

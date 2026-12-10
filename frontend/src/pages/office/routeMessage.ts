@@ -1,4 +1,5 @@
 import { useAccessibilityStore } from '@/features/accessibility/accessibilityStore';
+import { useCalendarStore } from '@/features/calendar/model/calendarStore';
 import { useChatStore } from '@/features/chat/model/chatStore';
 import { useDeskStore } from '@/features/desks/model/deskStore';
 import type { MediaAccess } from '@/features/media/model/callTypes';
@@ -82,6 +83,9 @@ export function routeServerMessage(
       break;
     case 'channelsChanged':
       send({ type: 'channels' });
+      break;
+    case 'calendarChanged':
+      useCalendarStore.getState().bumpRevision();
       break;
     case 'channelOpened':
       chat.addChannel(message.channel);

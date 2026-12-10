@@ -1,0 +1,1230 @@
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  ExternalLink,
+  MapPin,
+  Plus,
+  RefreshCw,
+  Trash2,
+  Users,
+  Video,
+  X,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+
+import { calendarApi } from '@/app/api';
+import {
+  errorMessage,
+  listBookableSpaces,
+  type BookableSpaceAvailability,
+  type CalendarEvent,
+  type MapId,
+  type Person,
+  type Session,
+} from '@/shared/domain';
+
+import {
+  buildMonthDays,
+  buildWeekDays,
+  computeRangeForView,
+  formatTimeLabel,
+  formatTimeRange,
+  itemsForDay,
+  mergeCalendarItems,
+  parseLocalDateTime,
+  shiftAnchor,
+  startOfLocalDay,
+  toLocalDateInput,
+  toLocalTimeInput,
+  type CalendarViewMode,
+  type UnifiedCalendarItem,
+} from '../model/calendarGrid';
+import { useCalendarStore } from '../model/calendarStore';
+import {
+  MEETING_REMINDER_OPTIONS,
+  formatReminderLabel,
+  isReminderOption,
+} from '../model/meetingReminder';
+import styles from './CalendarModal.module.css';
+
+type Props = {
+  session: Session;
+  serverId: string;
+  serverName: string;
+  canManageAll: boolean;
+  people: readonly Person[];
+  onGoToSpace: (map: MapId, areaId: string) => void;
+  onNotify: (text: string) => void;
+  onClose: () => void;
+};
+
+type SubMode =
+  | { kind: 'browse' }
+  | { kind: 'form'; editing: CalendarEvent | null }
+  | { kind: 'detail'; item: UnifiedCalendarItem };
+
+const WEEKDAY_SHORT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+const nextHalfHour = (): { start: number; end: number } => {
+  const now = new Date();
+  now.setSeconds(0, 0);
+  const mins = now.getMinutes();
+  now.setMinutes(mins < 30 ? 30 : 60);
+  const start = now.getTime();
+  return { start, end: start + 30 * 60 * 1000 };
+};
+
+const formatDateLong = (ts: number): string =>
+  new Intl.DateTimeFormat('pt-BR', {
+    weekday: 'long',
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date(ts));
+
+const formatPeriodTitle = (
+  anchorMs: number,
+  view: CalendarViewMode,
+): string => {
+  const d = new Date(anchorMs);
+  if (view === 'day') {
+    return new Intl.DateTimeFormat('pt-BR', {
+      weekday: 'short',
+      day: '2-digit',
+      month: 'long',
+    }).format(d);
+  }
+  if (view === 'week') {
+    const days = buildWeekDays(anchorMs);
+    const fmt = new Intl.DateTimeFormat('pt-BR', {
+      day: '2-digit',
+      month: 'short',
+    });
+    return `${fmt.format(new Date(days[0]!))} – ${fmt.format(new Date(days[6]!))}`;
+  }
+  if (view === 'upcoming') {
+    return 'Próximos 30 dias';
+  }
+  return new Intl.DateTimeFormat('pt-BR', {
+    month: 'long',
+    year: 'numeric',
+  }).format(d);
+};
+
+export function CalendarModal({
+  session,
+  serverId,
+  serverName,
+  canManageAll,
+  people,
+  onGoToSpace,
+  onNotify,
+  onClose,
+}: Props) {
+  const events = useCalendarStore((s) => s.events);
+  const googleEvents = useCalendarStore((s) => s.googleEvents);
+  const googleConnection = useCalendarStore((s) => s.googleConnection);
+  const revision = useCalendarStore((s) => s.revision);
+  const autoMeetingStatus = useCalendarStore((s) => s.autoMeetingStatus);
+  const setAutoMeetingStatus = useCalendarStore((s) => s.setAutoMeetingStatus);
+  const reminderMinutes = useCalendarStore((s) => s.reminderMinutes);
+  const setReminderMinutes = useCalendarStore((s) => s.setReminderMinutes);
+
+  const [view, setView] = useState<CalendarViewMode>('week');
+  const [todayMs] = useState(() => startOfLocalDay(Date.now()));
+  const [anchorMs, setAnchorMs] = useState(todayMs);
+  const [mode, setMode] = useState<SubMode>({ kind: 'browse' });
+  const [loading, setLoading] = useState(false);
+  const [syncingGoogle, setSyncingGoogle] = useState(false);
+  const [error, setError] = useState('');
+
+  // Campos do formulário de criação/edição
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [dateStr, setDateStr] = useState(() =>
+    toLocalDateInput(nextHalfHour().start),
+  );
+  const [startTimeStr, setStartTimeStr] = useState(() =>
+    toLocalTimeInput(nextHalfHour().start),
+  );
+  const [endTimeStr, setEndTimeStr] = useState(() =>
+    toLocalTimeInput(nextHalfHour().end),
+  );
+  const [selectedSpace, setSelectedSpace] = useState<{
+    map: MapId;
+    areaId: string;
+  } | null>(null);
+  const [selectedAttendees, setSelectedAttendees] = useState<string[]>([]);
+  const [customAttendee, setCustomAttendee] = useState('');
+  const [syncToGoogle, setSyncToGoogle] = useState(false);
+  const [availability, setAvailability] = useState<BookableSpaceAvailability[]>(
+    () =>
+      listBookableSpaces().map((space) => ({
+        ...space,
+        available: true,
+        conflicts: [],
+      })),
+  );
+  const [checkingSpaces, setCheckingSpaces] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const range = useMemo(
+    () => computeRangeForView(anchorMs, view),
+    [anchorMs, view],
+  );
+
+  const fetchRange = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    const res = await calendarApi.listEvents(
+      session.token,
+      serverId,
+      range.from,
+      range.to,
+    );
+    setLoading(false);
+    if (!res.ok) {
+      setError(errorMessage(res.error));
+      return;
+    }
+    useCalendarStore.getState().setSnapshot(res.data);
+  }, [session.token, serverId, range.from, range.to]);
+
+  useEffect(() => {
+    const delay = revision > 0 ? 150 + Math.floor(Math.random() * 200) : 0;
+    const timer = window.setTimeout(() => {
+      void fetchRange();
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [fetchRange, revision]);
+
+  // Esc fecha o modal (ou volta do formulário/detalhes para a grade).
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (mode.kind !== 'browse') {
+        setMode({ kind: 'browse' });
+      } else {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mode.kind, onClose]);
+
+  const editingEventId =
+    mode.kind === 'form' ? (mode.editing?.id ?? undefined) : undefined;
+
+  const formStartsAt = parseLocalDateTime(dateStr, startTimeStr);
+  const formEndsAt = parseLocalDateTime(dateStr, endTimeStr);
+  const formTimeValid =
+    Number.isFinite(formStartsAt) &&
+    Number.isFinite(formEndsAt) &&
+    formEndsAt > formStartsAt;
+
+  // Verifica disponibilidade de todas as salas/mesas sempre que data/hora mudam no formulário.
+  useEffect(() => {
+    if (mode.kind !== 'form' || !formTimeValid) return;
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      setCheckingSpaces(true);
+      void calendarApi
+        .getAvailability(
+          session.token,
+          serverId,
+          formStartsAt,
+          formEndsAt,
+          editingEventId,
+        )
+        .then((res) => {
+          if (!alive) return;
+          setCheckingSpaces(false);
+          if (res.ok) setAvailability(res.data.spaces);
+        });
+    }, 150);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [
+    mode.kind,
+    formTimeValid,
+    formStartsAt,
+    formEndsAt,
+    editingEventId,
+    session.token,
+    serverId,
+    revision,
+  ]);
+
+  const items = useMemo(
+    () => mergeCalendarItems(events, googleEvents),
+    [events, googleEvents],
+  );
+
+  const openCreateForm = (presetDayMs?: number) => {
+    const base = nextHalfHour();
+    const startTs = presetDayMs
+      ? parseLocalDateTime(
+          toLocalDateInput(presetDayMs),
+          toLocalTimeInput(base.start),
+        )
+      : base.start;
+    const endTs = startTs + 30 * 60 * 1000;
+    setTitle('');
+    setDescription('');
+    setDateStr(toLocalDateInput(startTs));
+    setStartTimeStr(toLocalTimeInput(startTs));
+    setEndTimeStr(toLocalTimeInput(endTs));
+    setSelectedSpace(null);
+    setSelectedAttendees([]);
+    setCustomAttendee('');
+    setSyncToGoogle(googleConnection.connected);
+    setError('');
+    setMode({ kind: 'form', editing: null });
+  };
+
+  const openEditForm = (event: CalendarEvent) => {
+    setTitle(event.title);
+    setDescription(event.description);
+    setDateStr(toLocalDateInput(event.startsAt));
+    setStartTimeStr(toLocalTimeInput(event.startsAt));
+    setEndTimeStr(toLocalTimeInput(event.endsAt));
+    setSelectedSpace(
+      event.map && event.areaId
+        ? { map: event.map, areaId: event.areaId }
+        : null,
+    );
+    setSelectedAttendees([...event.attendees]);
+    setCustomAttendee('');
+    setSyncToGoogle(Boolean(event.googleEventId));
+    setError('');
+    setMode({ kind: 'form', editing: event });
+  };
+
+  const toggleAttendee = (email: string) => {
+    const normalized = email.trim().toLowerCase();
+    if (!normalized || normalized === session.user.email.toLowerCase()) return;
+    setSelectedAttendees((prev) =>
+      prev.includes(normalized)
+        ? prev.filter((item) => item !== normalized)
+        : [...prev, normalized],
+    );
+  };
+
+  const handleAddCustomAttendee = () => {
+    const trimmed = customAttendee.trim().toLowerCase();
+    if (!trimmed || !trimmed.includes('@')) return;
+    if (
+      trimmed !== session.user.email.toLowerCase() &&
+      !selectedAttendees.includes(trimmed)
+    ) {
+      setSelectedAttendees((prev) => [...prev, trimmed]);
+    }
+    setCustomAttendee('');
+  };
+
+  const handleSaveEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) {
+      setError('Informe um título para a reunião.');
+      return;
+    }
+    if (!formTimeValid) {
+      setError('O horário de término precisa ser posterior ao início.');
+      return;
+    }
+    if (selectedSpace) {
+      const target = availability.find(
+        (s) => s.map === selectedSpace.map && s.areaId === selectedSpace.areaId,
+      );
+      if (target && !target.available) {
+        setError(
+          'Esta sala ou mesa já está ocupada nesse horário. Escolha outro espaço disponível.',
+        );
+        return;
+      }
+    }
+
+    setSubmitting(true);
+    setError('');
+
+    const payload = {
+      title: title.trim(),
+      description: description.trim(),
+      startsAt: formStartsAt,
+      endsAt: formEndsAt,
+      map: selectedSpace?.map ?? null,
+      areaId: selectedSpace?.areaId ?? null,
+      attendees: selectedAttendees,
+      syncToGoogle,
+    };
+
+    const res =
+      mode.kind === 'form' && mode.editing
+        ? await calendarApi.updateEvent(
+            session.token,
+            serverId,
+            mode.editing.id,
+            payload,
+          )
+        : await calendarApi.createEvent(session.token, serverId, payload);
+
+    setSubmitting(false);
+
+    if (!res.ok) {
+      setError(errorMessage(res.error));
+      if (res.error === 'space_unavailable') {
+        const refreshed = await calendarApi.getAvailability(
+          session.token,
+          serverId,
+          formStartsAt,
+          formEndsAt,
+          editingEventId,
+        );
+        if (refreshed.ok) setAvailability(refreshed.data.spaces);
+      }
+      return;
+    }
+
+    onNotify(
+      res.data.googleSyncWarning ??
+        (mode.kind === 'form' && mode.editing
+          ? 'Reunião atualizada no calendário.'
+          : 'Reunião agendada com sucesso!'),
+    );
+    setMode({ kind: 'browse' });
+    void fetchRange();
+  };
+
+  const handleCancelEvent = async (event: CalendarEvent) => {
+    setSubmitting(true);
+    setError('');
+    const res = await calendarApi.cancelEvent(
+      session.token,
+      serverId,
+      event.id,
+    );
+    setSubmitting(false);
+    if (!res.ok) {
+      setError(errorMessage(res.error));
+      return;
+    }
+    onNotify(res.data.googleSyncWarning ?? 'Reunião cancelada.');
+    setMode({ kind: 'browse' });
+    void fetchRange();
+  };
+
+  const handleConnectGoogle = async () => {
+    setError('');
+    const res = await calendarApi.getGoogleAuthUrl(session.token, serverId);
+    if (!res.ok) {
+      setError(errorMessage(res.error));
+      return;
+    }
+    window.location.href = res.data.url;
+  };
+
+  const handleSyncGoogle = async () => {
+    setSyncingGoogle(true);
+    setError('');
+    const res = await calendarApi.syncGoogle(session.token);
+    setSyncingGoogle(false);
+    if (!res.ok) {
+      setError(errorMessage(res.error));
+      return;
+    }
+    useCalendarStore.getState().setGoogleConnection(res.data.googleConnection);
+    if (res.data.warning) {
+      setError(res.data.warning);
+    } else {
+      onNotify(`Google Agenda sincronizado (${res.data.count} evento(s)).`);
+      void fetchRange();
+    }
+  };
+
+  const handleDisconnectGoogle = async () => {
+    setSyncingGoogle(true);
+    const res = await calendarApi.disconnectGoogle(session.token);
+    setSyncingGoogle(false);
+    if (!res.ok) {
+      setError(errorMessage(res.error));
+      return;
+    }
+    onNotify('Google Agenda desconectado.');
+    void fetchRange();
+  };
+
+  const availableCount = availability.filter((s) => s.available).length;
+  const otherPeople = people.filter(
+    (p) => p.email.toLowerCase() !== session.user.email.toLowerCase(),
+  );
+
+  const renderItemChip = (item: UnifiedCalendarItem) => (
+    <button
+      key={item.key}
+      type="button"
+      className={`${styles.eventChip} ${item.source === 'google' ? styles.eventChipGoogle : ''}`}
+      onClick={() => setMode({ kind: 'detail', item })}
+    >
+      <span className={styles.eventChipTitle}>{item.title}</span>
+      <span className={styles.eventChipMeta}>
+        {formatTimeRange(item.startsAt, item.endsAt, item.allDay)}
+        {item.spaceName ? ` · ${item.spaceName}` : ''}
+        {item.source === 'google' ? ' · Google Agenda' : ''}
+      </span>
+    </button>
+  );
+
+  const renderEventList = (list: UnifiedCalendarItem[]) => {
+    if (list.length === 0) {
+      return (
+        <div className={styles.emptyState}>
+          Nenhuma reunião encontrada neste período.
+        </div>
+      );
+    }
+    return (
+      <div className={styles.listStack}>
+        {list.map((item) => (
+          <div
+            key={item.key}
+            role="button"
+            tabIndex={0}
+            className={`${styles.eventRow} ${item.source === 'google' ? styles.eventRowGoogle : ''}`}
+            onClick={() => setMode({ kind: 'detail', item })}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setMode({ kind: 'detail', item });
+              }
+            }}
+          >
+            <div className={styles.eventRowMain}>
+              <div className={styles.eventRowTitle}>
+                <span>{item.title}</span>
+                {item.source === 'google' ? (
+                  <span className={`${styles.badge} ${styles.badgeGoogle}`}>
+                    Google Agenda
+                  </span>
+                ) : (
+                  <span className={styles.badge}>Escritório</span>
+                )}
+                {item.spaceName ? (
+                  <span className={`${styles.badge} ${styles.badgeSpace}`}>
+                    <MapPin size={10} />
+                    {item.spaceName}
+                  </span>
+                ) : null}
+              </div>
+              <span className={styles.eventRowSub}>
+                {new Intl.DateTimeFormat('pt-BR', {
+                  weekday: 'short',
+                  day: '2-digit',
+                  month: 'short',
+                }).format(new Date(item.startsAt))}{' '}
+                · {formatTimeRange(item.startsAt, item.endsAt, item.allDay)}
+                {item.source === 'system' && item.event.attendees.length > 0
+                  ? ` · ${item.event.attendees.length + 1} participante(s)`
+                  : ''}
+              </span>
+            </div>
+            {item.source === 'system' && item.map && item.areaId ? (
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onGoToSpace(item.map!, item.areaId!);
+                  onClose();
+                }}
+              >
+                <MapPin size={13} />
+                Ir para a sala
+              </button>
+            ) : item.source === 'google' && item.meetLink ? (
+              <a
+                href={item.meetLink}
+                target="_blank"
+                rel="noreferrer"
+                className={styles.secondaryBtn}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <Video size={13} />
+                Abrir Meet
+              </a>
+            ) : null}
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  return (
+    <div
+      className={styles.backdrop}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Calendário de reuniões"
+      onClick={onClose}
+    >
+      <div className={styles.dialog} onClick={(e) => e.stopPropagation()}>
+        <header className={styles.header}>
+          <div className={styles.titleGroup}>
+            <span className={styles.titleIcon} aria-hidden="true">
+              <CalendarDays size={18} />
+            </span>
+            <div>
+              <h2 className={styles.titleText}>Calendário — {serverName}</h2>
+              <span className={styles.subtitle}>
+                Atualização em tempo real · Salas e mesas reserváveis
+              </span>
+            </div>
+          </div>
+
+          <div className={styles.headerActions}>
+            {mode.kind === 'browse' ? (
+              <button
+                type="button"
+                className={styles.primaryBtn}
+                onClick={() => openCreateForm()}
+              >
+                <Plus size={15} />
+                Nova reunião
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                onClick={() => setMode({ kind: 'browse' })}
+              >
+                Voltar ao calendário
+              </button>
+            )}
+            <button
+              type="button"
+              className={styles.closeBtn}
+              aria-label="Fechar calendário"
+              onClick={onClose}
+            >
+              <X size={18} />
+            </button>
+          </div>
+        </header>
+
+        <div className={styles.googleBar}>
+          <div className={styles.googleInfo}>
+            <span
+              className={`${styles.googleDot} ${googleConnection.connected ? styles.googleDotOn : ''}`}
+              aria-hidden="true"
+            />
+            {googleConnection.connected ? (
+              <>
+                <span>
+                  Google Agenda vinculado:{' '}
+                  <strong>{googleConnection.googleEmail}</strong>
+                </span>
+                <button
+                  type="button"
+                  className={styles.secondaryBtn}
+                  disabled={syncingGoogle}
+                  onClick={() => void handleSyncGoogle()}
+                >
+                  <RefreshCw size={12} />
+                  {syncingGoogle ? 'Sincronizando…' : 'Sincronizar'}
+                </button>
+                <button
+                  type="button"
+                  className={styles.dangerBtn}
+                  disabled={syncingGoogle}
+                  onClick={() => void handleDisconnectGoogle()}
+                >
+                  Desconectar
+                </button>
+              </>
+            ) : googleConnection.configured ? (
+              <>
+                <span>
+                  Conecte seu Google Agenda para ver seus eventos do Google/Meet
+                  aqui (sem bloquear salas do sistema).
+                </span>
+                <button
+                  type="button"
+                  className={styles.secondaryBtn}
+                  onClick={() => void handleConnectGoogle()}
+                >
+                  Conectar Google Agenda
+                </button>
+              </>
+            ) : (
+              <span>
+                Google Agenda: configure <code>GOOGLE_CLIENT_ID</code> /{' '}
+                <code>GOOGLE_CLIENT_SECRET</code> no servidor para ativar o
+                vínculo OAuth.
+              </span>
+            )}
+          </div>
+
+          <div className={styles.prefControls}>
+            <label className={styles.autoToggle}>
+              <span>Lembrete:</span>
+              <select
+                className={styles.reminderSelect}
+                aria-label="Antecedência do lembrete de reunião"
+                value={reminderMinutes}
+                onChange={(e) => {
+                  const parsed = Number(e.target.value);
+                  if (isReminderOption(parsed)) setReminderMinutes(parsed);
+                }}
+              >
+                {MEETING_REMINDER_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {formatReminderLabel(opt)}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className={styles.autoToggle}>
+              <input
+                type="checkbox"
+                checked={autoMeetingStatus}
+                onChange={(e) => setAutoMeetingStatus(e.target.checked)}
+              />
+              Status automático &ldquo;Em reunião&rdquo;
+            </label>
+          </div>
+        </div>
+
+        {mode.kind === 'browse' ? (
+          <div className={styles.toolbar}>
+            <div className={styles.navGroup}>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                onClick={() => setAnchorMs(startOfLocalDay(Date.now()))}
+              >
+                Hoje
+              </button>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                aria-label="Período anterior"
+                onClick={() => setAnchorMs((a) => shiftAnchor(a, view, -1))}
+              >
+                <ChevronLeft size={14} />
+              </button>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                aria-label="Próximo período"
+                onClick={() => setAnchorMs((a) => shiftAnchor(a, view, 1))}
+              >
+                <ChevronRight size={14} />
+              </button>
+              <span className={styles.periodLabel}>
+                {formatPeriodTitle(anchorMs, view)}
+              </span>
+            </div>
+
+            <div className={styles.viewTabs} role="tablist">
+              {(
+                [
+                  ['day', 'Dia'],
+                  ['week', 'Semana'],
+                  ['month', 'Mês'],
+                  ['upcoming', 'Próximas'],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === id}
+                  className={`${styles.viewTab} ${view === id ? styles.viewTabActive : ''}`}
+                  onClick={() => setView(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        <div className={styles.body}>
+          {error ? (
+            <div
+              className={`${styles.alert} ${styles.alertError}`}
+              role="alert"
+            >
+              {error}
+            </div>
+          ) : null}
+          {googleConnection.lastError ? (
+            <div className={styles.alert} role="status">
+              Aviso do Google Agenda: última sincronização falhou (
+              {googleConnection.lastError}). Os eventos do escritório continuam
+              normais.
+            </div>
+          ) : null}
+
+          {mode.kind === 'browse' ? (
+            loading && items.length === 0 ? (
+              <div className={styles.emptyState}>Carregando agenda…</div>
+            ) : view === 'week' ? (
+              <div className={styles.weekGrid}>
+                {buildWeekDays(anchorMs).map((dayMs) => {
+                  const d = new Date(dayMs);
+                  const dayItems = itemsForDay(items, dayMs);
+                  return (
+                    <div
+                      key={dayMs}
+                      className={`${styles.dayCol} ${dayMs === todayMs ? styles.dayColToday : ''}`}
+                    >
+                      <div
+                        className={styles.dayHeader}
+                        onClick={() => openCreateForm(dayMs)}
+                        title="Clique para agendar neste dia"
+                      >
+                        <span className={styles.dayWeekday}>
+                          {WEEKDAY_SHORT[d.getDay()]}
+                        </span>
+                        <span className={styles.dayNumber}>{d.getDate()}</span>
+                      </div>
+                      {dayItems.length === 0 ? (
+                        <span className={styles.spaceMeta}>Livre</span>
+                      ) : (
+                        dayItems.map(renderItemChip)
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : view === 'month' ? (
+              <>
+                <div className={styles.monthHeaderRow}>
+                  {WEEKDAY_SHORT.map((name) => (
+                    <span key={name}>{name}</span>
+                  ))}
+                </div>
+                <div className={styles.monthGrid}>
+                  {buildMonthDays(anchorMs).map((dayMs) => {
+                    const d = new Date(dayMs);
+                    const sameMonth =
+                      d.getMonth() === new Date(anchorMs).getMonth();
+                    const dayItems = itemsForDay(items, dayMs);
+                    return (
+                      <div
+                        key={dayMs}
+                        className={`${styles.monthCell} ${!sameMonth ? styles.monthCellMuted : ''} ${dayMs === todayMs ? styles.monthCellToday : ''}`}
+                      >
+                        <div
+                          className={styles.dayHeader}
+                          onClick={() => {
+                            setAnchorMs(dayMs);
+                            setView('day');
+                          }}
+                        >
+                          <span className={styles.dayNumber}>
+                            {d.getDate()}
+                          </span>
+                        </div>
+                        {dayItems.slice(0, 3).map(renderItemChip)}
+                        {dayItems.length > 3 ? (
+                          <span className={styles.spaceMeta}>
+                            +{dayItems.length - 3} mais
+                          </span>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            ) : view === 'day' ? (
+              renderEventList(itemsForDay(items, anchorMs))
+            ) : (
+              renderEventList(items)
+            )
+          ) : mode.kind === 'detail' ? (
+            <div className={styles.detailCard}>
+              <div className={styles.eventRowTitle}>
+                <h3 style={{ margin: 0 }}>{mode.item.title}</h3>
+                {mode.item.source === 'google' ? (
+                  <span className={`${styles.badge} ${styles.badgeGoogle}`}>
+                    Google Agenda
+                  </span>
+                ) : (
+                  <span className={styles.badge}>Escritório Virtual</span>
+                )}
+              </div>
+
+              <div className={styles.detailMetaList}>
+                <div className={styles.detailMetaRow}>
+                  <Clock size={15} />
+                  <span>
+                    {formatDateLong(mode.item.startsAt)} ·{' '}
+                    {formatTimeRange(
+                      mode.item.startsAt,
+                      mode.item.endsAt,
+                      mode.item.allDay,
+                    )}
+                  </span>
+                </div>
+
+                {mode.item.source === 'system' && mode.item.spaceName ? (
+                  <div className={styles.detailMetaRow}>
+                    <MapPin size={15} />
+                    <span>Espaço reservado: {mode.item.spaceName}</span>
+                  </div>
+                ) : null}
+
+                {mode.item.source === 'system' ? (
+                  <div className={styles.detailMetaRow}>
+                    <Users size={15} />
+                    <span>
+                      Organizador:{' '}
+                      <strong>{mode.item.event.organizerEmail}</strong>
+                      {mode.item.event.attendees.length > 0
+                        ? ` · Convidados: ${mode.item.event.attendees.join(', ')}`
+                        : ''}
+                    </span>
+                  </div>
+                ) : null}
+
+                {mode.item.description ? (
+                  <p style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>
+                    {mode.item.description}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className={styles.detailActions}>
+                {mode.item.source === 'system' &&
+                mode.item.map &&
+                mode.item.areaId ? (
+                  <button
+                    type="button"
+                    className={styles.primaryBtn}
+                    onClick={() => {
+                      if (
+                        mode.item.source === 'system' &&
+                        mode.item.map &&
+                        mode.item.areaId
+                      ) {
+                        onGoToSpace(mode.item.map, mode.item.areaId);
+                        onClose();
+                      }
+                    }}
+                  >
+                    <MapPin size={14} />
+                    Ir para a sala/mesa no mapa
+                  </button>
+                ) : null}
+
+                {mode.item.source === 'google' && mode.item.meetLink ? (
+                  <a
+                    href={mode.item.meetLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={styles.primaryBtn}
+                  >
+                    <Video size={14} />
+                    Abrir chamada no Google Meet
+                  </a>
+                ) : null}
+
+                {mode.item.source === 'google' && mode.item.htmlLink ? (
+                  <a
+                    href={mode.item.htmlLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={styles.secondaryBtn}
+                  >
+                    <ExternalLink size={14} />
+                    Ver no Google Agenda
+                  </a>
+                ) : null}
+
+                {mode.item.source === 'system' &&
+                mode.item.event.googleHtmlLink ? (
+                  <a
+                    href={mode.item.event.googleHtmlLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={styles.secondaryBtn}
+                  >
+                    <ExternalLink size={14} />
+                    Ver no Google Agenda
+                  </a>
+                ) : null}
+
+                {mode.item.source === 'system' &&
+                (mode.item.event.organizerEmail === session.user.email ||
+                  canManageAll) ? (
+                  <>
+                    <button
+                      type="button"
+                      className={styles.secondaryBtn}
+                      onClick={() =>
+                        mode.item.source === 'system' &&
+                        openEditForm(mode.item.event)
+                      }
+                    >
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.dangerBtn}
+                      disabled={submitting}
+                      onClick={() =>
+                        mode.item.source === 'system' &&
+                        void handleCancelEvent(mode.item.event)
+                      }
+                    >
+                      <Trash2 size={13} />
+                      Cancelar reunião
+                    </button>
+                  </>
+                ) : null}
+              </div>
+            </div>
+          ) : (
+            <form className={styles.formGrid} onSubmit={handleSaveEvent}>
+              <div className={styles.field}>
+                <label className={styles.fieldLabel} htmlFor="cal-title">
+                  Título da reunião
+                </label>
+                <input
+                  id="cal-title"
+                  type="text"
+                  className={styles.input}
+                  maxLength={120}
+                  required
+                  placeholder="Ex.: Alinhamento semanal de produto"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+              </div>
+
+              <div className={styles.dateTimeRow}>
+                <div className={styles.field}>
+                  <label className={styles.fieldLabel} htmlFor="cal-date">
+                    Data
+                  </label>
+                  <input
+                    id="cal-date"
+                    type="date"
+                    className={styles.input}
+                    required
+                    value={dateStr}
+                    onChange={(e) => setDateStr(e.target.value)}
+                  />
+                </div>
+                <div className={styles.field}>
+                  <label className={styles.fieldLabel} htmlFor="cal-start">
+                    Início
+                  </label>
+                  <input
+                    id="cal-start"
+                    type="time"
+                    className={styles.input}
+                    required
+                    value={startTimeStr}
+                    onChange={(e) => setStartTimeStr(e.target.value)}
+                  />
+                </div>
+                <div className={styles.field}>
+                  <label className={styles.fieldLabel} htmlFor="cal-end">
+                    Término
+                  </label>
+                  <input
+                    id="cal-end"
+                    type="time"
+                    className={styles.input}
+                    required
+                    value={endTimeStr}
+                    onChange={(e) => setEndTimeStr(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className={styles.field}>
+                <div className={styles.spaceSectionHeader}>
+                  <span className={styles.fieldLabel}>
+                    Sala ou mesa no escritório (opcional)
+                  </span>
+                  <span className={styles.spaceCount}>
+                    {checkingSpaces
+                      ? 'Verificando disponibilidade…'
+                      : `${availableCount} de ${availability.length} disponíveis neste horário`}
+                  </span>
+                </div>
+
+                <div className={styles.spaceGrid}>
+                  <button
+                    type="button"
+                    className={`${styles.spaceCard} ${selectedSpace === null ? styles.spaceCardSelected : ''}`}
+                    onClick={() => setSelectedSpace(null)}
+                  >
+                    <div className={styles.spaceCardTop}>
+                      <span className={styles.spaceName}>
+                        Sem sala vinculada
+                      </span>
+                      <span className={styles.spaceStatusFree}>Livre</span>
+                    </div>
+                    <span className={styles.spaceMeta}>
+                      Apenas no calendário (não reserva mesa)
+                    </span>
+                  </button>
+
+                  {availability.map((space) => {
+                    const isSelected =
+                      selectedSpace?.map === space.map &&
+                      selectedSpace?.areaId === space.areaId;
+                    const firstConflict = space.conflicts[0];
+                    return (
+                      <button
+                        key={`${space.map}:${space.areaId}`}
+                        type="button"
+                        disabled={!space.available}
+                        className={`${styles.spaceCard} ${isSelected ? styles.spaceCardSelected : ''} ${!space.available ? styles.spaceCardBusy : ''}`}
+                        onClick={() =>
+                          setSelectedSpace({
+                            map: space.map,
+                            areaId: space.areaId,
+                          })
+                        }
+                      >
+                        <div className={styles.spaceCardTop}>
+                          <span className={styles.spaceName}>{space.name}</span>
+                          <span
+                            className={
+                              space.available
+                                ? styles.spaceStatusFree
+                                : styles.spaceStatusBusy
+                            }
+                          >
+                            {space.available ? 'Disponível' : 'Ocupada'}
+                          </span>
+                        </div>
+                        <span className={styles.spaceMeta}>
+                          {space.mapName}
+                          {space.capacity
+                            ? ` · ${space.capacity} lugares`
+                            : ' · Sala privada'}
+                        </span>
+                        {!space.available && firstConflict ? (
+                          <span className={styles.spaceStatusBusy}>
+                            {formatTimeLabel(firstConflict.startsAt)}–
+                            {formatTimeLabel(firstConflict.endsAt)} (
+                            {firstConflict.title})
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className={styles.field}>
+                <label className={styles.fieldLabel} htmlFor="cal-desc">
+                  Descrição / pauta
+                </label>
+                <textarea
+                  id="cal-desc"
+                  className={styles.textarea}
+                  maxLength={2000}
+                  placeholder="Opcional: tópicos ou observações da reunião"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              </div>
+
+              <div className={styles.field}>
+                <span className={styles.fieldLabel}>
+                  Participantes ({selectedAttendees.length} convidado(s))
+                </span>
+                {otherPeople.length > 0 ? (
+                  <div className={styles.attendeeChips}>
+                    {otherPeople.slice(0, 24).map((person) => {
+                      const active = selectedAttendees.includes(
+                        person.email.toLowerCase(),
+                      );
+                      return (
+                        <button
+                          key={person.email}
+                          type="button"
+                          className={`${styles.attendeeChip} ${active ? styles.attendeeChipActive : ''}`}
+                          onClick={() => toggleAttendee(person.email)}
+                        >
+                          {person.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input
+                    type="email"
+                    className={styles.input}
+                    placeholder="Adicionar outro e-mail (ex.: pessoa@empresa.com)"
+                    value={customAttendee}
+                    onChange={(e) => setCustomAttendee(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddCustomAttendee();
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className={styles.secondaryBtn}
+                    onClick={handleAddCustomAttendee}
+                  >
+                    Adicionar
+                  </button>
+                </div>
+              </div>
+
+              {googleConnection.connected ? (
+                <label className={styles.autoToggle}>
+                  <input
+                    type="checkbox"
+                    checked={syncToGoogle}
+                    onChange={(e) => setSyncToGoogle(e.target.checked)}
+                  />
+                  Espelhar este evento no meu Google Agenda (
+                  {googleConnection.googleEmail})
+                </label>
+              ) : null}
+
+              <div className={styles.formFooter}>
+                <button
+                  type="button"
+                  className={styles.secondaryBtn}
+                  onClick={() => setMode({ kind: 'browse' })}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className={styles.primaryBtn}
+                  disabled={submitting || !formTimeValid}
+                >
+                  {submitting
+                    ? 'Salvando…'
+                    : mode.editing
+                      ? 'Salvar alterações'
+                      : 'Agendar reunião'}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

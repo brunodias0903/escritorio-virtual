@@ -1,0 +1,121 @@
+import type {
+  CalendarEvent,
+  GoogleCalendarEvent,
+  MapId,
+} from '../../shared/domain/index.js';
+
+export type StoredCalendarEvent = Omit<CalendarEvent, 'spaceName'>;
+
+export type CreateEventRecord = Omit<
+  StoredCalendarEvent,
+  'status' | 'googleEventId' | 'googleHtmlLink'
+> & {
+  googleEventId?: string | null;
+  googleHtmlLink?: string | null;
+};
+
+export type UpdateEventRecord = {
+  title: string;
+  description: string;
+  startsAt: number;
+  endsAt: number;
+  map: MapId | null;
+  areaId: string | null;
+  attendees: string[];
+  updatedAt: number;
+};
+
+export type SpaceBookingMutationResult =
+  | { ok: true; event: StoredCalendarEvent }
+  | { ok: false; reason: 'conflict'; conflicts: StoredCalendarEvent[] }
+  | { ok: false; reason: 'not_found' };
+
+export type GoogleCalendarConnectionRecord = {
+  email: string;
+  googleEmail: string;
+  accessTokenEnc: string;
+  refreshTokenEnc: string;
+  expiresAt: number;
+  scope: string;
+  lastSyncedAt: number | null;
+  lastError: string | null;
+  updatedAt: number;
+};
+
+export interface CalendarRepository {
+  /** Lista eventos ativos do servidor que interceptam [from, to). */
+  listEventsInRange(
+    serverId: string,
+    from: number,
+    to: number,
+  ): Promise<StoredCalendarEvent[]>;
+
+  /** Busca um evento nativo pelo id. */
+  getEvent(id: string): Promise<StoredCalendarEvent | null>;
+
+  /** Lista conflitos ativos no espaço (map + areaId) no intervalo [from, to). */
+  listSpaceConflicts(
+    serverId: string,
+    map: MapId,
+    areaId: string,
+    from: number,
+    to: number,
+    excludeEventId?: string,
+  ): Promise<StoredCalendarEvent[]>;
+
+  /** Cria evento verificando atomicamente disponibilidade do espaço quando informado. */
+  createEventAtomic(
+    record: CreateEventRecord,
+  ): Promise<SpaceBookingMutationResult>;
+
+  /** Atualiza evento verificando atomicamente disponibilidade do espaço quando informado. */
+  updateEventAtomic(
+    id: string,
+    patch: UpdateEventRecord,
+  ): Promise<SpaceBookingMutationResult>;
+
+  /** Atualiza os metadados de espelhamento no Google Agenda para um evento nativo. */
+  setGoogleLink(
+    id: string,
+    googleEventId: string | null,
+    googleHtmlLink: string | null,
+    updatedAt: number,
+  ): Promise<void>;
+
+  /** Cancela (soft-delete) um evento nativo. */
+  cancelEvent(
+    id: string,
+    updatedAt: number,
+  ): Promise<StoredCalendarEvent | null>;
+
+  // --- Conexão e cache do Google Agenda por usuário ---
+
+  getGoogleConnection(
+    email: string,
+  ): Promise<GoogleCalendarConnectionRecord | null>;
+
+  upsertGoogleConnection(record: GoogleCalendarConnectionRecord): Promise<void>;
+
+  updateGoogleSyncStatus(
+    email: string,
+    patch: {
+      lastSyncedAt?: number | null;
+      lastError?: string | null;
+      updatedAt: number;
+    },
+  ): Promise<void>;
+
+  deleteGoogleConnection(email: string): Promise<void>;
+
+  replaceGoogleEvents(
+    email: string,
+    events: GoogleCalendarEvent[],
+    updatedAt: number,
+  ): Promise<void>;
+
+  listGoogleEventsInRange(
+    email: string,
+    from: number,
+    to: number,
+  ): Promise<GoogleCalendarEvent[]>;
+}

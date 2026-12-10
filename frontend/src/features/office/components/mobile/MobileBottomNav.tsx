@@ -1,6 +1,7 @@
 import { MOBILE_NAV_TABS, type MobileNavTab } from '@design-system';
 import {
   Bell,
+  CalendarDays,
   Check,
   ChevronDown,
   Compass,
@@ -41,6 +42,7 @@ import styles from './MobileBottomNav.module.css';
 
 const STATUS_COLORS: Record<Status, string> = {
   available: 'var(--status-available)',
+  meeting: 'var(--status-meeting)',
   busy: 'var(--status-busy)',
   coffee: '#e07a4b',
   lunch: '#f39c12',
@@ -49,6 +51,7 @@ const STATUS_COLORS: Record<Status, string> = {
 
 const STATUS_LABELS: Record<Status, string> = {
   available: 'Online',
+  meeting: 'Em reunião',
   busy: 'Ocupado',
   coffee: 'Café',
   lunch: 'Almoço',
@@ -79,6 +82,7 @@ type Props = {
   onOpenDm: (email: string) => void;
   onOpenAccount: () => void;
   onOpenTheme?: () => void;
+  onOpenCalendar?: () => void;
   onOpenServerSettings?: () => void;
   onExit: () => void;
   send: OfficeSend;
@@ -119,6 +123,7 @@ export function MobileBottomNav({
   onOpenDm,
   onOpenAccount,
   onOpenTheme,
+  onOpenCalendar,
   onOpenServerSettings,
   onExit,
   send,
@@ -196,6 +201,17 @@ export function MobileBottomNav({
               </button>
             ) : null}
 
+            {onOpenCalendar ? (
+              <button
+                type="button"
+                className={styles.topIconBtn}
+                aria-label="Calendário de reuniões"
+                onClick={onOpenCalendar}
+              >
+                <CalendarDays size={16} />
+              </button>
+            ) : null}
+
             {onOpenTheme ? (
               <button
                 type="button"
@@ -239,6 +255,16 @@ export function MobileBottomNav({
               </span>
             </div>
             <div className={styles.sheetActions}>
+              {onOpenCalendar ? (
+                <button
+                  type="button"
+                  className={styles.iconBtn}
+                  aria-label="Calendário de reuniões"
+                  onClick={onOpenCalendar}
+                >
+                  <CalendarDays size={16} />
+                </button>
+              ) : null}
               {onOpenTheme ? (
                 <button
                   type="button"

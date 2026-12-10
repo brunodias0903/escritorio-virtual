@@ -20,6 +20,7 @@ export const startServer = (container: AppContainer): RunningServer => {
     media,
     office,
     workspace,
+    calendar,
     cluster,
     wsGateway,
     instanceId,
@@ -30,6 +31,7 @@ export const startServer = (container: AppContainer): RunningServer => {
     createHttpHandler({
       auth,
       workspace,
+      calendar,
       allowedOrigins: config.allowedOrigins,
       trustProxy: config.trustProxy,
       onError: logError,
