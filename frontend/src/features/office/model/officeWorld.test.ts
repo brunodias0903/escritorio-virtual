@@ -285,6 +285,42 @@ describe('OfficeWorld: mesinha cheia', () => {
     world.apply({ type: 'zoneFull', zone: 'Mesa 9' });
     expect(world.snapshot().fullZone).toBe('Mesa 9');
   });
+
+  it('impede andar para uma cadeira da sala de reunião já ocupada', () => {
+    const world = new OfficeWorld();
+    const chair = { x: 4 * 32 + 16, y: 2 * 32 + 16 };
+    const besideChair = { x: 5 * 32 + 16, y: 2 * 32 + 16 };
+    world.apply({
+      type: 'init',
+      id: 'me',
+      map: 'lobby',
+      players: [
+        {
+          id: 'me',
+          name: 'Ana',
+          email: 'ana@x.com',
+          color: 0,
+          map: 'lobby',
+          x: besideChair.x,
+          y: besideChair.y,
+          status: 'available',
+          appearance,
+        },
+        {
+          id: 'other',
+          name: 'Bia',
+          email: 'bia@x.com',
+          color: 1,
+          map: 'lobby',
+          x: chair.x,
+          y: chair.y,
+          status: 'available',
+          appearance,
+        },
+      ],
+    });
+    expect(world.moveMe({ dx: -1, dy: 0 }, 0.05)).toBeNull();
+  });
 });
 
 describe('OfficeWorld: ir andando até a mesa', () => {

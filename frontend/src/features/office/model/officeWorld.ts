@@ -5,6 +5,7 @@ import {
   callZoneId,
   deskKey,
   doorAt,
+  isTableChair,
   resolveMap,
   TILE,
   WALK_SPEED,
@@ -341,7 +342,15 @@ export class OfficeWorld {
           return this.stopAutoWalk();
         }
       }
-      const route = findPath(map, me, [target], { allowZone: zone?.id });
+      const avoid = [...this.players.values()]
+        .filter(
+          (p) => p.id !== me.id && isTableChair(map, { x: p.tx, y: p.ty }),
+        )
+        .map((p) => ({ x: p.tx, y: p.ty }));
+      const route = findPath(map, me, [target], {
+        allowZone: zone?.id,
+        avoid,
+      });
       if (route) this.route = route;
       else this.stopAutoWalk();
       return;
@@ -362,8 +371,12 @@ export class OfficeWorld {
       const all = areaTiles(map, destination.areaId);
       const free = all.filter((p) => !taken(p));
       const targets = free.length > 0 ? free : all;
+      const avoid = others
+        .filter((p) => isTableChair(map, { x: p.tx, y: p.ty }))
+        .map((p) => ({ x: p.tx, y: p.ty }));
       const route = findPath(map, me, targets, {
         allowZone: destination.areaId,
+        avoid,
       });
       if (route) this.route = route;
       else this.stopAutoWalk();
@@ -393,22 +406,29 @@ export class OfficeWorld {
     else this.stopAutoWalk();
   }
 
-  /** Mesinha: o lugar tem de estar livre, a mesinha não pode estar bloqueada nem cheia (como no servidor). */
+  /** Mesinha ou cadeira de reunião: o lugar tem de estar livre (como no servidor). */
   private seatBlocked(map: MapDef, me: RenderPlayer, next: Point): boolean {
     const zone = areaAt(map, next);
-    if (zone?.capacity === undefined) return false;
-    if (this.isLockedFor(this.map, zone.id, me.email)) {
-      this.lockedZone = zone.name;
-      return true;
+    if (zone?.capacity !== undefined) {
+      if (this.isLockedFor(this.map, zone.id, me.email)) {
+        this.lockedZone = zone.name;
+        return true;
+      }
+      const taken = [...this.players.values()].some(
+        (p) => p.id !== me.id && p.tx === next.x && p.ty === next.y,
+      );
+      const full =
+        zone.id !== callZoneId(map, me) &&
+        this.occupants(zone.id, me.id) >= zone.capacity;
+      if (full) this.fullZone = zone.name;
+      return taken || full;
     }
-    const taken = [...this.players.values()].some(
-      (p) => p.id !== me.id && p.tx === next.x && p.ty === next.y,
-    );
-    const full =
-      zone.id !== callZoneId(map, me) &&
-      this.occupants(zone.id, me.id) >= zone.capacity;
-    if (full) this.fullZone = zone.name;
-    return taken || full;
+    if (isTableChair(map, next)) {
+      return [...this.players.values()].some(
+        (p) => p.id !== me.id && p.tx === next.x && p.ty === next.y,
+      );
+    }
+    return false;
   }
 
   /**

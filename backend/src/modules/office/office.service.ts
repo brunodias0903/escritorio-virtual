@@ -8,6 +8,7 @@ import {
   getMap,
   isBlocked,
   isOneStep,
+  isTableChair,
   isTileCenter,
   MapIdSchema,
   resolveMap,
@@ -233,6 +234,11 @@ export class OfficeService {
             : []),
         ];
       }
+    } else if (isTableChair(map, target)) {
+      const taken = this.playersIn(player.map, id, serverId).some(
+        (p) => p.x === target.x && p.y === target.y,
+      );
+      if (taken) return [correct];
     }
 
     player.x = target.x;

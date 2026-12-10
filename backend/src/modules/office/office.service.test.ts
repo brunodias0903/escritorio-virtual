@@ -544,6 +544,27 @@ describe('OfficeService.join com o último lugar', () => {
       },
     ]);
   });
+
+  it('impede ocupar uma cadeira de reunião onde já existe outro usuário', () => {
+    const office = newOffice();
+    office.join('a', 'Ana', 'a@x.com', appearance);
+    office.join('b', 'Bia', 'b@x.com', appearance);
+
+    // Cadeira na fileira superior da mesa da sala de reunião (table 4,3,5,3 -> cadeira em 4,2)
+    const chair = tileCenter(4, 2);
+    const besideChair = tileCenter(5, 2);
+    office.players.get('a')!.x = chair.x;
+    office.players.get('a')!.y = chair.y;
+    office.players.get('b')!.x = besideChair.x;
+    office.players.get('b')!.y = besideChair.y;
+
+    expect(office.move('b', chair.x, chair.y)).toEqual([
+      {
+        to: 'self',
+        message: { type: 'correct', x: besideChair.x, y: besideChair.y },
+      },
+    ]);
+  });
 });
 
 describe('OfficeService.everyone', () => {

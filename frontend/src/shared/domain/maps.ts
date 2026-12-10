@@ -404,6 +404,19 @@ export const isBlocked = (map: MapDef, point: Point): boolean =>
   !inside({ x: 0, y: 0, w: map.width, h: map.height }, point) ||
   map.solids.some((solid) => inside(solid, point));
 
+/** Cadeira/poltrona ao redor de uma mesa de reunião (`solid.kind === 'table'`). */
+export const isTableChair = (map: MapDef, point: Point): boolean =>
+  map.solids.some((s) => {
+    if (s.kind !== 'table') return false;
+    const top =
+      point.y === s.y - TILE / 2 && point.x > s.x && point.x < s.x + s.w;
+    const bottom =
+      point.y === s.y + s.h + TILE / 2 && point.x > s.x && point.x < s.x + s.w;
+    const left = point.x === s.x - TILE / 2 && point.y === s.y + s.h / 2;
+    const right = point.x === s.x + s.w + TILE / 2 && point.y === s.y + s.h / 2;
+    return top || bottom || left || right;
+  });
+
 export const doorAt = (map: MapDef, point: Point): Door | undefined =>
   map.doors.find((door) => inside(door, point));
 

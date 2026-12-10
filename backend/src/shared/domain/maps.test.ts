@@ -9,6 +9,7 @@ import {
   doorAt,
   getMap,
   isBlocked,
+  isTableChair,
   resolveMap,
   type MapDef,
 } from './maps.js';
@@ -214,5 +215,15 @@ describe('mover mesinhas (resolveMap e canPlaceDesk)', () => {
     expect(areaAt(moved, { x: 15 * 32 + 16, y: 5 * 32 + 16 })?.id).toBe(
       'mesa-1',
     );
+  });
+
+  it('isTableChair identifica os 4 lados de cadeiras das mesas de reunião', () => {
+    const lobby = getMap('lobby');
+    // table (4, 3, 5, 3) -> topo (row 2), base (row 6), esquerda (3,4), direita (9,4)
+    expect(isTableChair(lobby, { x: 4 * 32 + 16, y: 2 * 32 + 16 })).toBe(true);
+    expect(isTableChair(lobby, { x: 4 * 32 + 16, y: 6 * 32 + 16 })).toBe(true);
+    expect(isTableChair(lobby, { x: 3 * 32 + 16, y: 4 * 32 + 16 })).toBe(true);
+    expect(isTableChair(lobby, { x: 9 * 32 + 16, y: 4 * 32 + 16 })).toBe(true);
+    expect(isTableChair(lobby, lobby.spawn)).toBe(false);
   });
 });
