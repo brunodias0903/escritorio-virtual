@@ -6,7 +6,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 
 import { authApi, workspaceApi } from '@/app/api';
-import { WS_URL } from '@/app/config';
+import { API_URL, WS_URL } from '@/app/config';
 import { endSession, patchSessionUser } from '@/app/session';
 import { useAccessibilityStore } from '@/features/accessibility/accessibilityStore';
 import { AccountModal } from '@/features/auth/components/AccountModal';
@@ -25,6 +25,7 @@ import type { MediaAccess } from '@/features/media/model/callTypes';
 import { useMediaPrefs } from '@/features/media/model/mediaPrefs';
 import {
   connectOffice,
+  isPermanentSocketClose,
   type OfficeSocket,
   type SocketStatus,
 } from '@/features/office/api/officeSocket';
@@ -43,6 +44,7 @@ import {
 } from '@/features/office/components/WorkspaceSidebar';
 import { ZoomControls } from '@/features/office/components/ZoomControls';
 import { useKeyboardDirection } from '@/features/office/hooks/useKeyboardDirection';
+import { useOfflineAutoReload } from '@/features/office/hooks/useOfflineAutoReload';
 import { useShowJoystick } from '@/features/office/hooks/useShowJoystick';
 import { useZoomGestures } from '@/features/office/hooks/useZoomGestures';
 import { useZoomKeys } from '@/features/office/hooks/useZoomKeys';
@@ -259,6 +261,7 @@ export function OfficePage({ session }: { session: Session }) {
     'server',
   );
   const [displaced, setDisplaced] = useState(false);
+  const [authRejected, setAuthRejected] = useState(false);
   const [socketReconnectNonce, setSocketReconnectNonce] = useState(0);
   const [askVerifyEmail, setAskVerifyEmail] = useState(false);
   const [askEmailPrefs, setAskEmailPrefs] = useState(false);
@@ -548,7 +551,15 @@ export function OfficePage({ session }: { session: Session }) {
           },
         );
       },
-      onStatus: setStatus,
+      onStatus: (nextStatus) => {
+        setStatus(nextStatus);
+        if (nextStatus === 'open') setAuthRejected(false);
+      },
+      onClose: (info) => {
+        if (isPermanentSocketClose(info)) {
+          setAuthRejected(true);
+        }
+      },
     });
     socketRef.current = socket;
 
@@ -621,6 +632,10 @@ export function OfficePage({ session }: { session: Session }) {
   const send: OfficeSend = (message) => {
     socketRef.current?.send(message);
   };
+  const offlineReload = useOfflineAutoReload({
+    disconnected: status === 'closed' && !displaced && !authRejected,
+    healthUrl: `${API_URL}/api/healthz`,
+  });
   const me = view.snapshot.players.find((p) => p.id === view.snapshot.meId);
   const map = resolveMap(view.snapshot.map, Object.values(desks));
 
@@ -1099,8 +1114,32 @@ export function OfficePage({ session }: { session: Session }) {
         />
 
         {status !== 'open' ? (
-          <div className={styles.topBar}>
-            <span className={styles.pill}>{STATUS_LABEL[status]}</span>
+          <div className={styles.topBar} role="status" aria-live="polite">
+            <span className={styles.pill}>
+              {status === 'closed' && offlineReload.active
+                ? offlineReload.checking
+                  ? `${STATUS_LABEL.closed} • Verificando conexão…`
+                  : `${STATUS_LABEL.closed} • Recarregando em ${offlineReload.secondsLeft}s`
+                : STATUS_LABEL[status]}
+            </span>
+            {status === 'closed' && offlineReload.active ? (
+              <button
+                type="button"
+                className={styles.reconnectBtn}
+                disabled={offlineReload.checking}
+                onClick={() => {
+                  void offlineReload.retryNow().then((reloaded) => {
+                    if (!reloaded) {
+                      setNotice(
+                        'Servidor ainda indisponível. Tentando novamente em breve.',
+                      );
+                    }
+                  });
+                }}
+              >
+                Recarregar agora
+              </button>
+            ) : null}
           </div>
         ) : null}
 

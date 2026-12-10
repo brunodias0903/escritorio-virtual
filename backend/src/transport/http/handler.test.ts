@@ -100,18 +100,20 @@ describe('extractClientIp', () => {
 });
 
 describe('createHttpHandler', () => {
-  it('responde /healthz com 200 e cabeçalhos de segurança', async () => {
+  it('responde /healthz e /api/healthz com 200 e cabeçalhos de segurança', async () => {
     const handler = createHttpHandler({
       auth: newAuth(),
       allowedOrigins: [],
       trustProxy: false,
     });
-    const { res, result } = mockRes();
-    await handler(mockReq({ method: 'GET', url: '/healthz' }), res);
-    expect(result().status).toBe(200);
-    expect(result().json).toEqual({ ok: true });
-    expect(result().headers.get('cache-control')).toBe('no-store');
-    expect(result().headers.get('x-content-type-options')).toBe('nosniff');
+    for (const url of ['/healthz', '/api/healthz']) {
+      const { res, result } = mockRes();
+      await handler(mockReq({ method: 'GET', url }), res);
+      expect(result().status).toBe(200);
+      expect(result().json).toEqual({ ok: true });
+      expect(result().headers.get('cache-control')).toBe('no-store');
+      expect(result().headers.get('x-content-type-options')).toBe('nosniff');
+    }
   });
 
   it('bloqueia origem não permitida com 403 e aceita preflight OPTIONS de origem liberada', async () => {

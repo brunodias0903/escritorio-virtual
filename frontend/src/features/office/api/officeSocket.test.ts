@@ -2,6 +2,8 @@ import type { ServerMessage } from '@/shared/domain';
 import { describe, expect, it, vi } from 'vitest';
 import {
   connectOffice,
+  isPermanentSocketClose,
+  type SocketCloseInfo,
   type SocketLike,
   type SocketStatus,
 } from './officeSocket';
@@ -93,12 +95,41 @@ describe('connectOffice', () => {
     expect(messages).toEqual([{ type: 'left', id: 'b' }]);
   });
 
-  it('marca como fechado em erro e fecha o socket', () => {
-    const { socket, statuses, office } = setup();
+  it('marca como fechado em erro, repassa detalhes do fechamento e fecha o socket', () => {
+    const closes: SocketCloseInfo[] = [];
+    const socket = fakeSocket();
+    const statuses: SocketStatus[] = [];
+    const office = connectOffice({
+      url: 'ws://x',
+      token: 'tok',
+      onMessage: () => {},
+      onStatus: (s) => statuses.push(s),
+      onClose: (info) => closes.push(info),
+      createSocket: () => socket,
+    });
     socket.onerror?.();
     expect(statuses.at(-1)).toBe('closed');
+    socket.onclose?.({ code: 1001, reason: 'server_shutdown' });
+    expect(closes).toEqual([{ code: 1001, reason: 'server_shutdown' }]);
     office.close();
     expect(socket.closed).toBe(true);
+  });
+
+  it('classifica corretamente encerramentos permanentes vs temporários', () => {
+    expect(isPermanentSocketClose({ code: 4403, reason: 'forbidden' })).toBe(
+      true,
+    );
+    expect(isPermanentSocketClose({ code: 4401, reason: 'unauthorized' })).toBe(
+      true,
+    );
+    expect(isPermanentSocketClose({ code: 4401, reason: 'join_timeout' })).toBe(
+      false,
+    );
+    expect(
+      isPermanentSocketClose({ code: 1001, reason: 'server_shutdown' }),
+    ).toBe(false);
+    expect(isPermanentSocketClose({ code: 1006 })).toBe(false);
+    expect(isPermanentSocketClose({})).toBe(false);
   });
 
   it('usa WebSocket global por padrão', () => {
