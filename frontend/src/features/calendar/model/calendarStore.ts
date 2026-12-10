@@ -10,6 +10,11 @@ import {
   readAutoMeetingStatusPref,
   saveAutoMeetingStatusPref,
 } from './meetingAutoStatus';
+import {
+  readReminderMinutesPref,
+  saveReminderMinutesPref,
+  type MeetingReminderMinutes,
+} from './meetingReminder';
 
 const DEFAULT_GOOGLE_CONNECTION: GoogleCalendarConnectionStatus = {
   configured: false,
@@ -26,6 +31,7 @@ type CalendarState = {
   /** Incrementado a cada `calendarChanged` do WebSocket para disparar refresh em tempo real. */
   revision: number;
   autoMeetingStatus: boolean;
+  reminderMinutes: MeetingReminderMinutes;
   setSnapshot: (snapshot: {
     events: CalendarEvent[];
     googleEvents: GoogleCalendarEvent[];
@@ -34,6 +40,7 @@ type CalendarState = {
   setGoogleConnection: (conn: GoogleCalendarConnectionStatus) => void;
   bumpRevision: () => void;
   setAutoMeetingStatus: (enabled: boolean) => void;
+  setReminderMinutes: (minutes: MeetingReminderMinutes) => void;
   reset: () => void;
 };
 
@@ -43,6 +50,7 @@ export const useCalendarStore = create<CalendarState>((set) => ({
   googleConnection: DEFAULT_GOOGLE_CONNECTION,
   revision: 0,
   autoMeetingStatus: readAutoMeetingStatusPref(),
+  reminderMinutes: readReminderMinutesPref(),
   setSnapshot: ({ events, googleEvents, googleConnection }) =>
     set({ events, googleEvents, googleConnection }),
   setGoogleConnection: (googleConnection) => set({ googleConnection }),
@@ -50,6 +58,10 @@ export const useCalendarStore = create<CalendarState>((set) => ({
   setAutoMeetingStatus: (enabled) => {
     saveAutoMeetingStatusPref(enabled);
     set({ autoMeetingStatus: enabled });
+  },
+  setReminderMinutes: (minutes) => {
+    saveReminderMinutesPref(minutes);
+    set({ reminderMinutes: minutes });
   },
   reset: () =>
     set({

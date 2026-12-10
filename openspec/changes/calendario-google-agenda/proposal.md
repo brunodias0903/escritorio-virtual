@@ -25,7 +25,11 @@ Hoje não há calendário nativo no sistema, nem reserva de salas/mesas, nem ind
    - **Importante**: diferente de `busy`/`coffee`/`lunch`, o status `meeting` **não** desconecta o usuário das chamadas LiveKit do mapa (pois ele pode estar participando da reunião dentro da própria sala/mesa do escritório).
    - **Sincronização automática opcional** (habilitada por padrão, com opção de alternar manualmente ou desativar): quando uma reunião em que o usuário é organizador ou participante entra em andamento, o status muda automaticamente para `"Em reunião"` e retorna ao status anterior (ex.: `"Disponível"`) quando ela termina — exceto se o usuário tiver definido manualmente `busy`, `coffee`, `lunch` ou `away`, ou alterado o status manualmente durante a reunião.
 
-4. **Vínculo com Google Agenda (OAuth 2.0 + sincronização segura)**:
+4. **Lembrete configurável pré-reunião e redirecionamento automático do personagem**:
+   - Lembrete estilo Google Meet exibido antes do início da reunião (padrão **10 minutos antes**, configurável pelo usuário para **10, 5, 3 ou 1 minuto antes**, ou desativado).
+   - Popup interativo informando quanto tempo falta, o título e o local da reunião, permitindo escolher entre **enviar o personagem automaticamente sozinho até a sala/mesa reservada** (inclusive atravessando de andar pelo mapa), abrir o link do Google Meet (quando vier do Google Agenda) ou **Ignorar** o lembrete.
+
+5. **Vínculo com Google Agenda (OAuth 2.0 + sincronização segura)**:
    - Fluxo OAuth 2.0 por usuário (conectar/desconectar conta Google no calendário ou em Minha Conta), pronto para funcionar assim que `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_REDIRECT_URI` forem configurados no ambiente.
    - Sem essas variáveis configuradas, o calendário nativo continua 100% funcional e a opção do Google exibe mensagem clara de configuração pendente (sem quebrar o servidor nem a UI).
    - **Leitura**: sincroniza os eventos do Google Agenda do usuário (incluindo eventos com link do Google Meet) e os exibe no calendário junto aos eventos do servidor com identificação visual clara (`Google Agenda`), **sem** bloquear salas/mesas do sistema.

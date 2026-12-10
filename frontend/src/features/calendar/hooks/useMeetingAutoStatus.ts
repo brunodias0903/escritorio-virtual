@@ -2,17 +2,23 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { calendarApi } from '@/app/api';
 import type { Status } from '@/shared/domain';
+import { playNotifyChime } from '@/shared/lib/notifySound';
+import { showPwaNotification } from '@/shared/lib/pwaNotifications';
 
 import { useCalendarStore } from '../model/calendarStore';
 import {
   decideAutoMeetingStatus,
   findActiveMeetingKey,
 } from '../model/meetingAutoStatus';
+import {
+  findDueMeetingReminder,
+  type UpcomingMeetingReminder,
+} from '../model/meetingReminder';
 
 const POLL_WINDOW_PAST_MS = 2 * 60 * 60 * 1000;
 const POLL_WINDOW_FUTURE_MS = 12 * 60 * 60 * 1000;
 const BACKGROUND_REFRESH_MS = 2 * 60 * 1000;
-const STATUS_CHECK_MS = 30 * 1000;
+const STATUS_AND_REMINDER_CHECK_MS = 15 * 1000;
 
 type Options = {
   token: string;
@@ -24,9 +30,9 @@ type Options = {
 };
 
 /**
- * Mantém a janela de reuniões do dia sincronizada em tempo real e alterna
+ * Mantém a janela de reuniões do dia sincronizada em tempo real, alterna
  * automaticamente o status do usuário para "Em reunião" durante reuniões ativas
- * (quando a preferência estiver ligada e sem sobrescrever escolhas manuais).
+ * e dispara o popup de lembrete pré-reunião (10, 5, 3 ou 1 min antes).
  */
 export function useMeetingAutoStatus({
   token,
@@ -40,12 +46,17 @@ export function useMeetingAutoStatus({
   const googleEvents = useCalendarStore((s) => s.googleEvents);
   const revision = useCalendarStore((s) => s.revision);
   const autoEnabled = useCalendarStore((s) => s.autoMeetingStatus);
+  const reminderMinutes = useCalendarStore((s) => s.reminderMinutes);
 
   const [hasActiveMeeting, setHasActiveMeeting] = useState(false);
+  const [activeReminder, setActiveReminder] =
+    useState<UpcomingMeetingReminder | null>(null);
 
   const autoManagedRef = useRef(false);
   const manualOverrideKeyRef = useRef<string | null>(null);
   const activeMeetingKeyRef = useRef<string | null>(null);
+  const dismissedRemindersRef = useRef<Set<string>>(new Set());
+  const alertedRemindersRef = useRef<Set<string>>(new Set());
   const currentStatusRef = useRef(currentStatus);
   const onAutoStatusRef = useRef(onAutoStatus);
 
@@ -90,16 +101,17 @@ export function useMeetingAutoStatus({
     };
   }, [connected, token, serverId, revision]);
 
-  // Avalia a cada 30s (e sempre que os eventos mudam) se há reunião ativa agora.
+  // Avalia a cada 15s (e sempre que os eventos ou preferências mudam) status ativo e lembretes.
   useEffect(() => {
     if (!connected) return;
 
     const evaluate = () => {
+      const now = Date.now();
       const activeKey = findActiveMeetingKey(
         events,
         googleEvents,
         userEmail,
-        Date.now(),
+        now,
       );
       activeMeetingKeyRef.current = activeKey;
       setHasActiveMeeting(activeKey !== null);
@@ -116,15 +128,47 @@ export function useMeetingAutoStatus({
       if (decision.nextStatus) {
         onAutoStatusRef.current(decision.nextStatus);
       }
+
+      const due = findDueMeetingReminder({
+        events,
+        googleEvents,
+        userEmail,
+        now,
+        reminderMinutes,
+        dismissedKeys: dismissedRemindersRef.current,
+      });
+      setActiveReminder(due);
+
+      if (due && !alertedRemindersRef.current.has(due.key)) {
+        alertedRemindersRef.current.add(due.key);
+        playNotifyChime('mention');
+        const whenText =
+          due.minutesUntilStart === 0
+            ? 'Começando agora'
+            : `Começa em ${due.minutesUntilStart} min`;
+        const whereText = due.spaceName ? ` · ${due.spaceName}` : '';
+        void showPwaNotification({
+          title: `Lembrete de reunião: ${due.title}`,
+          body: `${whenText}${whereText}`,
+          tag: `meeting-reminder-${due.key}`,
+        });
+      }
     };
 
     const micro = window.setTimeout(evaluate, 0);
-    const timer = window.setInterval(evaluate, STATUS_CHECK_MS);
+    const timer = window.setInterval(evaluate, STATUS_AND_REMINDER_CHECK_MS);
     return () => {
       window.clearTimeout(micro);
       window.clearInterval(timer);
     };
-  }, [connected, events, googleEvents, userEmail, autoEnabled]);
+  }, [
+    connected,
+    events,
+    googleEvents,
+    userEmail,
+    autoEnabled,
+    reminderMinutes,
+  ]);
 
   const notifyManualStatusChange = useCallback((next: Status) => {
     autoManagedRef.current = false;
@@ -135,5 +179,15 @@ export function useMeetingAutoStatus({
     }
   }, []);
 
-  return { hasActiveMeeting, notifyManualStatusChange };
+  const dismissReminder = useCallback((key: string) => {
+    dismissedRemindersRef.current.add(key);
+    setActiveReminder((prev) => (prev?.key === key ? null : prev));
+  }, []);
+
+  return {
+    hasActiveMeeting,
+    activeReminder,
+    dismissReminder,
+    notifyManualStatusChange,
+  };
 }

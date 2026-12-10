@@ -42,6 +42,11 @@ import {
   type UnifiedCalendarItem,
 } from '../model/calendarGrid';
 import { useCalendarStore } from '../model/calendarStore';
+import {
+  MEETING_REMINDER_OPTIONS,
+  formatReminderLabel,
+  isReminderOption,
+} from '../model/meetingReminder';
 import styles from './CalendarModal.module.css';
 
 type Props = {
@@ -124,6 +129,8 @@ export function CalendarModal({
   const revision = useCalendarStore((s) => s.revision);
   const autoMeetingStatus = useCalendarStore((s) => s.autoMeetingStatus);
   const setAutoMeetingStatus = useCalendarStore((s) => s.setAutoMeetingStatus);
+  const reminderMinutes = useCalendarStore((s) => s.reminderMinutes);
+  const setReminderMinutes = useCalendarStore((s) => s.setReminderMinutes);
 
   const [view, setView] = useState<CalendarViewMode>('week');
   const [todayMs] = useState(() => startOfLocalDay(Date.now()));
@@ -660,14 +667,35 @@ export function CalendarModal({
             )}
           </div>
 
-          <label className={styles.autoToggle}>
-            <input
-              type="checkbox"
-              checked={autoMeetingStatus}
-              onChange={(e) => setAutoMeetingStatus(e.target.checked)}
-            />
-            Status automático &ldquo;Em reunião&rdquo;
-          </label>
+          <div className={styles.prefControls}>
+            <label className={styles.autoToggle}>
+              <span>Lembrete:</span>
+              <select
+                className={styles.reminderSelect}
+                aria-label="Antecedência do lembrete de reunião"
+                value={reminderMinutes}
+                onChange={(e) => {
+                  const parsed = Number(e.target.value);
+                  if (isReminderOption(parsed)) setReminderMinutes(parsed);
+                }}
+              >
+                {MEETING_REMINDER_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {formatReminderLabel(opt)}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className={styles.autoToggle}>
+              <input
+                type="checkbox"
+                checked={autoMeetingStatus}
+                onChange={(e) => setAutoMeetingStatus(e.target.checked)}
+              />
+              Status automático &ldquo;Em reunião&rdquo;
+            </label>
+          </div>
         </div>
 
         {mode.kind === 'browse' ? (

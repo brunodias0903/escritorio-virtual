@@ -54,6 +54,25 @@ The system MUST prevent creating or editing a meeting if and only if another act
 - **WHEN** existe um evento importado do Google Agenda/Google Meet no horário das 14:00 às 15:00, ou uma reunião do sistema sem sala/mesa vinculada (`areaId = null`)
 - **THEN** o sistema SHALL permitir normalmente a criação de novas reuniões no mesmo horário em qualquer sala ou mesa disponível.
 
+### Requirement: Configurable pre-meeting reminder popup with auto-walk option
+
+The system SHALL display a reminder popup before an upcoming meeting in which the user is organizer or attendee (defaulting to 10 minutes before start, configurable by the user to 10, 5, 3, or 1 minute before, or disabled), allowing the user to either send their character automatically to the meeting room/table or dismiss the reminder.
+
+#### Scenario: Showing reminder popup at the user's configured lead time
+
+- **WHEN** faltam N minutos (10, 5, 3 ou 1 conforme preferência do usuário) para iniciar uma reunião em que o usuário participa (criada no sistema ou sincronizada do Google Agenda)
+- **THEN** o sistema exibe um popup de lembrete (com alerta sonoro discreto e notificação PWA quando aplicável) contendo título, horário, tempo restante e local reservado.
+
+#### Scenario: User chooses to send their character automatically to the meeting space
+
+- **WHEN** a reunião possui uma sala ou mesa vinculada no escritório e o usuário confirma o deslocamento no popup de lembrete
+- **THEN** o popup é fechado, o lembrete daquele evento não volta a aparecer e o avatar do usuário caminha automaticamente sozinho até a sala ou mesa reservada (inclusive trocando de andar pela porta se necessário).
+
+#### Scenario: User ignores the reminder
+
+- **WHEN** o usuário clica em "Ignorar" no popup de lembrete
+- **THEN** o popup é fechado sem mover o avatar e não volta a ser exibido para aquela mesma reunião.
+
 ### Requirement: Event editing and cancellation permissions
 
 The system SHALL allow only the event organizer or a server administrator (`canManageServer`) to edit or cancel a native calendar event.

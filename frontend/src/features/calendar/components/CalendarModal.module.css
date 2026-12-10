@@ -236,6 +236,23 @@
   user-select: none;
 }
 
+.prefControls {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.reminderSelect {
+  padding: 4px 8px;
+  border-radius: 8px;
+  background-color: var(--bg-control);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .body {
   flex: 1;
   min-height: 0;

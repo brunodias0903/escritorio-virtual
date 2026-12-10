@@ -30,6 +30,7 @@
 - [x] 4.3 Construir formulário de criação/edição com listagem em tempo real de salas/mesas **disponíveis** e **ocupadas** para o horário selecionado, seletor de participantes do servidor e opção de espelhar no Google Agenda.
 - [x] 4.4 Construir card de conexão/sincronização com Google Agenda, exibição dos eventos externos (com selo `Google Agenda` e abertura de link Meet/Agenda quando existente) e botão **"Ir para a sala/mesa"** no mapa.
 - [x] 4.5 Implementar hook `useMeetingAutoStatus` no `OfficePage` para alternância automática para `"Em reunião"` durante reuniões ativas (com toggle de preferência e respeito a override manual).
+- [x] 4.6 Implementar preferência de antecedência de lembrete (10, 5, 3 ou 1 min antes, ou desativado) e popup interativo (`MeetingReminderPopup`) estilo Google Meet com opção de levar o personagem automaticamente até a sala/mesa ou ignorar.
 
 ## Fase 5 — Testes, Qualidade e Pull Request
 

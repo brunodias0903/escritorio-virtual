@@ -13,6 +13,7 @@ import { AccountModal } from '@/features/auth/components/AccountModal';
 import { EmailPrefsPrompt } from '@/features/auth/components/EmailPrefsPrompt';
 import { VerifyEmailPrompt } from '@/features/auth/components/VerifyEmailPrompt';
 import { CalendarModal } from '@/features/calendar/components/CalendarModal';
+import { MeetingReminderPopup } from '@/features/calendar/components/MeetingReminderPopup';
 import { useMeetingAutoStatus } from '@/features/calendar/hooks/useMeetingAutoStatus';
 import { useCalendarStore } from '@/features/calendar/model/calendarStore';
 import { useChatStore } from '@/features/chat/model/chatStore';
@@ -260,6 +261,7 @@ export function OfficePage({ session }: { session: Session }) {
   const [accountOpen, setAccountOpen] = useState(false);
   const [serverSettingsOpen, setServerSettingsOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const reminderMinutes = useCalendarStore((s) => s.reminderMinutes);
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpInitialScope, setHelpInitialScope] = useState<'server' | 'all'>(
     'server',
@@ -1337,6 +1339,36 @@ export function OfficePage({ session }: { session: Session }) {
           }}
           onNotify={setNotice}
           onClose={() => setCalendarOpen(false)}
+        />
+      ) : null}
+
+      {meetingAuto.activeReminder && !displaced ? (
+        <MeetingReminderPopup
+          reminder={meetingAuto.activeReminder}
+          reminderMinutes={reminderMinutes}
+          onChangeReminderMinutes={(minutes) =>
+            useCalendarStore.getState().setReminderMinutes(minutes)
+          }
+          onGoAutomatically={(targetMap, areaId, spaceName) => {
+            if (meetingAuto.activeReminder) {
+              meetingAuto.dismissReminder(meetingAuto.activeReminder.key);
+            }
+            setCalendarOpen(false);
+            if (isMobile) persistMobileTab('map');
+            world.goTo({ map: targetMap, areaId });
+            setNotice(`Levando seu personagem até ${spaceName}…`);
+          }}
+          onOpenCalendar={() => {
+            if (meetingAuto.activeReminder) {
+              meetingAuto.dismissReminder(meetingAuto.activeReminder.key);
+            }
+            setCalendarOpen(true);
+          }}
+          onIgnore={() => {
+            if (meetingAuto.activeReminder) {
+              meetingAuto.dismissReminder(meetingAuto.activeReminder.key);
+            }
+          }}
         />
       ) : null}
 

@@ -31,6 +31,11 @@ describe('useCalendarStore', () => {
     store.setAutoMeetingStatus(true);
     expect(useCalendarStore.getState().autoMeetingStatus).toBe(true);
 
+    store.setReminderMinutes(5);
+    expect(useCalendarStore.getState().reminderMinutes).toBe(5);
+    store.setReminderMinutes(10);
+    expect(useCalendarStore.getState().reminderMinutes).toBe(10);
+
     store.reset();
     expect(useCalendarStore.getState().googleConnection.connected).toBe(false);
   });
