@@ -1,6 +1,12 @@
 import { AlertTriangle, Info, ShieldAlert } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { AlertDialog, Text, XStack, YStack } from 'tamagui';
+import { useRef, type ReactNode } from 'react';
+import {
+  AlertDialog,
+  Text,
+  XStack,
+  YStack,
+  type TamaguiElement,
+} from 'tamagui';
 
 import { ActionButton } from './ActionButton';
 
@@ -16,6 +22,8 @@ type Props = {
   cancelLabel?: string;
   loading?: boolean;
   confirmDisabled?: boolean;
+  /** Permite fechar ao pressionar Esc (desative quando cancelar fizer logout ou outra ação destrutiva). */
+  dismissible?: boolean;
   children?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
@@ -36,11 +44,13 @@ export function ConfirmDialog({
   cancelLabel = 'Cancelar',
   loading = false,
   confirmDisabled = false,
+  dismissible = true,
   children,
   onConfirm,
   onCancel,
   zIndex = 1400,
 }: Props) {
+  const cancelButtonRef = useRef<TamaguiElement | null>(null);
   if (!open) return null;
 
   const badgeBg =
@@ -75,7 +85,7 @@ export function ConfirmDialog({
     <AlertDialog
       open={open}
       onOpenChange={(next) => {
-        if (!next && !loading) onCancel();
+        if (!next && dismissible && !loading) onCancel();
       }}
     >
       <AlertDialog.Portal zIndex={zIndex}>
@@ -118,6 +128,15 @@ export function ConfirmDialog({
             padding={0}
             overflow="hidden"
             data-scroll-lock="true"
+            onOpenAutoFocus={() => {
+              const target = cancelButtonRef.current as {
+                focus?: (options?: { preventScroll?: boolean }) => void;
+              } | null;
+              target?.focus?.({ preventScroll: true });
+            }}
+            onEscapeKeyDown={(event) => {
+              if (!dismissible || loading) event.cancel();
+            }}
             style={{
               boxShadow:
                 '0 24px 64px rgba(2, 4, 16, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.07)',
@@ -173,35 +192,37 @@ export function ConfirmDialog({
               borderTopWidth={1}
               borderTopColor="$borderSubtle"
               justifyContent="flex-end"
+              flexWrap="wrap"
               gap="$2.5"
             >
-              <AlertDialog.Cancel asChild>
-                <ActionButton
-                  variant="secondary"
-                  size="sm"
-                  disabled={loading}
-                  onPress={onCancel}
-                >
-                  {cancelLabel}
-                </ActionButton>
-              </AlertDialog.Cancel>
-              <AlertDialog.Action asChild>
-                <ActionButton
-                  variant={
-                    tone === 'danger'
-                      ? 'danger'
-                      : tone === 'warning'
-                        ? 'warning'
-                        : 'primary'
-                  }
-                  size="sm"
-                  loading={loading}
-                  disabled={confirmDisabled}
-                  onPress={onConfirm}
-                >
-                  {confirmLabel}
-                </ActionButton>
-              </AlertDialog.Action>
+              <ActionButton
+                ref={cancelButtonRef}
+                variant="secondary"
+                size="sm"
+                disabled={loading}
+                onPress={() => {
+                  if (!loading) onCancel();
+                }}
+              >
+                {cancelLabel}
+              </ActionButton>
+              <ActionButton
+                variant={
+                  tone === 'danger'
+                    ? 'danger'
+                    : tone === 'warning'
+                      ? 'warning'
+                      : 'primary'
+                }
+                size="sm"
+                loading={loading}
+                disabled={confirmDisabled}
+                onPress={() => {
+                  if (!loading && !confirmDisabled) onConfirm();
+                }}
+              >
+                {confirmLabel}
+              </ActionButton>
             </XStack>
           </AlertDialog.Content>
         </YStack>

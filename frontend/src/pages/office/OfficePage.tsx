@@ -258,6 +258,7 @@ export function OfficePage({ session }: { session: Session }) {
     'server',
   );
   const [displaced, setDisplaced] = useState(false);
+  const [socketReconnectNonce, setSocketReconnectNonce] = useState(0);
   const [askVerifyEmail, setAskVerifyEmail] = useState(false);
   const [askEmailPrefs, setAskEmailPrefs] = useState(false);
   const serverSettings = useServerStore((s) => s.settings);
@@ -609,11 +610,14 @@ export function OfficePage({ session }: { session: Session }) {
     session.token,
     session.user.email,
     activeServerId,
+    socketReconnectNonce,
     world,
     keyboard,
   ]);
 
-  const send: OfficeSend = (message) => socketRef.current?.send(message);
+  const send: OfficeSend = (message) => {
+    socketRef.current?.send(message);
+  };
   const me = view.snapshot.players.find((p) => p.id === view.snapshot.meId);
   const map = resolveMap(view.snapshot.map, Object.values(desks));
 
@@ -1266,7 +1270,9 @@ export function OfficePage({ session }: { session: Session }) {
         <SessionDisplacedModal
           onTakeover={() => {
             setDisplaced(false);
-            send({ type: 'takeover' });
+            if (!socketRef.current?.send({ type: 'takeover' })) {
+              setSocketReconnectNonce((n) => n + 1);
+            }
           }}
           onLogout={() => void endSession(session.token)}
         />
