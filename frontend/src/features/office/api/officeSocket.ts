@@ -6,11 +6,20 @@ import {
 
 export type SocketStatus = 'connecting' | 'open' | 'closed';
 
+export type SocketCloseInfo = {
+  code?: number;
+  reason?: string;
+};
+
+/** Indica se o encerramento do socket foi recusa definitiva de acesso (não resolve recarregando). */
+export const isPermanentSocketClose = (info: SocketCloseInfo): boolean =>
+  info.code === 4403 || (info.code === 4401 && info.reason === 'unauthorized');
+
 /** O mínimo de WebSocket que usamos (facilita injeção nos testes). */
 export type SocketLike = {
   readyState?: number;
   onopen: (() => void) | null;
-  onclose: (() => void) | null;
+  onclose: ((event?: SocketCloseInfo) => void) | null;
   onerror: (() => void) | null;
   onmessage: ((event: { data: unknown }) => void) | null;
   send: (data: string) => void;
@@ -31,6 +40,7 @@ type Options = {
   serverId?: string;
   onMessage: (message: ServerMessage) => void;
   onStatus: (status: SocketStatus) => void;
+  onClose?: (info: SocketCloseInfo) => void;
   createSocket?: (url: string) => SocketLike;
 };
 
@@ -43,6 +53,7 @@ export const connectOffice = ({
   serverId = 'default',
   onMessage,
   onStatus,
+  onClose,
   createSocket = defaultCreateSocket,
 }: Options): OfficeSocket => {
   const socket = createSocket(url);
@@ -69,9 +80,10 @@ export const connectOffice = ({
     send({ type: 'join', token, serverId });
   };
 
-  socket.onclose = () => {
+  socket.onclose = (event) => {
     open = false;
     onStatus('closed');
+    onClose?.({ code: event?.code, reason: event?.reason });
   };
 
   socket.onerror = () => {

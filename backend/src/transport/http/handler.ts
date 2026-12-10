@@ -102,7 +102,7 @@ export const createHttpHandler = ({
 
     const parsedUrl = new URL(req.url ?? '/', 'http://localhost');
     const path = parsedUrl.pathname;
-    if (path === '/healthz') {
+    if (path === '/healthz' || path === '/api/healthz') {
       sendJson(res, 200, { ok: true });
       return;
     }
