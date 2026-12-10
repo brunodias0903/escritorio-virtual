@@ -5,35 +5,6 @@
   z-index: var(--z-tiles);
 }
 
-.focus {
-  position: absolute;
-  top: calc(env(safe-area-inset-top) + 52px);
-  right: env(safe-area-inset-right);
-  bottom: calc(env(safe-area-inset-bottom) + 16px);
-  left: env(safe-area-inset-left);
-  display: flex;
-  gap: 12px;
-  padding: 12px;
-  background-color: var(--bg-focus);
-  z-index: var(--z-tiles);
-}
-
-.focusMain {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 0;
-}
-
-.focusSide {
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  overflow-y: auto;
-}
-
 .tileActions {
   position: absolute;
   right: 8px;
@@ -47,16 +18,18 @@
 .tileButton {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   padding: 7px;
   border-radius: 10px;
   background-color: var(--bg-pill-dark);
   border: 1px solid rgba(255, 255, 255, 0.25);
   color: var(--text-primary);
+  transition: background-color var(--motion-fast) var(--ease-standard);
 }
 
 .tileButton:hover {
-  background-color: rgba(8, 10, 28, 0.9);
+  background-color: rgba(8, 10, 28, 0.92);
 }
 
 .tileButtonBig {
@@ -69,19 +42,49 @@
   font-weight: 700;
 }
 
+/* --- Botão para expandir chamada para o modo Google Meet --- */
+
+.meetExpandPill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-bar-glass);
+  border: 1px solid var(--accent-border-soft);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    transform var(--motion-instant) var(--ease-standard);
+}
+
+.meetExpandPill:hover {
+  background-color: var(--accent);
+}
+
+.meetExpandPill:active {
+  transform: scale(0.97);
+}
+
+/* --- Fileira superior compacta (Web / Desktop / Tablet) --- */
+
 .carouselWrap {
   position: absolute;
   top: 14px;
   left: 14px;
-  right: 16px;
+  right: 232px;
   display: flex;
   align-items: flex-start;
   gap: 8px;
   pointer-events: none;
-}
-
-.carouselWithSelf {
-  right: 232px;
 }
 
 .carouselTrack {
@@ -122,7 +125,7 @@
   flex: 1;
   text-align: left;
   color: var(--text-primary);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   padding: 4px 6px;
 }
@@ -194,6 +197,7 @@
   top: 54%;
   bottom: auto;
   transform: translateY(-50%);
+  animation: spotlightInOffset 220ms cubic-bezier(0.22, 1.08, 0.36, 1) forwards;
 }
 
 @keyframes spotlightIn {
@@ -205,10 +209,6 @@
     opacity: 1;
     transform: translate(-50%, -50%) scale(1);
   }
-}
-
-.spotlightOffset {
-  animation: spotlightInOffset 220ms cubic-bezier(0.22, 1.08, 0.36, 1) forwards;
 }
 
 @keyframes spotlightInOffset {
@@ -244,25 +244,7 @@
   }
 }
 
-.self {
-  position: absolute;
-  left: 300px;
-  bottom: 14px;
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
-  pointer-events: none;
-}
-
-.selfCompact {
-  position: absolute;
-  right: calc(env(safe-area-inset-right) + 58px);
-  top: calc(env(safe-area-inset-top) + 58px);
-  display: flex;
-  flex-direction: row-reverse;
-  gap: 6px;
-  pointer-events: none;
-}
+/* --- Quadro base --- */
 
 .tile {
   position: relative;
@@ -271,6 +253,12 @@
   background-color: var(--bg-tile);
   border: 3px solid var(--border-tile);
   flex-shrink: 0;
+  transition: border-color 0.16s ease;
+}
+
+.meetTile {
+  border-width: 2px;
+  box-shadow: var(--shadow-md);
 }
 
 .speaking {
@@ -329,6 +317,13 @@
   white-space: nowrap;
 }
 
+.meetNamePill {
+  top: auto;
+  bottom: 10px;
+  left: 10px;
+  max-width: calc(100% - 62px);
+}
+
 .nameText {
   color: var(--text-primary);
   font-size: 12px;
@@ -362,13 +357,22 @@
   border-radius: 1px;
 }
 
-/* --- Experiência Mobile de Chamada (Strip compacto + Grid expansível) --- */
+/* --- Experiência Mobile compacta no mapa (Tira uniforme + botão Meet) --- */
+
+.mobileCallDock {
+  position: absolute;
+  top: max(60px, calc(env(safe-area-inset-top) + 56px));
+  left: calc(env(safe-area-inset-left) + 10px);
+  right: calc(env(safe-area-inset-right) + 60px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
 
 .mobileStrip {
-  position: absolute;
-  top: max(54px, calc(env(safe-area-inset-top) + 48px));
-  left: calc(env(safe-area-inset-left) + 10px);
-  right: calc(env(safe-area-inset-right) + 52px);
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -389,26 +393,30 @@
   text-align: left;
 }
 
+.mobileChipBtn .placeholder {
+  padding-bottom: 12px;
+}
+
 .mobileChipBtn .disc {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   border-width: 2px;
 }
 
 .mobileChipBtn .discText {
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .mobileChipBtn .namePill {
   top: auto;
-  bottom: 4px;
+  bottom: 3px;
   left: 4px;
   max-width: calc(100% - 8px);
   padding: 1px 5px;
 }
 
 .mobileChipBtn .nameText {
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .mobileChipBtn .corner {
@@ -423,9 +431,9 @@
 
 .mobileExpandBtn {
   flex-shrink: 0;
-  height: 58px;
-  min-width: 44px;
-  padding: 0 10px;
+  height: 56px;
+  min-width: 54px;
+  padding: 0 11px;
   border-radius: 14px;
   display: inline-flex;
   flex-direction: column;
@@ -433,98 +441,395 @@
   justify-content: center;
   gap: 3px;
   background-color: var(--bg-bar-glass);
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid var(--accent-border-soft);
   color: #ffffff;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
+  pointer-events: auto;
 }
 
 .mobileSpotWrap {
   position: absolute;
-  top: max(56px, calc(env(safe-area-inset-top) + 50px));
+  top: max(60px, calc(env(safe-area-inset-top) + 56px));
   left: 50%;
   transform: translateX(-50%);
   pointer-events: auto;
   z-index: calc(var(--z-tiles) + 2);
 }
 
-.mobileGridSheet {
+@media (orientation: landscape) and (max-height: 540px) {
+  .mobileCallDock {
+    top: max(46px, calc(env(safe-area-inset-top) + 42px));
+    left: calc(56px + env(safe-area-inset-left) + 10px);
+    right: calc(env(safe-area-inset-right) + 126px);
+  }
+}
+
+/* --- Modo Expandido estilo Google Meet (Web + Mobile) --- */
+
+.meetOverlay {
   position: absolute;
-  top: max(54px, calc(env(safe-area-inset-top) + 48px));
-  left: calc(env(safe-area-inset-left) + 10px);
-  right: calc(env(safe-area-inset-right) + 10px);
-  bottom: calc(58px + min(20px, env(safe-area-inset-bottom)) + 64px);
+  inset: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border-radius: 18px;
-  background-color: var(--bg-focus);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  z-index: calc(var(--z-bar) + 2);
+  background-color: var(--bg-app);
+  z-index: calc(var(--z-bar) + 5);
+  overflow: hidden;
   pointer-events: auto;
 }
 
-.mobileGridHeader {
+.meetOverlayMobile {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  padding-top: env(safe-area-inset-top);
+  padding-right: env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  z-index: calc(var(--z-panel-overlay) + 8);
+}
+
+.meetHeader {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  padding: 12px 16px 6px;
   flex-shrink: 0;
 }
 
-.mobileGridTitle {
+.meetOverlayMobile .meetHeader {
+  padding: 10px 10px 6px;
+}
+
+.meetHeaderLeft,
+.meetHeaderRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.meetHeaderBtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-bar-glass);
+  border: 1px solid var(--border-glass);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color var(--motion-fast) var(--ease-standard);
+}
+
+.meetHeaderBtn:hover {
+  background-color: var(--bg-control-hover);
+}
+
+.meetOverlayMobile .meetHeaderBtn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+}
+
+.meetOverlayMobile .meetHeaderIconBtn {
+  width: 44px;
+  padding: 0;
+}
+
+.meetHeaderLeft {
+  flex: 1;
+}
+
+.meetHeaderRight {
+  flex-shrink: 0;
+}
+
+.meetTitlePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.meetLiveDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--status-available);
+  box-shadow: 0 0 8px var(--status-available);
+  flex-shrink: 0;
+}
+
+.meetTitleText {
   color: var(--text-primary);
   font-size: 13px;
   font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.mobileGridClose {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 11px;
+.meetCountBadge {
+  padding: 1px 7px;
   border-radius: var(--radius-pill);
   background-color: var(--bg-control);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.meetChatBadge {
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent);
   color: #ffffff;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 800;
 }
 
-.mobileGrid {
+.meetHeaderIconBtn .meetChatBadge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 18px;
+  padding: 1px 5px;
+  line-height: 1.25;
+  text-align: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.meetAlerts {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 4px;
+  flex-shrink: 0;
+}
+
+.meetAlertError {
+  max-width: 480px;
+  padding: 7px 14px;
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-bar-glass);
+  border: 1px solid var(--status-busy);
+  color: var(--status-busy);
+  font-size: 12px;
+  text-align: center;
+}
+
+.meetAudioUnlockBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.meetStage {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+  min-width: 0;
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
+  padding: 12px 16px;
+  overflow: hidden;
+}
+
+.meetOverlayMobile .meetStage {
+  padding: 8px 10px;
+}
+
+.meetOverlayMobile .tileButton {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.meetGrid {
+  display: grid;
+  justify-content: center;
+  align-content: center;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.meetGridScroll {
   align-content: flex-start;
-  gap: 8px;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
-.mobileGridFull {
+.meetPresenterDesktop {
   width: 100%;
+  height: 100%;
   display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.meetPresenterMobile {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.meetPinnedMain {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
   justify-content: center;
 }
 
-@media (orientation: landscape) and (max-height: 540px) {
-  .mobileStrip {
-    top: max(42px, calc(env(safe-area-inset-top) + 38px));
-    left: calc(56px + env(safe-area-inset-left) + 10px);
-    right: calc(env(safe-area-inset-right) + 126px);
-  }
+.meetSideColumn {
+  width: 220px;
+  max-height: 100%;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+}
 
-  .mobileGridSheet {
-    top: max(42px, calc(env(safe-area-inset-top) + 38px));
-    left: calc(56px + env(safe-area-inset-left) + 10px);
-    right: calc(env(safe-area-inset-right) + 12px);
-    bottom: calc(env(safe-area-inset-bottom) + 64px);
-  }
+.meetSideStripMobile {
+  width: 100%;
+  height: 88px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.meetSideStripMobile .placeholder {
+  padding-bottom: 14px;
+}
+
+.meetSideStripMobile .disc {
+  width: 34px;
+  height: 34px;
+  border-width: 2px;
+}
+
+.meetSideStripMobile .discText {
+  font-size: 14px;
+}
+
+.meetOverlayMobile .meetGrid .placeholder {
+  padding-bottom: 10px;
+}
+
+.meetOverlayMobile .meetGrid .disc {
+  width: 42px;
+  height: 42px;
+}
+
+.meetOverlayMobile .meetGrid .discText {
+  font-size: 18px;
+}
+
+.meetSideStripMobile::-webkit-scrollbar {
+  display: none;
+}
+
+.meetControlsDock {
+  display: flex;
+  justify-content: center;
+  padding: 8px 12px 14px;
+  flex-shrink: 0;
+}
+
+.meetOverlayMobile .meetControlsDock {
+  padding: 8px 8px 12px;
+}
+
+.meetControlsPill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background-color: var(--bg-bar-glass);
+  border: 1px solid var(--border-bar);
+  box-shadow: var(--shadow-xl);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.meetControlBtn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition:
+    transform var(--motion-instant) var(--ease-standard),
+    filter var(--motion-fast) var(--ease-standard);
+}
+
+.meetControlBtn:hover:not(:disabled) {
+  filter: brightness(1.14);
+}
+
+.meetControlBtn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.meetControlBtn:disabled {
+  opacity: 0.45;
+}
+
+.meetBtnOn {
+  background-color: var(--call-on-bg);
+}
+
+.meetBtnOff {
+  background-color: var(--call-off-bg);
+}
+
+.meetBtnIdle {
+  background-color: var(--bg-control);
+}
+
+.meetBtnLeave {
+  width: 56px;
+  border-radius: 999px;
+  background-color: var(--danger);
 }

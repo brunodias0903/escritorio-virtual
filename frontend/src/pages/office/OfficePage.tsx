@@ -239,6 +239,7 @@ export function OfficePage({ session }: { session: Session }) {
   const [leftCallKey, setLeftCallKey] = useState<string | null>(null);
   /** Câmera ampliada em destaque centralizado na parte inferior ('self' ou tile.key). */
   const [spotlightKey, setSpotlightKey] = useState<string | null>(null);
+  const [meetExpanded, setMeetExpanded] = useState(false);
   const [zoom, setZoom] = useState(() => readSavedZoom());
   useEffect(() => {
     try {
@@ -280,6 +281,8 @@ export function OfficePage({ session }: { session: Session }) {
   const handleSelectServer = (id: string) => {
     if (id === activeServerId) return;
     setSwitchingServer(true);
+    setMeetExpanded(false);
+    setSpotlightKey(null);
     setPendingDeskAction(null);
     setServerSettingsOpen(false);
     setEditingDeskId(null);
@@ -870,6 +873,19 @@ export function OfficePage({ session }: { session: Session }) {
   const callName = callId
     ? (zoneName ?? (nearCall ? 'Conversa por perto' : null))
     : null;
+  const inActiveCall =
+    callId !== null && status === 'open' && !isBusy && !optedOut;
+  const effectiveMeetExpanded =
+    meetExpanded &&
+    inActiveCall &&
+    call.tiles.length > 0 &&
+    (!isMobile || mobileTab === 'map');
+  const leaveCurrentCall = () => {
+    setLeftCallKey(currentCallKey);
+    setSpotlightKey(null);
+    setMeetExpanded(false);
+    setMedia(null);
+  };
 
   return (
     <div className={styles.container}>
@@ -1048,6 +1064,38 @@ export function OfficePage({ session }: { session: Session }) {
               : null
           }
           onSpotlightChange={setSpotlightKey}
+          meetExpanded={effectiveMeetExpanded}
+          onMeetExpandedChange={(next) => {
+            if (next) setSpotlightKey(null);
+            setMeetExpanded(next);
+          }}
+          callTitle={callName}
+          unreadCount={isMobile ? unread : !wide ? unread : 0}
+          onOpenChat={
+            isMobile
+              ? () => persistMobileTab('chat')
+              : !wide
+                ? () => {
+                    persistSidebarTab('channels');
+                    persistSidebarOpen(true);
+                  }
+                : undefined
+          }
+          meetControls={{
+            audioOn: call.audioOn,
+            mic: call.mic,
+            cam: call.cam,
+            screen: call.screen,
+            audioBlocked: call.audioBlocked,
+            error: call.error,
+            unavailable: isBusy || call.status !== 'on',
+            onToggleAudio: call.toggleAudio,
+            onToggleMic: call.toggleMic,
+            onToggleCam: call.toggleCam,
+            onToggleScreen: call.toggleScreen,
+            onStartAudio: call.startAudio,
+            onLeaveCall: leaveCurrentCall,
+          }}
         />
 
         {status !== 'open' ? (
@@ -1056,7 +1104,9 @@ export function OfficePage({ session }: { session: Session }) {
           </div>
         ) : null}
 
-        {movingDeskId && mine?.map === view.snapshot.map ? (
+        {!effectiveMeetExpanded &&
+        movingDeskId &&
+        mine?.map === view.snapshot.map ? (
           <div className={styles.moveBanner} role="status">
             <span className={styles.bannerText}>
               Clique no mapa para posicionar sua mesa (Esc para cancelar)
@@ -1071,36 +1121,40 @@ export function OfficePage({ session }: { session: Session }) {
           </div>
         ) : null}
 
-        {banner ? (
+        {!effectiveMeetExpanded && banner ? (
           <div className={styles.banner} role="status">
             <span className={styles.bannerText}>{banner}</span>
           </div>
         ) : null}
 
-        <ZoomControls
-          canZoomIn={zoom < MAX_ZOOM}
-          canZoomOut={zoom > MIN_ZOOM}
-          onZoomIn={zoomIn}
-          onZoomOut={zoomOut}
-          onOpenHelp={() => {
-            setHelpInitialScope('server');
-            setHelpOpen(true);
-          }}
-        />
-
-        <WelcomeGuide />
-
-        {showJoystick ? (
-          <div className={styles.joystick}>
-            <Joystick
-              onChange={(direction) => {
-                touch.current = direction;
+        {!effectiveMeetExpanded ? (
+          <>
+            <ZoomControls
+              canZoomIn={zoom < MAX_ZOOM}
+              canZoomOut={zoom > MIN_ZOOM}
+              onZoomIn={zoomIn}
+              onZoomOut={zoomOut}
+              onOpenHelp={() => {
+                setHelpInitialScope('server');
+                setHelpOpen(true);
               }}
             />
-          </div>
+
+            <WelcomeGuide />
+
+            {showJoystick ? (
+              <div className={styles.joystick}>
+                <Joystick
+                  onChange={(direction) => {
+                    touch.current = direction;
+                  }}
+                />
+              </div>
+            ) : null}
+          </>
         ) : null}
 
-        {isMobile ? (
+        {effectiveMeetExpanded ? null : isMobile ? (
           <MobileCallBar
             me={me}
             call={call}
@@ -1108,11 +1162,7 @@ export function OfficePage({ session }: { session: Session }) {
             onGoToMyDesk={() => mine && goToDesk(mine)}
             inCallZone={callId !== null && status === 'open' && !isBusy}
             optedOut={optedOut}
-            onLeaveCall={() => {
-              setLeftCallKey(currentCallKey);
-              setSpotlightKey(null);
-              setMedia(null);
-            }}
+            onLeaveCall={leaveCurrentCall}
             onJoinCall={() => setLeftCallKey(null)}
             selfCamExpanded={
               callId !== null &&
@@ -1138,12 +1188,12 @@ export function OfficePage({ session }: { session: Session }) {
             }
             inCallZone={callId !== null && status === 'open' && !isBusy}
             optedOut={optedOut}
-            onLeaveCall={() => {
-              setLeftCallKey(currentCallKey);
-              setSpotlightKey(null);
-              setMedia(null);
-            }}
+            onLeaveCall={leaveCurrentCall}
             onJoinCall={() => setLeftCallKey(null)}
+            onExpandMeet={() => {
+              setSpotlightKey(null);
+              setMeetExpanded(true);
+            }}
             selfCamExpanded={
               callId !== null &&
               status === 'open' &&

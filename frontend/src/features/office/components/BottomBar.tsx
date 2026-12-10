@@ -102,6 +102,8 @@ type Props = {
   /** True quando a própria câmera está ampliada no destaque central inferior. */
   selfCamExpanded?: boolean;
   onToggleSelfCamExpand?: () => void;
+  /** Abre a visualização expandida da chamada no estilo Google Meet. */
+  onExpandMeet?: () => void;
 };
 
 /**
@@ -128,6 +130,7 @@ export function BottomBar({
   optedOut = false,
   onLeaveCall,
   onJoinCall,
+  onExpandMeet,
 }: Props) {
   const [controlsPinned, setControlsPinned] = useState(true);
   const [controlsHover, setControlsHover] = useState(false);
@@ -562,16 +565,30 @@ export function BottomBar({
                   </button>
                 </Tip>
               ) : inCallZone && !optedOut && call.status !== 'unavailable' ? (
-                <Tip label="Sair da chamada" placement="right">
-                  <button
-                    type="button"
-                    aria-label="Sair da chamada"
-                    onClick={onLeaveCall}
-                    className={`${styles.circle} ${styles.callBtnLeave}`}
-                  >
-                    <Icon name="phoneOff" size={17} color="#ffffff" />
-                  </button>
-                </Tip>
+                <>
+                  {live && onExpandMeet ? (
+                    <Tip label="Expandir chamada (Modo Meet)" placement="right">
+                      <button
+                        type="button"
+                        aria-label="Expandir chamada (Modo Meet)"
+                        onClick={onExpandMeet}
+                        className={`${styles.circle} ${styles.circleIdle}`}
+                      >
+                        <Icon name="grid" size={17} color="var(--text-icon)" />
+                      </button>
+                    </Tip>
+                  ) : null}
+                  <Tip label="Sair da chamada" placement="right">
+                    <button
+                      type="button"
+                      aria-label="Sair da chamada"
+                      onClick={onLeaveCall}
+                      className={`${styles.circle} ${styles.callBtnLeave}`}
+                    >
+                      <Icon name="phoneOff" size={17} color="#ffffff" />
+                    </button>
+                  </Tip>
+                </>
               ) : inCallZone && optedOut ? (
                 <Tip label="Entrar na chamada" placement="right">
                   <button

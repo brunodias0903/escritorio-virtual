@@ -8,6 +8,7 @@ import {
   Gamepad2,
   HeadphoneOff,
   Headphones,
+  LayoutGrid,
   Lightbulb,
   Loader2,
   Lock,
@@ -24,6 +25,8 @@ import {
   Pencil,
   Phone,
   PhoneOff,
+  Pin,
+  PinOff,
   Plus,
   Search,
   Settings,
@@ -78,7 +81,10 @@ export type IconName =
   | 'settings'
   | 'remote'
   | 'lightbulb'
-  | 'loader';
+  | 'loader'
+  | 'grid'
+  | 'pin'
+  | 'pinOff';
 
 const LUCIDE_MAP: Record<IconName, LucideIcon> = {
   mic: Mic,
@@ -119,6 +125,9 @@ const LUCIDE_MAP: Record<IconName, LucideIcon> = {
   remote: Gamepad2,
   lightbulb: Lightbulb,
   loader: Loader2,
+  grid: LayoutGrid,
+  pin: Pin,
+  pinOff: PinOff,
 };
 
 type Props = { name: IconName; size?: number; color?: string };
