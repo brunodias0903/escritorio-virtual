@@ -258,17 +258,19 @@ export function MobileInstallPrompt() {
             </Text>
           </YStack>
           <IconButton
-            size="xs"
+            size="md"
             circular
             aria-label="Fechar recomendação por enquanto"
-            icon={<X size={13} aria-hidden={true} />}
+            icon={<X size={15} aria-hidden={true} />}
             onPress={() => handleDismiss('later')}
           />
         </XStack>
 
-        <XStack gap="$2">
+        <XStack gap="$2" flexWrap="wrap">
           <ActionButton
             flex={1}
+            minWidth={140}
+            minHeight={44}
             size="sm"
             icon={<Download size={14} aria-hidden={true} />}
             onPress={() => {
@@ -283,6 +285,7 @@ export function MobileInstallPrompt() {
           </ActionButton>
           <ActionButton
             variant="secondary"
+            minHeight={44}
             size="sm"
             onPress={() => handleDismiss('forever')}
           >

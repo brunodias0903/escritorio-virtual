@@ -90,6 +90,7 @@ export function SocialAuthButtons({ onSelectProvider }: Props) {
               type="button"
               variant="oauth"
               flex={1}
+              minHeight={44}
               aria-label={`Continuar com ${PROVIDER_LABELS[provider]}`}
               icon={<IconComponent />}
               onPress={() => handleProvider(provider)}

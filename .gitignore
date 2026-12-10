@@ -34,3 +34,6 @@ Thumbs.db
 .kiro
 .codex
 .openai
+
+# Mobile QA audit artifacts
+audit-mobile-output/

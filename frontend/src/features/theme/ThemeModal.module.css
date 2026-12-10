@@ -15,7 +15,7 @@
 .card {
   width: 100%;
   max-width: 720px;
-  max-height: calc(100vh - 56px);
+  max-height: calc(100dvh - 56px);
   display: flex;
   flex-direction: column;
   border-radius: var(--radius-3xl);
