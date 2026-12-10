@@ -159,8 +159,11 @@ export class WsGateway {
         clearTimeout(timer);
         connection.dispose().catch(this.onError);
       });
+
+      socket.on('error', this.onError);
     });
 
+    wss.on('error', this.onError);
     this.wss = wss;
   }
 
