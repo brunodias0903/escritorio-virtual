@@ -52,20 +52,36 @@ describe('connectOffice', () => {
 
   it('só envia pedidos depois de abrir e para de enviar ao fechar', () => {
     const { socket, office } = setup();
-    office.send({ type: 'move', x: 1, y: 2 });
+    expect(office.send({ type: 'move', x: 1, y: 2 })).toBe(false);
     expect(socket.sent).toHaveLength(0);
     socket.onopen?.();
-    office.send({ type: 'move', x: 1, y: 2 });
+    expect(office.send({ type: 'move', x: 1, y: 2 })).toBe(true);
     expect(JSON.parse(socket.sent[1]!)).toEqual({ type: 'move', x: 1, y: 2 });
-    office.send({ type: 'chat', channel: 'geral', text: 'oi' });
+    expect(office.send({ type: 'chat', channel: 'geral', text: 'oi' })).toBe(
+      true,
+    );
     expect(JSON.parse(socket.sent[2]!)).toEqual({
       type: 'chat',
       channel: 'geral',
       text: 'oi',
     });
     socket.onclose?.();
-    office.send({ type: 'move', x: 3, y: 4 });
+    expect(office.send({ type: 'move', x: 3, y: 4 })).toBe(false);
     expect(socket.sent).toHaveLength(3);
+  });
+
+  it('devolve false e fecha status se readyState não estiver aberto ou send falhar', () => {
+    const { socket, statuses, office } = setup();
+    socket.onopen?.();
+    socket.readyState = 3;
+    expect(office.send({ type: 'takeover' })).toBe(false);
+
+    socket.readyState = 1;
+    socket.send = () => {
+      throw new Error('broken pipe');
+    };
+    expect(office.send({ type: 'takeover' })).toBe(false);
+    expect(statuses.at(-1)).toBe('closed');
   });
 
   it('entrega apenas mensagens válidas do servidor', () => {

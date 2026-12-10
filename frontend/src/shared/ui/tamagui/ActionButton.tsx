@@ -1,5 +1,12 @@
-import type { ReactNode } from 'react';
-import { Button, Spinner, Text, XStack, type ButtonProps } from 'tamagui';
+import type { ReactNode, Ref } from 'react';
+import {
+  Button,
+  Spinner,
+  Text,
+  XStack,
+  type ButtonProps,
+  type TamaguiElement,
+} from 'tamagui';
 
 export type ActionButtonVariant =
   'primary' | 'secondary' | 'ghost' | 'danger' | 'warning' | 'oauth';
@@ -7,6 +14,7 @@ export type ActionButtonVariant =
 export type ActionButtonSize = 'sm' | 'md' | 'lg';
 
 type Props = Omit<ButtonProps, 'variant' | 'size'> & {
+  ref?: Ref<TamaguiElement>;
   variant?: ActionButtonVariant;
   size?: ActionButtonSize;
   loading?: boolean;
@@ -83,6 +91,7 @@ const SIZE_STYLES: Record<
  * Botão padronizado construído sobre `Button` e `Spinner` originais do Tamagui.
  */
 export function ActionButton({
+  ref,
   variant = 'primary',
   size = 'md',
   loading = false,
@@ -99,6 +108,7 @@ export function ActionButton({
 
   return (
     <Button
+      ref={ref}
       disabled={isDisabled}
       backgroundColor={palette.bg}
       borderColor={palette.borderColor}

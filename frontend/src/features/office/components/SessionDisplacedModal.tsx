@@ -14,6 +14,7 @@ export function SessionDisplacedModal({ onTakeover, onLogout }: Props) {
   return (
     <ConfirmDialog
       open
+      dismissible={false}
       tone="warning"
       icon={<Smartphone size={20} color="#f59e0b" aria-hidden={true} />}
       title="Sua conta foi acessada em outro dispositivo"

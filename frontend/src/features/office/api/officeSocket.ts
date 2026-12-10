@@ -8,6 +8,7 @@ export type SocketStatus = 'connecting' | 'open' | 'closed';
 
 /** O mínimo de WebSocket que usamos (facilita injeção nos testes). */
 export type SocketLike = {
+  readyState?: number;
   onopen: (() => void) | null;
   onclose: (() => void) | null;
   onerror: (() => void) | null;
@@ -17,8 +18,8 @@ export type SocketLike = {
 };
 
 export type OfficeSocket = {
-  /** Envia um pedido ao servidor. Só segue depois que a conexão abriu. */
-  send: (message: Exclude<ClientMessage, { type: 'join' }>) => void;
+  /** Envia um pedido ao servidor. Devolve false se a conexão não estiver aberta. */
+  send: (message: Exclude<ClientMessage, { type: 'join' }>) => boolean;
   close: () => void;
 };
 
@@ -48,8 +49,18 @@ export const connectOffice = ({
   let open = false;
   onStatus('connecting');
 
-  const send = (message: ClientMessage) => {
-    if (open) socket.send(JSON.stringify(message));
+  const send = (message: ClientMessage): boolean => {
+    if (!open || (socket.readyState !== undefined && socket.readyState !== 1)) {
+      return false;
+    }
+    try {
+      socket.send(JSON.stringify(message));
+      return true;
+    } catch {
+      open = false;
+      onStatus('closed');
+      return false;
+    }
   };
 
   socket.onopen = () => {
