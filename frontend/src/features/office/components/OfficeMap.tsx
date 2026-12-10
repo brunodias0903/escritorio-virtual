@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 
+import { ReservedSpaceBalloon } from '@/features/calendar/components/ReservedSpaceBalloon';
 import { DeskBalloon } from '@/features/desks/components/DeskBalloon';
 import { deskCardState } from '@/features/desks/model/deskCard';
 import { useDeskStore } from '@/features/desks/model/deskStore';
@@ -13,14 +14,17 @@ import {
   canPlaceDesk,
   deskKey,
   getMap,
+  isCalendarParticipant,
   resolveMap,
+  type ActiveSpaceReservation,
   type DeskInfo,
   type MapDef,
+  type Person,
 } from '@/shared/domain';
 
 import { computeViewBox, type Size } from '../model/camera';
 import type { RenderPlayer, WorldSnapshot } from '../model/officeWorld';
-import { MapLayer } from './MapLayer';
+import { MapLayer, type ReservedAreaState } from './MapLayer';
 import { PixelAvatar, type SeatedPose } from './PixelAvatar';
 
 /**
@@ -127,6 +131,10 @@ type Props = {
   speakingIds?: readonly string[];
   /** Chamado ao clicar no popup centralizado de uma sala em chamada (ex.: Sala de reunião). */
   onGoToArea?: (areaId: string) => void;
+  /** Reservas ativas de salas/mesas agora (exibe destaque e balão no hover mesmo sem ninguém dentro). */
+  activeReservations?: readonly ActiveSpaceReservation[];
+  /** Lista de pessoas do servidor para mostrar nome amigável do organizador no balão de reserva. */
+  people?: readonly Person[];
   myEmail: string;
   iHaveDesk: boolean;
   isAdmin: boolean;
@@ -158,6 +166,8 @@ export function OfficeMap({
   onPlaceDesk,
   speakingIds = [],
   onGoToArea,
+  activeReservations = [],
+  people = [],
   myEmail,
   iHaveDesk,
   isAdmin,
@@ -181,6 +191,10 @@ export function OfficeMap({
   const balloonHoverDeskRef = useRef<string | null>(null);
   const leaveTimerRef = useRef<number | null>(null);
   const closeTimerRef = useRef<number | null>(null);
+  const [hoveredAreaId, setHoveredAreaId] = useState<string | null>(null);
+  const mapHoverAreaRef = useRef<string | null>(null);
+  const balloonHoverAreaRef = useRef<string | null>(null);
+  const areaLeaveTimerRef = useRef<number | null>(null);
   const [ghostTile, setGhostTile] = useState<{
     col: number;
     row: number;
@@ -193,6 +207,9 @@ export function OfficeMap({
       }
       if (closeTimerRef.current !== null) {
         window.clearTimeout(closeTimerRef.current);
+      }
+      if (areaLeaveTimerRef.current !== null) {
+        window.clearTimeout(areaLeaveTimerRef.current);
       }
     };
   }, []);
@@ -315,10 +332,84 @@ export function OfficeMap({
     }
   };
 
+  const enterArea = (areaId: string) => {
+    if (areaLeaveTimerRef.current !== null) {
+      window.clearTimeout(areaLeaveTimerRef.current);
+      areaLeaveTimerRef.current = null;
+    }
+    setHoveredAreaId(areaId);
+  };
+
+  const leaveArea = (areaId: string) => {
+    if (
+      mapHoverAreaRef.current === areaId ||
+      balloonHoverAreaRef.current === areaId
+    ) {
+      return;
+    }
+    if (areaLeaveTimerRef.current !== null) {
+      window.clearTimeout(areaLeaveTimerRef.current);
+    }
+    areaLeaveTimerRef.current = window.setTimeout(() => {
+      areaLeaveTimerRef.current = null;
+      if (
+        mapHoverAreaRef.current === areaId ||
+        balloonHoverAreaRef.current === areaId
+      ) {
+        return;
+      }
+      setHoveredAreaId((current) => (current === areaId ? null : current));
+    }, HOVER_LEAVE_GRACE_MS);
+  };
+
+  const handleMapHoverArea = (areaId: string | null) => {
+    if (areaId) {
+      mapHoverAreaRef.current = areaId;
+      enterArea(areaId);
+    } else {
+      const prev = mapHoverAreaRef.current ?? hoveredAreaId;
+      mapHoverAreaRef.current = null;
+      if (prev) leaveArea(prev);
+    }
+  };
+
+  const handleMapTapArea = (areaId: string) => {
+    setHoveredAreaId((current) => (current === areaId ? null : areaId));
+  };
+
+  const reservedByAreaId: Record<string, ReservedAreaState> = {};
+  for (const reservation of activeReservations) {
+    if (reservation.map !== snapshot.map) continue;
+    reservedByAreaId[reservation.areaId] = {
+      reservation,
+      canEnter: isCalendarParticipant(reservation, myEmail),
+    };
+  }
+
+  const hoveredReservedArea =
+    !movingDeskId && hoveredAreaId && reservedByAreaId[hoveredAreaId]
+      ? map.areas.find((a) => a.id === hoveredAreaId && !a.desk)
+      : undefined;
+  const hoveredReservedState = hoveredReservedArea
+    ? reservedByAreaId[hoveredReservedArea.id]
+    : undefined;
+  const hoveredReservedOrganizer = hoveredReservedState
+    ? (people.find(
+        (p) =>
+          p.email.toLowerCase() ===
+          hoveredReservedState.reservation.organizerEmail.toLowerCase(),
+      )?.name ?? hoveredReservedState.reservation.organizerEmail)
+    : '';
+
   const activeRooms = movingDeskId
     ? []
     : map.areas
-        .filter((area) => !area.desk && area.id !== activeDeskId)
+        .filter((area) => {
+          if (area.desk || area.id === activeDeskId) return false;
+          const reserved = reservedByAreaId[area.id];
+          if (reserved && !reserved.canEnter) return false;
+          return true;
+        })
         .map((area) => ({
           area,
           count: snapshot.players.filter((p) => callZoneId(map, p) === area.id)
@@ -379,6 +470,7 @@ export function OfficeMap({
   const handleClick = (event: MouseEvent<SVGSVGElement>) => {
     if (!movingDeskId) {
       if (hoveredDeskId) collapseDesk(hoveredDeskId);
+      if (hoveredAreaId) setHoveredAreaId(null);
       return;
     }
     if (!onPlaceDesk) return;
@@ -415,8 +507,11 @@ export function OfficeMap({
           mapId={snapshot.map}
           desks={desks}
           myEmail={myEmail}
+          reservedAreas={reservedByAreaId}
           onHoverDesk={movingDeskId ? undefined : handleMapHoverDesk}
           onTapDesk={movingDeskId ? undefined : handleMapTapDesk}
+          onHoverArea={movingDeskId ? undefined : handleMapHoverArea}
+          onTapArea={movingDeskId ? undefined : handleMapTapArea}
         />
         {[...snapshot.players]
           .sort((a, b) => a.y - b.y)
@@ -589,6 +684,51 @@ export function OfficeMap({
           />
         );
       })}
+
+      {hoveredReservedArea && hoveredReservedState ? (
+        <ReservedSpaceBalloon
+          x={
+            ((hoveredReservedArea.x + hoveredReservedArea.w / 2 - view.x) /
+              view.w) *
+            viewport.width
+          }
+          y={
+            inCall ||
+            ((hoveredReservedArea.y - view.y) / view.h) * viewport.height < 200
+              ? ((hoveredReservedArea.y + hoveredReservedArea.h - view.y) /
+                  view.h) *
+                viewport.height
+              : ((hoveredReservedArea.y - view.y) / view.h) * viewport.height
+          }
+          placeBelow={
+            inCall ||
+            ((hoveredReservedArea.y - view.y) / view.h) * viewport.height < 200
+          }
+          areaName={hoveredReservedArea.name}
+          reservation={hoveredReservedState.reservation}
+          organizerLabel={hoveredReservedOrganizer}
+          canEnter={hoveredReservedState.canEnter}
+          isInside={activeDeskId === hoveredReservedArea.id}
+          onMouseEnter={() => {
+            balloonHoverAreaRef.current = hoveredReservedArea.id;
+            enterArea(hoveredReservedArea.id);
+          }}
+          onMouseLeave={() => {
+            if (balloonHoverAreaRef.current === hoveredReservedArea.id) {
+              balloonHoverAreaRef.current = null;
+            }
+            leaveArea(hoveredReservedArea.id);
+          }}
+          onEnter={
+            hoveredReservedState.canEnter && onGoToArea
+              ? () => {
+                  setHoveredAreaId(null);
+                  onGoToArea(hoveredReservedArea.id);
+                }
+              : undefined
+          }
+        />
+      ) : null}
     </div>
   );
 }

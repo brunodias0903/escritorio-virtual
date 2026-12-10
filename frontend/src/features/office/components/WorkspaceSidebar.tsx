@@ -86,6 +86,7 @@ type Props = {
   onOpenGlobalFeedback?: () => void;
   calendarOpen?: boolean;
   hasActiveMeeting?: boolean;
+  hasUnseenCalendarUpdate?: boolean;
   onOpenCalendar?: () => void;
   onExit: () => void;
   onNotify: (text: string) => void;
@@ -189,6 +190,7 @@ export function WorkspaceSidebar({
   onOpenGlobalFeedback,
   calendarOpen = false,
   hasActiveMeeting = false,
+  hasUnseenCalendarUpdate = false,
   onOpenCalendar,
   onExit,
   onNotify,
@@ -421,11 +423,15 @@ export function WorkspaceSidebar({
             label={
               hasActiveMeeting
                 ? 'Calendário (reunião em andamento)'
-                : 'Calendário de reuniões'
+                : hasUnseenCalendarUpdate
+                  ? 'Calendário (alterações em tempo real)'
+                  : 'Calendário de reuniões'
             }
             active={calendarOpen}
-            badge={hasActiveMeeting ? '●' : undefined}
-            badgeAlert={hasActiveMeeting}
+            badge={
+              hasActiveMeeting || hasUnseenCalendarUpdate ? '●' : undefined
+            }
+            badgeAlert={hasActiveMeeting || hasUnseenCalendarUpdate}
             onClick={onOpenCalendar}
           />
         ) : null}

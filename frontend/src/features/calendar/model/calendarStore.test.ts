@@ -147,4 +147,64 @@ describe('useCalendarStore', () => {
     expect(useCalendarStore.getState().hasLoaded).toBe(false);
     expect(useCalendarStore.getState().googleConnection.connected).toBe(false);
   });
+
+  it('remove imediatamente evento cancelado via applyRemoteChange e sinaliza atualização não vista', () => {
+    const storage = new Map<string, string>();
+    const prevWindow = globalThis.window;
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        localStorage: {
+          getItem: (k: string) => storage.get(k) ?? null,
+          setItem: (k: string, v: string) => storage.set(k, v),
+          removeItem: (k: string) => storage.delete(k),
+        },
+      },
+    });
+    try {
+      const store = useCalendarStore.getState();
+      store.mergeSnapshot({
+        serverId: 'srv-1',
+        from: 0,
+        to: 20_000,
+        events: [
+          makeEvent('ev-1', 5_000, 8_000),
+          makeEvent('ev-2', 12_000, 15_000),
+        ],
+        googleEvents: [],
+        googleConnection: CONN,
+      });
+
+      const revBefore = useCalendarStore.getState().revision;
+      store.applyRemoteChange({
+        action: 'cancelled',
+        eventId: 'ev-1',
+        title: 'Reunião 1',
+        actorEmail: 'outro@empresa.com',
+        myEmail: 'ana@empresa.com',
+      });
+
+      const state = useCalendarStore.getState();
+      expect(state.events.map((e) => e.id)).toEqual(['ev-2']);
+      expect(state.revision).toBe(revBefore + 1);
+      expect(state.hasUnseenUpdate).toBe(true);
+      expect(state.lastChange?.action).toBe('cancelled');
+      expect(state.lastChange?.title).toBe('Reunião 1');
+
+      // Persiste a remoção no localStorage para não voltar ao reabrir
+      store.reset();
+      store.hydrateForServer('srv-1');
+      expect(useCalendarStore.getState().events.map((e) => e.id)).toEqual([
+        'ev-2',
+      ]);
+
+      store.clearUnseenUpdate();
+      expect(useCalendarStore.getState().hasUnseenUpdate).toBe(false);
+    } finally {
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        value: prevWindow,
+      });
+    }
+  });
 });

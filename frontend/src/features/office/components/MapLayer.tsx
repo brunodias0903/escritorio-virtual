@@ -3,12 +3,18 @@ import {
   TILE,
   deskKey,
   resolveMap,
+  type ActiveSpaceReservation,
   type Area,
   type DeskInfo,
   type MapDef,
   type MapId,
   type Solid,
 } from '@/shared/domain';
+
+export type ReservedAreaState = {
+  reservation: ActiveSpaceReservation;
+  canEnter: boolean;
+};
 
 /**
  * Desenha o escritório em quadradinhos seguindo o padrão `.Art` (Detailed Modern RPG Office):
@@ -23,10 +29,16 @@ type Props = {
   /** Mesinhas com dono (por deskKey). As que faltam aqui estão livres. */
   desks: Record<string, DeskInfo>;
   myEmail?: string;
+  /** Salas/mesas de reunião atualmente reservadas neste andar (chave: areaId). */
+  reservedAreas?: Record<string, ReservedAreaState>;
   /** Avisa qual mesa está com o mouse por cima (ou null ao sair). */
   onHoverDesk?: (deskId: string | null) => void;
   /** Avisa qual mesa foi tocada em telas touch para alternar o balão. */
   onTapDesk?: (deskId: string) => void;
+  /** Avisa qual sala/mesa reservada está com o mouse por cima (ou null ao sair). */
+  onHoverArea?: (areaId: string | null) => void;
+  /** Avisa qual sala/mesa reservada foi tocada em telas touch para alternar o balão. */
+  onTapArea?: (areaId: string) => void;
 };
 
 const INK = '#1e191d';
@@ -35,8 +47,11 @@ export function MapLayer({
   mapId,
   desks,
   myEmail,
+  reservedAreas = {},
   onHoverDesk,
   onTapDesk,
+  onHoverArea,
+  onTapArea,
 }: Props) {
   const map = resolveMap(mapId, Object.values(desks));
   const walls = wallTiles(map);
@@ -137,6 +152,7 @@ export function MapLayer({
             area={area}
             locked={info?.config.locked ?? false}
             ownerKind={ownerKind}
+            reserved={reservedAreas[area.id]}
           />
         );
       })}
@@ -181,6 +197,74 @@ export function MapLayer({
             solid={solid}
           />
         ))}
+
+      {/* Destaque e zona interativa de hover/toque sobre salas e mesas reservadas agora (mesmo vazias) */}
+      {map.areas
+        .filter((area) => !area.desk && reservedAreas[area.id])
+        .map((area) => {
+          const state = reservedAreas[area.id]!;
+          const badgeColor = state.canEnter ? '#1f8f5f' : '#d6455d';
+          const borderColor = state.canEnter ? '#5ce0a8' : '#ff8a9b';
+          const badgeW = Math.min(area.w - 8, 86);
+          const badgeX = area.x + (area.w - badgeW) / 2;
+          const badgeY = area.y + 6;
+          return (
+            <g
+              key={`reserved-overlay-${area.id}`}
+              style={{ cursor: state.canEnter ? 'pointer' : 'not-allowed' }}
+              onMouseEnter={
+                onHoverArea ? () => onHoverArea(area.id) : undefined
+              }
+              onMouseLeave={onHoverArea ? () => onHoverArea(null) : undefined}
+              onClick={
+                onTapArea
+                  ? (event) => {
+                      event.stopPropagation();
+                      onTapArea(area.id);
+                    }
+                  : undefined
+              }
+            >
+              <rect
+                x={area.x + 1}
+                y={area.y + 1}
+                width={area.w - 2}
+                height={area.h - 2}
+                rx={4}
+                fill={state.canEnter ? '#38c78b' : '#ff526b'}
+                fillOpacity={0.12}
+                stroke={borderColor}
+                strokeWidth={2}
+                strokeDasharray="5 3"
+              />
+              {badgeW >= 54 ? (
+                <g style={{ pointerEvents: 'none' }}>
+                  <rect
+                    x={badgeX}
+                    y={badgeY}
+                    width={badgeW}
+                    height={16}
+                    rx={8}
+                    fill={badgeColor}
+                    fillOpacity={0.94}
+                    stroke="#1e191d"
+                    strokeWidth={1}
+                  />
+                  <text
+                    x={badgeX + badgeW / 2}
+                    y={badgeY + 11}
+                    fontSize={8.5}
+                    fontWeight={700}
+                    fill="#ffffff"
+                    textAnchor="middle"
+                  >
+                    {state.canEnter ? 'Sua reunião' : 'Reservada'}
+                  </text>
+                </g>
+              ) : null}
+            </g>
+          );
+        })}
     </g>
   );
 }
@@ -453,10 +537,12 @@ function AreaFloor({
   area,
   locked,
   ownerKind = 'free',
+  reserved,
 }: {
   area: Area;
   locked: boolean;
   ownerKind?: 'free' | 'mine' | 'other';
+  reserved?: ReservedAreaState;
 }) {
   if (area.desk) {
     const color =
@@ -485,7 +571,13 @@ function AreaFloor({
 
   // Mesas de reunião rápida nas paredes/cantos (capacity = 2 ou 4 lugares)
   if (!area.private && area.capacity !== undefined) {
-    const boothColor = area.capacity === 2 ? '#48d0a8' : '#8cd668';
+    const boothColor = reserved
+      ? reserved.canEnter
+        ? '#48d0a8'
+        : '#ff6b81'
+      : area.capacity === 2
+        ? '#48d0a8'
+        : '#8cd668';
     return (
       <rect
         x={area.x + 1}
@@ -494,11 +586,11 @@ function AreaFloor({
         height={area.h - 2}
         rx={3}
         fill={boothColor}
-        fillOpacity={0.15}
+        fillOpacity={reserved ? 0.22 : 0.15}
         stroke={boothColor}
-        strokeWidth={2}
+        strokeWidth={reserved ? 2.5 : 2}
         strokeDasharray="4 3"
-        strokeOpacity={0.75}
+        strokeOpacity={reserved ? 0.92 : 0.75}
       />
     );
   }

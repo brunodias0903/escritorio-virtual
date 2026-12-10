@@ -28,7 +28,15 @@ export const findPath = (
   map: MapDef,
   from: Point,
   goals: readonly Point[],
-  { allowZone, avoid = [] }: { allowZone?: string; avoid?: Point[] } = {},
+  {
+    allowZone,
+    avoid = [],
+    blockedZones,
+  }: {
+    allowZone?: string;
+    avoid?: Point[];
+    blockedZones?: ReadonlySet<string>;
+  } = {},
 ): Point[] | null => {
   const wanted = new Set(goals.map(key));
   const avoided = new Set(avoid.map(key));
@@ -41,6 +49,9 @@ export const findPath = (
       return false;
     }
     const zone = areaAt(map, p);
+    if (zone && blockedZones?.has(zone.id) && zone.id !== allowZone) {
+      return false;
+    }
     return zone?.capacity === undefined || zone.id === allowZone;
   };
 

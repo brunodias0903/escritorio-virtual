@@ -371,12 +371,20 @@ export const createContainer = async (
     googleClient,
     tokenSecret: config.googleCalendar?.encryptionKey ?? config.sessionSecret,
     appUrl,
-    onCalendarChanged: (serverId) => {
+    onCalendarChanged: (notice) => {
       void cluster.dispatch(instanceId, [
         {
           to: 'all',
-          serverId,
-          message: { type: 'calendarChanged' },
+          serverId: notice.serverId,
+          message: {
+            type: 'calendarChanged',
+            action: notice.action,
+            eventId: notice.eventId,
+            title: notice.title,
+            actorEmail: notice.actorEmail,
+            affectedEmails: notice.affectedEmails,
+            spaceName: notice.spaceName,
+          },
         },
       ]);
     },
@@ -386,11 +394,16 @@ export const createContainer = async (
           to: 'all',
           serverId,
           emails: [email],
-          message: { type: 'calendarChanged' },
+          message: { type: 'calendarChanged', action: 'synced' },
         },
       ]);
     },
   });
+
+  office.setReservationLookup((serverId, map, areaId, nowMs) =>
+    calendar.getActiveSpaceReservation(serverId, map, areaId, nowMs),
+  );
+  await calendar.refreshSpaceReservations('default');
 
   return {
     instanceId,

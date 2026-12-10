@@ -128,6 +128,7 @@ export function CalendarModal({
   const googleConnection = useCalendarStore((s) => s.googleConnection);
   const hasLoaded = useCalendarStore((s) => s.hasLoaded);
   const revision = useCalendarStore((s) => s.revision);
+  const lastChange = useCalendarStore((s) => s.lastChange);
   const autoMeetingStatus = useCalendarStore((s) => s.autoMeetingStatus);
   const setAutoMeetingStatus = useCalendarStore((s) => s.setAutoMeetingStatus);
   const reminderMinutes = useCalendarStore((s) => s.reminderMinutes);
@@ -177,40 +178,51 @@ export function CalendarModal({
     [anchorMs, view],
   );
 
-  const fetchRange = useCallback(async () => {
-    const reqId = ++requestIdRef.current;
-    setLoading(true);
-    setError('');
-    const res = await calendarApi.listEvents(
-      session.token,
-      serverId,
-      range.from,
-      range.to,
-    );
-    if (reqId !== requestIdRef.current) return;
-    setLoading(false);
-    if (!res.ok) {
-      setError(errorMessage(res.error));
-      return;
-    }
-    useCalendarStore.getState().mergeSnapshot({
-      serverId,
-      from: range.from,
-      to: range.to,
-      ...res.data,
-    });
-  }, [session.token, serverId, range.from, range.to]);
+  const fetchRange = useCallback(
+    async (silent = false) => {
+      const reqId = ++requestIdRef.current;
+      if (!silent) setLoading(true);
+      setError('');
+      const res = await calendarApi.listEvents(
+        session.token,
+        serverId,
+        range.from,
+        range.to,
+      );
+      if (reqId !== requestIdRef.current) return;
+      if (!silent) setLoading(false);
+      if (!res.ok) {
+        if (!silent) setError(errorMessage(res.error));
+        return;
+      }
+      useCalendarStore.getState().mergeSnapshot({
+        serverId,
+        from: range.from,
+        to: range.to,
+        ...res.data,
+      });
+    },
+    [session.token, serverId, range.from, range.to],
+  );
 
   useEffect(() => {
-    useCalendarStore.getState().hydrateForServer(serverId);
+    const store = useCalendarStore.getState();
+    store.hydrateForServer(serverId);
+    store.clearUnseenUpdate();
   }, [serverId]);
 
   useEffect(() => {
-    const delay = revision > 0 ? 150 + Math.floor(Math.random() * 200) : 0;
+    const delay = revision > 0 ? 50 : 0;
     const timer = window.setTimeout(() => {
-      void fetchRange();
+      void fetchRange(revision > 0);
     }, delay);
-    return () => window.clearTimeout(timer);
+    const interval = window.setInterval(() => {
+      void fetchRange(true);
+    }, 45_000);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(interval);
+    };
   }, [fetchRange, revision]);
 
   // Esc fecha o modal (ou volta do formulário/detalhes para a grade).
@@ -596,7 +608,15 @@ export function CalendarModal({
               <span className={styles.subtitle}>
                 {loading && hasLoaded
                   ? 'Atualizando agenda…'
-                  : 'Atualização em tempo real · Salas e mesas reserváveis'}
+                  : lastChange && lastChange.action !== 'synced'
+                    ? `Atualizado em tempo real às ${formatTimeLabel(lastChange.at)} · ${
+                        lastChange.action === 'cancelled'
+                          ? `Reunião${lastChange.title ? ` "${lastChange.title}"` : ''} cancelada`
+                          : lastChange.action === 'updated'
+                            ? `Reunião${lastChange.title ? ` "${lastChange.title}"` : ''} alterada`
+                            : `Nova reunião${lastChange.title ? ` "${lastChange.title}"` : ''}`
+                      }`
+                    : 'Atualização em tempo real · Salas e mesas reserváveis'}
               </span>
             </div>
           </div>
@@ -867,148 +887,181 @@ export function CalendarModal({
               renderEventList(items)
             )
           ) : mode.kind === 'detail' ? (
-            <div className={styles.detailCard}>
-              <div className={styles.eventRowTitle}>
-                <h3 style={{ margin: 0 }}>{mode.item.title}</h3>
-                {mode.item.source === 'google' ? (
-                  <span className={`${styles.badge} ${styles.badgeGoogle}`}>
-                    Google Agenda
-                  </span>
-                ) : (
-                  <span className={styles.badge}>Escritório Virtual</span>
-                )}
-              </div>
+            (() => {
+              const selectedSystemId =
+                mode.item.source === 'system' ? mode.item.event.id : null;
+              const liveItem: UnifiedCalendarItem | null = selectedSystemId
+                ? (items.find(
+                    (i) =>
+                      i.source === 'system' && i.event.id === selectedSystemId,
+                  ) ?? null)
+                : mode.item;
 
-              <div className={styles.detailMetaList}>
-                <div className={styles.detailMetaRow}>
-                  <Clock size={15} />
-                  <span>
-                    {formatDateLong(mode.item.startsAt)} ·{' '}
-                    {formatTimeRange(
-                      mode.item.startsAt,
-                      mode.item.endsAt,
-                      mode.item.allDay,
+              if (!liveItem) {
+                return (
+                  <div className={styles.detailCard}>
+                    <div className={styles.alert} role="status">
+                      Esta reunião foi cancelada em tempo real e removida da
+                      agenda.
+                    </div>
+                    <div className={styles.detailActions}>
+                      <button
+                        type="button"
+                        className={styles.primaryBtn}
+                        onClick={() => setMode({ kind: 'browse' })}
+                      >
+                        Voltar ao calendário
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
+                <div className={styles.detailCard}>
+                  <div className={styles.eventRowTitle}>
+                    <h3 style={{ margin: 0 }}>{liveItem.title}</h3>
+                    {liveItem.source === 'google' ? (
+                      <span className={`${styles.badge} ${styles.badgeGoogle}`}>
+                        Google Agenda
+                      </span>
+                    ) : (
+                      <span className={styles.badge}>Escritório Virtual</span>
                     )}
-                  </span>
+                  </div>
+
+                  <div className={styles.detailMetaList}>
+                    <div className={styles.detailMetaRow}>
+                      <Clock size={15} />
+                      <span>
+                        {formatDateLong(liveItem.startsAt)} ·{' '}
+                        {formatTimeRange(
+                          liveItem.startsAt,
+                          liveItem.endsAt,
+                          liveItem.allDay,
+                        )}
+                      </span>
+                    </div>
+
+                    {liveItem.source === 'system' && liveItem.spaceName ? (
+                      <div className={styles.detailMetaRow}>
+                        <MapPin size={15} />
+                        <span>Espaço reservado: {liveItem.spaceName}</span>
+                      </div>
+                    ) : null}
+
+                    {liveItem.source === 'system' ? (
+                      <div className={styles.detailMetaRow}>
+                        <Users size={15} />
+                        <span>
+                          Organizador:{' '}
+                          <strong>{liveItem.event.organizerEmail}</strong>
+                          {liveItem.event.attendees.length > 0
+                            ? ` · Convidados: ${liveItem.event.attendees.join(', ')}`
+                            : ''}
+                        </span>
+                      </div>
+                    ) : null}
+
+                    {liveItem.description ? (
+                      <p style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>
+                        {liveItem.description}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className={styles.detailActions}>
+                    {liveItem.source === 'system' &&
+                    liveItem.map &&
+                    liveItem.areaId ? (
+                      <button
+                        type="button"
+                        className={styles.primaryBtn}
+                        onClick={() => {
+                          if (
+                            liveItem.source === 'system' &&
+                            liveItem.map &&
+                            liveItem.areaId
+                          ) {
+                            onGoToSpace(liveItem.map, liveItem.areaId);
+                            onClose();
+                          }
+                        }}
+                      >
+                        <MapPin size={14} />
+                        Ir para a sala/mesa no mapa
+                      </button>
+                    ) : null}
+
+                    {liveItem.source === 'google' && liveItem.meetLink ? (
+                      <a
+                        href={liveItem.meetLink}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={styles.primaryBtn}
+                      >
+                        <Video size={14} />
+                        Abrir chamada no Google Meet
+                      </a>
+                    ) : null}
+
+                    {liveItem.source === 'google' && liveItem.htmlLink ? (
+                      <a
+                        href={liveItem.htmlLink}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={styles.secondaryBtn}
+                      >
+                        <ExternalLink size={14} />
+                        Ver no Google Agenda
+                      </a>
+                    ) : null}
+
+                    {liveItem.source === 'system' &&
+                    liveItem.event.googleHtmlLink ? (
+                      <a
+                        href={liveItem.event.googleHtmlLink}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={styles.secondaryBtn}
+                      >
+                        <ExternalLink size={14} />
+                        Ver no Google Agenda
+                      </a>
+                    ) : null}
+
+                    {liveItem.source === 'system' &&
+                    (liveItem.event.organizerEmail === session.user.email ||
+                      canManageAll) ? (
+                      <>
+                        <button
+                          type="button"
+                          className={styles.secondaryBtn}
+                          onClick={() =>
+                            liveItem.source === 'system' &&
+                            openEditForm(liveItem.event)
+                          }
+                        >
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.dangerBtn}
+                          disabled={submitting}
+                          onClick={() =>
+                            liveItem.source === 'system' &&
+                            void handleCancelEvent(liveItem.event)
+                          }
+                        >
+                          <Trash2 size={13} />
+                          Cancelar reunião
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
                 </div>
-
-                {mode.item.source === 'system' && mode.item.spaceName ? (
-                  <div className={styles.detailMetaRow}>
-                    <MapPin size={15} />
-                    <span>Espaço reservado: {mode.item.spaceName}</span>
-                  </div>
-                ) : null}
-
-                {mode.item.source === 'system' ? (
-                  <div className={styles.detailMetaRow}>
-                    <Users size={15} />
-                    <span>
-                      Organizador:{' '}
-                      <strong>{mode.item.event.organizerEmail}</strong>
-                      {mode.item.event.attendees.length > 0
-                        ? ` · Convidados: ${mode.item.event.attendees.join(', ')}`
-                        : ''}
-                    </span>
-                  </div>
-                ) : null}
-
-                {mode.item.description ? (
-                  <p style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>
-                    {mode.item.description}
-                  </p>
-                ) : null}
-              </div>
-
-              <div className={styles.detailActions}>
-                {mode.item.source === 'system' &&
-                mode.item.map &&
-                mode.item.areaId ? (
-                  <button
-                    type="button"
-                    className={styles.primaryBtn}
-                    onClick={() => {
-                      if (
-                        mode.item.source === 'system' &&
-                        mode.item.map &&
-                        mode.item.areaId
-                      ) {
-                        onGoToSpace(mode.item.map, mode.item.areaId);
-                        onClose();
-                      }
-                    }}
-                  >
-                    <MapPin size={14} />
-                    Ir para a sala/mesa no mapa
-                  </button>
-                ) : null}
-
-                {mode.item.source === 'google' && mode.item.meetLink ? (
-                  <a
-                    href={mode.item.meetLink}
-                    target="_blank"
-                    rel="noreferrer"
-                    className={styles.primaryBtn}
-                  >
-                    <Video size={14} />
-                    Abrir chamada no Google Meet
-                  </a>
-                ) : null}
-
-                {mode.item.source === 'google' && mode.item.htmlLink ? (
-                  <a
-                    href={mode.item.htmlLink}
-                    target="_blank"
-                    rel="noreferrer"
-                    className={styles.secondaryBtn}
-                  >
-                    <ExternalLink size={14} />
-                    Ver no Google Agenda
-                  </a>
-                ) : null}
-
-                {mode.item.source === 'system' &&
-                mode.item.event.googleHtmlLink ? (
-                  <a
-                    href={mode.item.event.googleHtmlLink}
-                    target="_blank"
-                    rel="noreferrer"
-                    className={styles.secondaryBtn}
-                  >
-                    <ExternalLink size={14} />
-                    Ver no Google Agenda
-                  </a>
-                ) : null}
-
-                {mode.item.source === 'system' &&
-                (mode.item.event.organizerEmail === session.user.email ||
-                  canManageAll) ? (
-                  <>
-                    <button
-                      type="button"
-                      className={styles.secondaryBtn}
-                      onClick={() =>
-                        mode.item.source === 'system' &&
-                        openEditForm(mode.item.event)
-                      }
-                    >
-                      Editar
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.dangerBtn}
-                      disabled={submitting}
-                      onClick={() =>
-                        mode.item.source === 'system' &&
-                        void handleCancelEvent(mode.item.event)
-                      }
-                    >
-                      <Trash2 size={13} />
-                      Cancelar reunião
-                    </button>
-                  </>
-                ) : null}
-              </div>
-            </div>
+              );
+            })()
           ) : (
             <form className={styles.formGrid} onSubmit={handleSaveEvent}>
               <div className={styles.field}>

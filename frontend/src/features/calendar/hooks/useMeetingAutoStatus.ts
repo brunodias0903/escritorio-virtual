@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { calendarApi } from '@/app/api';
-import type { Status } from '@/shared/domain';
+import {
+  listActiveSpaceReservations,
+  type ActiveSpaceReservation,
+  type Status,
+} from '@/shared/domain';
 import { playNotifyChime } from '@/shared/lib/notifySound';
 import { showPwaNotification } from '@/shared/lib/pwaNotifications';
 
@@ -17,7 +21,8 @@ import {
 
 const POLL_WINDOW_PAST_MS = 24 * 60 * 60 * 1000;
 const POLL_WINDOW_FUTURE_MS = 7 * 24 * 60 * 60 * 1000;
-const BACKGROUND_REFRESH_MS = 2 * 60 * 1000;
+const BACKGROUND_REFRESH_MS = 45 * 1000;
+const FOCUS_REFRESH_THROTTLE_MS = 10 * 1000;
 const STATUS_AND_REMINDER_CHECK_MS = 15 * 1000;
 
 type Options = {
@@ -49,12 +54,16 @@ export function useMeetingAutoStatus({
   const reminderMinutes = useCalendarStore((s) => s.reminderMinutes);
 
   const [hasActiveMeeting, setHasActiveMeeting] = useState(false);
+  const [activeReservations, setActiveReservations] = useState<
+    ActiveSpaceReservation[]
+  >([]);
   const [activeReminder, setActiveReminder] =
     useState<UpcomingMeetingReminder | null>(null);
 
   const autoManagedRef = useRef(false);
   const manualOverrideKeyRef = useRef<string | null>(null);
   const activeMeetingKeyRef = useRef<string | null>(null);
+  const lastFetchedAtRef = useRef(0);
   const dismissedRemindersRef = useRef<Set<string>>(new Set());
   const alertedRemindersRef = useRef<Set<string>>(new Set());
   const currentStatusRef = useRef(currentStatus);
@@ -75,6 +84,7 @@ export function useMeetingAutoStatus({
     useCalendarStore.getState().hydrateForServer(serverId);
 
     const loadWindow = async () => {
+      lastFetchedAtRef.current = Date.now();
       const now = Date.now();
       const from = now - POLL_WINDOW_PAST_MS;
       const to = now + POLL_WINDOW_FUTURE_MS;
@@ -89,7 +99,7 @@ export function useMeetingAutoStatus({
       }
     };
 
-    const delayMs = revision > 0 ? 180 + Math.floor(Math.random() * 240) : 0;
+    const delayMs = revision > 0 ? 50 : 0;
     const initialTimer = window.setTimeout(() => {
       void loadWindow();
     }, delayMs);
@@ -97,19 +107,32 @@ export function useMeetingAutoStatus({
       void loadWindow();
     }, BACKGROUND_REFRESH_MS);
 
+    const refreshOnReturn = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (Date.now() - lastFetchedAtRef.current < FOCUS_REFRESH_THROTTLE_MS) {
+        return;
+      }
+      void loadWindow();
+    };
+    window.addEventListener('focus', refreshOnReturn);
+    document.addEventListener('visibilitychange', refreshOnReturn);
+
     return () => {
       alive = false;
       window.clearTimeout(initialTimer);
       window.clearInterval(interval);
+      window.removeEventListener('focus', refreshOnReturn);
+      document.removeEventListener('visibilitychange', refreshOnReturn);
     };
   }, [connected, token, serverId, revision]);
 
-  // Avalia a cada 15s (e sempre que os eventos ou preferências mudam) status ativo e lembretes.
+  // Avalia a cada 15s (e sempre que os eventos ou preferências mudam) status ativo, reservas e lembretes.
   useEffect(() => {
     if (!connected) return;
 
     const evaluate = () => {
       const now = Date.now();
+      setActiveReservations(listActiveSpaceReservations(events, now));
       const activeKey = findActiveMeetingKey(
         events,
         googleEvents,
@@ -189,6 +212,7 @@ export function useMeetingAutoStatus({
 
   return {
     hasActiveMeeting,
+    activeReservations,
     activeReminder,
     dismissReminder,
     notifyManualStatusChange,

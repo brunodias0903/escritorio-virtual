@@ -583,4 +583,112 @@ describe('OfficeService.everyone', () => {
       ['b@x.com', 'andar-2'],
     ]);
   });
+
+  it('mantém personagens visíveis ao trocar de andar em servidor customizado (serverId)', () => {
+    const office = new OfficeService();
+    // Jogador de outro servidor ('default') já no andar-2 não deve aparecer para 'srv-equipe'
+    office.join('d', 'Dani', 'd@x.com', appearance, {
+      map: 'andar-2',
+      ...tileCenter(5, 5),
+    });
+
+    // Ana e Bruno no servidor customizado 'srv-equipe'
+    office.join('a', 'Ana', 'ana@x.com', appearance, null, 'srv-equipe');
+    office.join('b', 'Bruno', 'bruno@x.com', appearance, null, 'srv-equipe');
+
+    const door = lobby.doors[0]!;
+    const doorTile = { x: door.x + TILE / 2, y: door.y + TILE / 2 };
+    const beforeDoor = { x: doorTile.x - TILE, y: doorTile.y };
+
+    // Ana atravessa a porta para andar-2
+    office.players.get('a')!.x = beforeDoor.x;
+    office.players.get('a')!.y = beforeDoor.y;
+    const outAna = office.move('a', doorTile.x, doorTile.y);
+    expect(outAna.every((o) => o.serverId === 'srv-equipe')).toBe(true);
+    const mapAna = outAna.find((o) => o.message.type === 'map')?.message;
+    if (!mapAna || mapAna.type !== 'map') throw new Error('esperava map');
+    expect(mapAna.players).toEqual([]); // Não vaza 'Dani' do servidor default
+
+    // Bruno atravessa a porta logo em seguida -> precisa ver Ana em andar-2!
+    office.players.get('b')!.x = beforeDoor.x;
+    office.players.get('b')!.y = beforeDoor.y;
+    const outBruno = office.move('b', doorTile.x, doorTile.y);
+    const mapBruno = outBruno.find((o) => o.message.type === 'map')?.message;
+    if (!mapBruno || mapBruno.type !== 'map') throw new Error('esperava map');
+    expect(mapBruno.players.map((p) => p.id)).toEqual(['a']);
+    const joinedToAna = outBruno.find((o) => o.message.type === 'joined');
+    expect(joinedToAna).toMatchObject({
+      to: 'others',
+      serverId: 'srv-equipe',
+      map: 'andar-2',
+      message: { type: 'joined', player: { id: 'b', map: 'andar-2' } },
+    });
+  });
+
+  it('bloqueia acesso a sala reservada para quem não participa da reunião e permite participantes', () => {
+    const reservation = {
+      eventId: 'ev-1',
+      title: 'Planejamento Privado',
+      map: 'lobby' as const,
+      areaId: 'sala-reuniao',
+      spaceName: 'Sala de reunião (Andar 1)',
+      organizerEmail: 'ana@x.com',
+      attendees: ['bruno@x.com'],
+      startsAt: 1_000,
+      endsAt: 5_000,
+    };
+    const office = new OfficeService({
+      now: () => 2_000,
+      getSpaceReservation: (_serverId, map, areaId) =>
+        map === 'lobby' && areaId === 'sala-reuniao' ? reservation : null,
+    });
+
+    office.join('a', 'Ana', 'ana@x.com', appearance);
+    office.join('b', 'Bruno', 'bruno@x.com', appearance);
+    office.join('c', 'Carlos', 'carlos@x.com', appearance);
+
+    // Entrada da sala de reunião no lobby fica embaixo: (6, 8) fora -> (6, 7) dentro
+    const outside = tileCenter(6, 8);
+    const inside = tileCenter(6, 7);
+
+    // Carlos (não convidado) tenta entrar -> bloqueado com zoneReserved
+    office.players.get('c')!.x = outside.x;
+    office.players.get('c')!.y = outside.y;
+    expect(office.move('c', inside.x, inside.y)).toEqual([
+      { to: 'self', message: { type: 'correct', x: outside.x, y: outside.y } },
+      {
+        to: 'self',
+        message: {
+          type: 'zoneReserved',
+          zone: 'Sala de reunião',
+          title: 'Planejamento Privado',
+          organizerEmail: 'ana@x.com',
+          endsAt: 5_000,
+        },
+      },
+    ]);
+
+    // Ana (organizadora) e Bruno (convidado) conseguem entrar normalmente
+    office.players.get('a')!.x = outside.x;
+    office.players.get('a')!.y = outside.y;
+    expect(office.move('a', inside.x, inside.y)[0]?.message.type).toBe('moved');
+
+    office.players.get('b')!.x = outside.x;
+    office.players.get('b')!.y = outside.y;
+    expect(office.move('b', inside.x, inside.y)[0]?.message.type).toBe('moved');
+
+    // Se Carlos já estava lá dentro antes da reunião começar, consegue sair sem ficar preso
+    office.players.get('c')!.x = inside.x;
+    office.players.get('c')!.y = inside.y;
+    expect(office.move('c', outside.x, outside.y)[0]?.message.type).toBe(
+      'moved',
+    );
+
+    // Ao reconectar com posição salva dentro da sala reservada, não participante nasce no spawn
+    office.join('d', 'Dani', 'dani@x.com', appearance, {
+      map: 'lobby',
+      ...inside,
+    });
+    expect(office.players.get('d')).toMatchObject(lobby.spawn);
+  });
 });

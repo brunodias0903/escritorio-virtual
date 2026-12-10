@@ -102,6 +102,18 @@ export type MergeSnapshotInput = {
   googleConnection: GoogleCalendarConnectionStatus;
 };
 
+export type CalendarLiveChange = {
+  action: 'created' | 'updated' | 'cancelled' | 'synced';
+  eventId?: string;
+  title?: string;
+  actorEmail?: string;
+  at: number;
+};
+
+type RemoteChangeInput = Omit<CalendarLiveChange, 'at'> & {
+  myEmail?: string;
+};
+
 type CalendarState = {
   cachedServerId: string | null;
   hasLoaded: boolean;
@@ -110,6 +122,10 @@ type CalendarState = {
   googleConnection: GoogleCalendarConnectionStatus;
   /** Incrementado a cada `calendarChanged` do WebSocket para disparar refresh em tempo real. */
   revision: number;
+  /** Última alteração recebida em tempo real para feedback visual na agenda. */
+  lastChange: CalendarLiveChange | null;
+  /** Indica se houve alteração na agenda feita por outra pessoa desde a última abertura. */
+  hasUnseenUpdate: boolean;
   autoMeetingStatus: boolean;
   reminderMinutes: MeetingReminderMinutes;
   /** Restaura instantaneamente o cache salvo no navegador ao abrir/trocar de servidor. */
@@ -125,6 +141,8 @@ type CalendarState = {
   removeEvent: (eventId: string) => void;
   setGoogleConnection: (conn: GoogleCalendarConnectionStatus) => void;
   bumpRevision: () => void;
+  applyRemoteChange: (change: RemoteChangeInput) => void;
+  clearUnseenUpdate: () => void;
   setAutoMeetingStatus: (enabled: boolean) => void;
   setReminderMinutes: (minutes: MeetingReminderMinutes) => void;
   reset: () => void;
@@ -137,6 +155,8 @@ export const useCalendarStore = create<CalendarState>((set) => ({
   googleEvents: [],
   googleConnection: DEFAULT_GOOGLE_CONNECTION,
   revision: 0,
+  lastChange: null,
+  hasUnseenUpdate: false,
   autoMeetingStatus: readAutoMeetingStatusPref(),
   reminderMinutes: readReminderMinutesPref(),
 
@@ -249,6 +269,48 @@ export const useCalendarStore = create<CalendarState>((set) => ({
 
   bumpRevision: () => set((state) => ({ revision: state.revision + 1 })),
 
+  applyRemoteChange: (change) =>
+    set((state) => {
+      const nextEvents =
+        change.action === 'cancelled' && change.eventId
+          ? state.events.filter((item) => item.id !== change.eventId)
+          : state.events;
+      if (
+        change.action === 'cancelled' &&
+        change.eventId &&
+        state.cachedServerId &&
+        nextEvents.length !== state.events.length
+      ) {
+        writePersistedCache(state.cachedServerId, {
+          events: nextEvents,
+          googleEvents: state.googleEvents,
+          googleConnection: state.googleConnection,
+        });
+      }
+      const isFromOther =
+        change.action !== 'synced' &&
+        (!change.actorEmail ||
+          !change.myEmail ||
+          change.actorEmail.toLowerCase() !== change.myEmail.toLowerCase());
+      return {
+        events: nextEvents,
+        revision: state.revision + 1,
+        lastChange:
+          change.action === 'synced'
+            ? state.lastChange
+            : {
+                action: change.action,
+                ...(change.eventId ? { eventId: change.eventId } : {}),
+                ...(change.title ? { title: change.title } : {}),
+                ...(change.actorEmail ? { actorEmail: change.actorEmail } : {}),
+                at: Date.now(),
+              },
+        hasUnseenUpdate: state.hasUnseenUpdate || isFromOther,
+      };
+    }),
+
+  clearUnseenUpdate: () => set({ hasUnseenUpdate: false }),
+
   setAutoMeetingStatus: (enabled) => {
     saveAutoMeetingStatusPref(enabled);
     set({ autoMeetingStatus: enabled });
@@ -266,5 +328,7 @@ export const useCalendarStore = create<CalendarState>((set) => ({
       events: [],
       googleEvents: [],
       googleConnection: DEFAULT_GOOGLE_CONNECTION,
+      lastChange: null,
+      hasUnseenUpdate: false,
     }),
 }));

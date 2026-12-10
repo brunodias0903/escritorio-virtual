@@ -100,7 +100,7 @@ for (const [label, createRepo] of repoFactories) {
         repo,
         googleClient: null,
         tokenSecret: SECRET,
-        onCalendarChanged: (sid) => changed.push(sid),
+        onCalendarChanged: (notice) => changed.push(notice.serverId),
       });
 
       const spaces = service.listSpaces();
@@ -591,5 +591,101 @@ describe('CalendarService — validações de acesso e membro de servidor', () =
       expect(afterBg.value.googleEvents).toHaveLength(1);
       expect(afterBg.value.googleEvents[0]?.title).toBe('Reunião atualizada');
     }
+  });
+
+  it('emite notificações ricas de alteração, atualiza cache de reserva ativa e re-sincroniza Google dos envolvidos ao cancelar', async () => {
+    const now = 10_000_000;
+    const repo = new MemoryCalendarRepository();
+    const google = makeMockGoogle();
+    const onCalendarChanged = vi.fn();
+    const onUserCalendarSynced = vi.fn();
+    const service = new CalendarService({
+      repo,
+      googleClient: google,
+      tokenSecret: SECRET,
+      appUrl: 'https://escritorio.test',
+      now: () => now,
+      onCalendarChanged,
+      onUserCalendarSynced,
+    });
+    const ana = claimsOf('ana@empresa.com');
+    const bruno = claimsOf('bruno@empresa.com');
+
+    // Conecta Google para Ana e Bruno
+    for (const user of [ana, bruno]) {
+      const authUrl = await service.getGoogleAuthUrl(user, 'default');
+      if (!authUrl.ok) throw new Error('expected authUrl');
+      const state = new URL(authUrl.value.url).searchParams.get('state');
+      await service.handleGoogleCallback('code', state);
+    }
+
+    // Cria reunião acontecendo AGORA na sala-reuniao com Bruno convidado
+    const created = await service.createEvent(ana, 'default', {
+      title: 'Alinhamento urgente',
+      description: '',
+      startsAt: now - 5 * 60 * 1000,
+      endsAt: now + 25 * 60 * 1000,
+      map: 'lobby',
+      areaId: 'sala-reuniao',
+      attendees: ['bruno@empresa.com'],
+      syncToGoogle: true,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    // Cache síncrono já sabe que sala-reuniao está reservada agora
+    const active = service.getActiveSpaceReservation(
+      'default',
+      'lobby',
+      'sala-reuniao',
+      now,
+    );
+    expect(active).toMatchObject({
+      eventId: created.value.event.id,
+      title: 'Alinhamento urgente',
+      organizerEmail: 'ana@empresa.com',
+      attendees: ['bruno@empresa.com'],
+    });
+    expect(onCalendarChanged).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        serverId: 'default',
+        action: 'created',
+        eventId: created.value.event.id,
+        title: 'Alinhamento urgente',
+        actorEmail: 'ana@empresa.com',
+        affectedEmails: ['ana@empresa.com', 'bruno@empresa.com'],
+      }),
+    );
+
+    // Ao cancelar, reserva ativa é limpa imediatamente e ambos envolvidos recebem sync + evento cancelled
+    onUserCalendarSynced.mockClear();
+    const cancelled = await service.cancelEvent(
+      ana,
+      'default',
+      created.value.event.id,
+    );
+    expect(cancelled.ok).toBe(true);
+    expect(
+      service.getActiveSpaceReservation(
+        'default',
+        'lobby',
+        'sala-reuniao',
+        now,
+      ),
+    ).toBeNull();
+    expect(onCalendarChanged).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        action: 'cancelled',
+        eventId: created.value.event.id,
+        affectedEmails: ['ana@empresa.com', 'bruno@empresa.com'],
+      }),
+    );
+
+    await vi.waitFor(() => {
+      expect(onUserCalendarSynced).toHaveBeenCalledWith(
+        'bruno@empresa.com',
+        'default',
+      );
+    });
   });
 });

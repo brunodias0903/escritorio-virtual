@@ -460,7 +460,7 @@ export class Connection {
     );
     if (desk) {
       await cluster.dispatch(id, [
-        { to: 'all', message: { type: 'desk', desk } },
+        { to: 'all', serverId: this.serverId, message: { type: 'desk', desk } },
       ]);
     }
   }

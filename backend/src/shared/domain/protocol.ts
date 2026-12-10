@@ -218,7 +218,15 @@ export const ServerMessageSchema = z.discriminatedUnion('type', [
   /** A lista de canais mudou: peça de novo com `channels`. */
   z.object({ type: z.literal('channelsChanged') }),
   /** Eventos do calendário deste servidor mudaram: atualize a janela ativa. */
-  z.object({ type: z.literal('calendarChanged') }),
+  z.object({
+    type: z.literal('calendarChanged'),
+    action: z.enum(['created', 'updated', 'cancelled', 'synced']).optional(),
+    eventId: z.string().optional(),
+    title: z.string().optional(),
+    actorEmail: z.string().optional(),
+    affectedEmails: z.array(z.string()).optional(),
+    spaceName: z.string().nullable().optional(),
+  }),
   z.object({ type: z.literal('channelOpened'), channel: ChannelInfoSchema }),
   z.object({
     type: z.literal('directory'),
@@ -235,6 +243,14 @@ export const ServerMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('zoneFull'), zone: z.string() }),
   /** A pessoa tentou entrar numa mesinha bloqueada pelo dono. */
   z.object({ type: z.literal('zoneLocked'), zone: z.string() }),
+  /** A pessoa tentou entrar numa sala/mesa reservada para uma reunião da qual não participa. */
+  z.object({
+    type: z.literal('zoneReserved'),
+    zone: z.string(),
+    title: z.string().optional(),
+    organizerEmail: z.string().optional(),
+    endsAt: z.number().int().optional(),
+  }),
   /** Todas as pessoas que já entraram, com o status de cada uma. */
   z.object({ type: z.literal('people'), people: z.array(PersonSchema) }),
   /** A conta foi assumida por outro dispositivo: pausa este dispositivo com opção de reassumir. */

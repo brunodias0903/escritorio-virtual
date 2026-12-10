@@ -4,10 +4,12 @@ import {
   CALENDAR_MAX_RANGE_MS,
   canManageServer,
   effectiveTiersOf,
+  findActiveSpaceReservation,
   findBookableSpace,
   intervalsOverlap,
   listBookableSpaces,
   normalizeEmail,
+  type ActiveSpaceReservation,
   type BookableSpaceAvailability,
   type CalendarAvailabilityResponse,
   type CalendarEvent,
@@ -36,18 +38,32 @@ import {
   verifyOAuthState,
 } from './token-crypto.js';
 
-/** Intervalo mínimo entre sincronizações automáticas com o Google por usuário (2 min). */
-export const GOOGLE_AUTO_SYNC_TTL_MS = 2 * 60 * 1000;
+/** Intervalo mínimo entre sincronizações automáticas com o Google por usuário (90s). */
+export const GOOGLE_AUTO_SYNC_TTL_MS = 90 * 1000;
 /** Cooldown mínimo para sincronização manual disparada pelo botão (15s). */
 export const GOOGLE_MANUAL_SYNC_COOLDOWN_MS = 15 * 1000;
 /** Janela sincronizada do Google Agenda em torno do instante atual (-14d a +60d). */
 const GOOGLE_SYNC_PAST_MS = 14 * 24 * 60 * 60 * 1000;
 const GOOGLE_SYNC_FUTURE_MS = 60 * 24 * 60 * 60 * 1000;
+/** Janela em memória de reservas de salas/mesas para validação instantânea no mapa. */
+const SPACE_CACHE_PAST_MS = 12 * 60 * 60 * 1000;
+const SPACE_CACHE_FUTURE_MS = 24 * 60 * 60 * 1000;
+const SPACE_CACHE_TTL_MS = 60 * 1000;
 /** Margem antes da expiração do access_token para renovar antecipadamente (60s). */
 const TOKEN_REFRESH_MARGIN_MS = 60 * 1000;
 /** Limite de escritas por usuário por minuto para proteger o servidor. */
 const WRITE_LIMIT_PER_MIN = 20;
 const WRITE_WINDOW_MS = 60 * 1000;
+
+export type CalendarChangeNotice = {
+  serverId: string;
+  action: 'created' | 'updated' | 'cancelled';
+  eventId: string;
+  title: string;
+  actorEmail: string;
+  affectedEmails: string[];
+  spaceName: string | null;
+};
 
 export type CalendarServiceDeps = {
   repo: CalendarRepository;
@@ -56,7 +72,7 @@ export type CalendarServiceDeps = {
   googleClient: GoogleCalendarClient | null;
   tokenSecret: string;
   appUrl?: string;
-  onCalendarChanged?: (serverId: string) => void;
+  onCalendarChanged?: (notice: CalendarChangeNotice) => void;
   /** Notifica somente o usuário quando um sync em segundo plano do Google Agenda termina. */
   onUserCalendarSynced?: (email: string, serverId: string) => void;
   now?: () => number;
@@ -100,6 +116,11 @@ export class CalendarService {
   private readonly now: () => number;
   private readonly inFlightSyncs = new Map<string, Promise<void>>();
   private readonly writeHistory = new Map<string, number[]>();
+  private readonly spaceReservationCache = new Map<
+    string,
+    { fetchedAt: number; events: StoredCalendarEvent[] }
+  >();
+  private readonly spaceCacheRefreshInFlight = new Set<string>();
 
   constructor(deps: CalendarServiceDeps) {
     this.deps = deps;
@@ -112,6 +133,70 @@ export class CalendarService {
 
   listSpaces() {
     return listBookableSpaces();
+  }
+
+  /** Carrega em memória as reservas ativas/próximas de salas e mesas para um servidor. */
+  async refreshSpaceReservations(serverId: string): Promise<void> {
+    if (this.spaceCacheRefreshInFlight.has(serverId)) return;
+    this.spaceCacheRefreshInFlight.add(serverId);
+    try {
+      const current = this.now();
+      const events = await this.deps.repo.listEventsInRange(
+        serverId,
+        current - SPACE_CACHE_PAST_MS,
+        current + SPACE_CACHE_FUTURE_MS,
+      );
+      this.spaceReservationCache.set(serverId, {
+        fetchedAt: current,
+        events: events.filter((e) => e.map !== null && e.areaId !== null),
+      });
+    } finally {
+      this.spaceCacheRefreshInFlight.delete(serverId);
+    }
+  }
+
+  /** Consulta síncrona (0ms) se um espaço está reservado agora; revalida em segundo plano quando vence. */
+  getActiveSpaceReservation(
+    serverId: string,
+    map: MapId,
+    areaId: string,
+    nowMs = this.now(),
+  ): ActiveSpaceReservation | null {
+    const entry = this.spaceReservationCache.get(serverId);
+    if (!entry || nowMs - entry.fetchedAt >= SPACE_CACHE_TTL_MS) {
+      void this.refreshSpaceReservations(serverId).catch(() => {});
+    }
+    if (!entry) return null;
+    const found = findActiveSpaceReservation(entry.events, map, areaId, nowMs);
+    if (!found) return null;
+    const space = findBookableSpace(found.map, found.areaId);
+    return {
+      ...found,
+      spaceName: space ? `${space.name} (${space.mapName})` : found.spaceName,
+    };
+  }
+
+  /** Re-sincroniza em segundo plano o cache do Google Agenda de todos os envolvidos que tenham vínculo ativo. */
+  private triggerGoogleRefreshForUsers(
+    emails: readonly string[],
+    serverId: string,
+  ): void {
+    if (!this.deps.googleClient) return;
+    const unique = [
+      ...new Set(emails.map((e) => normalizeEmail(e)).filter(Boolean)),
+    ];
+    for (const email of unique) {
+      void this.deps.repo
+        .getGoogleConnection(email)
+        .then(async (conn) => {
+          if (!conn) return;
+          const outcome = await this.runGoogleSync(email, conn);
+          if (outcome.ok) {
+            this.deps.onUserCalendarSynced?.(email, serverId);
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   private checkWriteLimit(email: string): boolean {
@@ -362,6 +447,10 @@ export class CalendarService {
       ? await this.deps.repo.listGoogleEventsInRange(claims.email, from, to)
       : [];
 
+    if (!this.spaceReservationCache.has(serverId)) {
+      void this.refreshSpaceReservations(serverId).catch(() => {});
+    }
+
     return ok({
       events: nativeEvents.map(enrichEvent),
       googleEvents,
@@ -446,9 +535,25 @@ export class CalendarService {
       }
     }
 
-    this.deps.onCalendarChanged?.(serverId);
+    const enriched = enrichEvent(event);
+    await this.refreshSpaceReservations(serverId);
+    const affectedEmails = [
+      ...new Set([event.organizerEmail, ...event.attendees]),
+    ];
+    this.deps.onCalendarChanged?.({
+      serverId,
+      action: 'created',
+      eventId: event.id,
+      title: event.title,
+      actorEmail: claims.email,
+      affectedEmails,
+      spaceName: enriched.spaceName,
+    });
+    if (event.googleEventId && event.attendees.length > 0) {
+      this.triggerGoogleRefreshForUsers(event.attendees, serverId);
+    }
     return ok({
-      event: enrichEvent(event),
+      event: enriched,
       ...(googleSyncWarning ? { googleSyncWarning } : {}),
     });
   }
@@ -566,9 +671,29 @@ export class CalendarService {
       }
     }
 
-    this.deps.onCalendarChanged?.(serverId);
+    const enriched = enrichEvent(event);
+    await this.refreshSpaceReservations(serverId);
+    const affectedEmails = [
+      ...new Set([
+        existing.organizerEmail,
+        ...existing.attendees,
+        ...event.attendees,
+      ]),
+    ];
+    this.deps.onCalendarChanged?.({
+      serverId,
+      action: 'updated',
+      eventId: event.id,
+      title: event.title,
+      actorEmail: claims.email,
+      affectedEmails,
+      spaceName: enriched.spaceName,
+    });
+    if (event.googleEventId) {
+      this.triggerGoogleRefreshForUsers(affectedEmails, serverId);
+    }
     return ok({
-      event: enrichEvent(event),
+      event: enriched,
       ...(googleSyncWarning ? { googleSyncWarning } : {}),
     });
   }
@@ -621,9 +746,25 @@ export class CalendarService {
       }
     }
 
-    this.deps.onCalendarChanged?.(serverId);
+    const enriched = enrichEvent(cancelled);
+    await this.refreshSpaceReservations(serverId);
+    const affectedEmails = [
+      ...new Set([cancelled.organizerEmail, ...cancelled.attendees]),
+    ];
+    this.deps.onCalendarChanged?.({
+      serverId,
+      action: 'cancelled',
+      eventId: cancelled.id,
+      title: cancelled.title,
+      actorEmail: claims.email,
+      affectedEmails,
+      spaceName: enriched.spaceName,
+    });
+    if (cancelled.googleEventId) {
+      this.triggerGoogleRefreshForUsers(affectedEmails, serverId);
+    }
     return ok({
-      event: enrichEvent(cancelled),
+      event: enriched,
       ...(googleSyncWarning ? { googleSyncWarning } : {}),
     });
   }

@@ -84,9 +84,35 @@ export function routeServerMessage(
     case 'channelsChanged':
       send({ type: 'channels' });
       break;
-    case 'calendarChanged':
-      useCalendarStore.getState().bumpRevision();
+    case 'calendarChanged': {
+      const action = message.action ?? 'synced';
+      const myEmail = chat.me ?? '';
+      useCalendarStore.getState().applyRemoteChange({
+        action,
+        eventId: message.eventId,
+        title: message.title,
+        actorEmail: message.actorEmail,
+        ...(myEmail ? { myEmail } : {}),
+      });
+      const meLower = myEmail.trim().toLowerCase();
+      const actorLower = (message.actorEmail ?? '').trim().toLowerCase();
+      const fromOther = Boolean(actorLower && actorLower !== meLower);
+      const isAffected =
+        !message.affectedEmails ||
+        message.affectedEmails.some((e) => e.trim().toLowerCase() === meLower);
+      if (fromOther && isAffected && action !== 'synced') {
+        const titleLabel = message.title ? `"${message.title}"` : 'uma reunião';
+        if (action === 'created') {
+          const where = message.spaceName ? ` · ${message.spaceName}` : '';
+          notify(`Nova reunião na agenda: ${titleLabel}${where}.`);
+        } else if (action === 'updated') {
+          notify(`Reunião atualizada na agenda: ${titleLabel}.`);
+        } else if (action === 'cancelled') {
+          notify(`Reunião cancelada na agenda: ${titleLabel}.`);
+        }
+      }
       break;
+    }
     case 'channelOpened':
       chat.addChannel(message.channel);
       chat.setActive(message.channel.id);

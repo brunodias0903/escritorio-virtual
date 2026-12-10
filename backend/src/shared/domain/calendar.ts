@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MapIdSchema } from './maps.js';
+import { MapIdSchema, type MapId } from './maps.js';
 
 /** Janela máxima permitida por consulta de eventos (62 dias). */
 export const CALENDAR_MAX_RANGE_MS = 62 * 24 * 60 * 60 * 1000;
@@ -224,3 +224,104 @@ export const GoogleSyncResponseSchema = z.object({
   warning: z.string().optional(),
 });
 export type GoogleSyncResponse = z.infer<typeof GoogleSyncResponseSchema>;
+
+export type ActiveSpaceReservation = {
+  eventId: string;
+  title: string;
+  map: MapId;
+  areaId: string;
+  spaceName: string | null;
+  organizerEmail: string;
+  attendees: string[];
+  startsAt: number;
+  endsAt: number;
+};
+
+type ReservableEventLike = Pick<
+  CalendarEvent,
+  | 'id'
+  | 'title'
+  | 'map'
+  | 'areaId'
+  | 'organizerEmail'
+  | 'attendees'
+  | 'startsAt'
+  | 'endsAt'
+  | 'status'
+> & {
+  spaceName?: string | null;
+};
+
+/** Verifica se o e-mail é organizador ou convidado de uma reunião/reserva. */
+export const isCalendarParticipant = (
+  event: Pick<ActiveSpaceReservation, 'organizerEmail' | 'attendees'>,
+  email: string | undefined,
+): boolean => {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return false;
+  if (event.organizerEmail.trim().toLowerCase() === normalized) return true;
+  return event.attendees.some((a) => a.trim().toLowerCase() === normalized);
+};
+
+/** Lista todas as reservas de espaço (salas/mesas) ativas exatamente em `nowMs`. */
+export const listActiveSpaceReservations = (
+  events: readonly ReservableEventLike[],
+  nowMs: number,
+): ActiveSpaceReservation[] => {
+  const active: ActiveSpaceReservation[] = [];
+  for (const event of events) {
+    if (
+      event.status !== 'active' ||
+      !event.map ||
+      !event.areaId ||
+      event.startsAt > nowMs ||
+      event.endsAt <= nowMs
+    ) {
+      continue;
+    }
+    active.push({
+      eventId: event.id,
+      title: event.title,
+      map: event.map,
+      areaId: event.areaId,
+      spaceName: event.spaceName ?? null,
+      organizerEmail: event.organizerEmail,
+      attendees: event.attendees,
+      startsAt: event.startsAt,
+      endsAt: event.endsAt,
+    });
+  }
+  return active;
+};
+
+/** Devolve a reserva ativa de um espaço específico (map + areaId) em `nowMs`, se houver. */
+export const findActiveSpaceReservation = (
+  events: readonly ReservableEventLike[],
+  map: MapId,
+  areaId: string,
+  nowMs: number,
+): ActiveSpaceReservation | null => {
+  for (const event of events) {
+    if (
+      event.status === 'active' &&
+      event.map === map &&
+      event.areaId === areaId &&
+      event.startsAt <= nowMs &&
+      event.endsAt > nowMs
+    ) {
+      return {
+        eventId: event.id,
+        title: event.title,
+        map: event.map,
+        areaId: event.areaId,
+        spaceName: event.spaceName ?? null,
+        organizerEmail: event.organizerEmail,
+        attendees: event.attendees,
+        startsAt: event.startsAt,
+        endsAt: event.endsAt,
+      };
+    }
+  }
+  return null;
+};

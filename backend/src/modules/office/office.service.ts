@@ -7,12 +7,14 @@ import {
   doorAt,
   getMap,
   isBlocked,
+  isCalendarParticipant,
   isOneStep,
   isTableChair,
   isTileCenter,
   MapIdSchema,
   resolveMap,
   sanitizeName,
+  type ActiveSpaceReservation,
   type Appearance,
   type DeskInfo,
   type Emote,
@@ -38,7 +40,17 @@ export type Outgoing = {
   serverId?: string;
 };
 
-type Options = { now?: () => number };
+export type SpaceReservationLookup = (
+  serverId: string,
+  map: MapId,
+  areaId: string,
+  nowMs: number,
+) => ActiveSpaceReservation | null;
+
+type Options = {
+  now?: () => number;
+  getSpaceReservation?: SpaceReservationLookup;
+};
 
 /** Intervalo mínimo entre dois emotes da mesma pessoa. */
 export const EMOTE_MIN_INTERVAL_MS = 600;
@@ -62,9 +74,16 @@ export class OfficeService {
   /** Estado atual das mesas adotadas (posição customizada e bloqueio). */
   private readonly deskInfos = new Map<string, Map<string, DeskInfo>>();
   private readonly now: () => number;
+  private getSpaceReservation: SpaceReservationLookup | undefined;
 
-  constructor({ now = Date.now }: Options = {}) {
+  constructor({ now = Date.now, getSpaceReservation }: Options = {}) {
     this.now = now;
+    this.getSpaceReservation = getSpaceReservation;
+  }
+
+  /** Registra o verificador de reservas ativas de salas/mesas de reunião. */
+  setReservationLookup(lookup: SpaceReservationLookup): void {
+    this.getSpaceReservation = lookup;
   }
 
   private desksFor(serverId = 'default'): Map<string, DeskInfo> {
@@ -108,6 +127,18 @@ export class OfficeService {
     return Boolean(
       desk?.owner && desk.config.locked && desk.owner.email !== email,
     );
+  }
+
+  private blockingReservationFor(
+    map: MapId,
+    zoneId: string,
+    email: string | undefined,
+    serverId = 'default',
+  ): ActiveSpaceReservation | null {
+    const reservation =
+      this.getSpaceReservation?.(serverId, map, zoneId, this.now()) ?? null;
+    if (!reservation) return null;
+    return isCalendarParticipant(reservation, email) ? null : reservation;
   }
 
   emailOf(id: string): string | undefined {
@@ -205,8 +236,34 @@ export class OfficeService {
     const door = doorAt(map, target);
     if (door) return this.changeMap(player, door.to);
 
-    // Mesinha: cada quadradinho é um lugar, e só cabe uma pessoa nele.
+    // Sala de reunião ou mesa reservável: impede entrada de quem não participa da reunião ativa.
     const zone = areaAt(map, target);
+    const currentZone = callZoneId(map, player);
+    if (zone && !zone.desk && zone.id !== currentZone) {
+      const blockedBy = this.blockingReservationFor(
+        player.map,
+        zone.id,
+        player.email,
+        serverId,
+      );
+      if (blockedBy) {
+        return [
+          correct,
+          {
+            to: 'self',
+            message: {
+              type: 'zoneReserved',
+              zone: zone.name,
+              title: blockedBy.title,
+              organizerEmail: blockedBy.organizerEmail,
+              endsAt: blockedBy.endsAt,
+            },
+          },
+        ];
+      }
+    }
+
+    // Mesinha: cada quadradinho é um lugar, e só cabe uma pessoa nele.
     if (zone?.capacity !== undefined) {
       if (this.isLockedFor(player.map, zone.id, player.email, serverId)) {
         return [
@@ -217,7 +274,7 @@ export class OfficeService {
       const taken = this.playersIn(player.map, id, serverId).some(
         (p) => p.x === target.x && p.y === target.y,
       );
-      const entering = zone.id !== callZoneId(map, player);
+      const entering = zone.id !== currentZone;
       const full =
         entering &&
         this.occupants(player.map, zone.id, id, serverId) >= zone.capacity;
@@ -246,6 +303,7 @@ export class OfficeService {
     return [
       {
         to: 'others',
+        ...(serverId !== 'default' ? { serverId } : {}),
         message: { type: 'moved', id, x: player.x, y: player.y },
         map: player.map,
       },
@@ -261,6 +319,13 @@ export class OfficeService {
       return false;
     }
     const zone = areaAt(map, spot);
+    if (
+      zone &&
+      !zone.desk &&
+      this.blockingReservationFor(spot.map, zone.id, email, serverId)
+    ) {
+      return false;
+    }
     if (zone?.capacity === undefined) return true;
     if (this.isLockedFor(spot.map, zone.id, email, serverId)) return false;
     const others = this.playersIn(spot.map, id, serverId);
@@ -298,9 +363,15 @@ export class OfficeService {
   setStatus(id: string, status: Status): Outgoing[] {
     const player = this.players.get(id);
     if (!player) return [];
+    const serverId = this.serverIdOf(id);
     player.status = status;
     return [
-      { to: 'all', message: { type: 'status', id, status }, map: player.map },
+      {
+        to: 'all',
+        ...(serverId !== 'default' ? { serverId } : {}),
+        message: { type: 'status', id, status },
+        map: player.map,
+      },
     ];
   }
 
@@ -311,19 +382,27 @@ export class OfficeService {
     const last = this.lastEmoteAt.get(id);
     if (last !== undefined && at - last < EMOTE_MIN_INTERVAL_MS) return [];
     this.lastEmoteAt.set(id, at);
+    const serverId = this.serverIdOf(id);
     return [
-      { to: 'all', message: { type: 'emote', id, emote }, map: player.map },
+      {
+        to: 'all',
+        ...(serverId !== 'default' ? { serverId } : {}),
+        message: { type: 'emote', id, emote },
+        map: player.map,
+      },
     ];
   }
 
   setAppearance(id: string, appearance: Appearance): Outgoing[] {
     const player = this.players.get(id);
     if (!player) return [];
+    const serverId = this.serverIdOf(id);
     player.appearance = appearance;
     player.color = shirtColor(appearance);
     return [
       {
         to: 'all',
+        ...(serverId !== 'default' ? { serverId } : {}),
         message: { type: 'appearance', id, appearance },
         map: player.map,
       },
@@ -408,22 +487,35 @@ export class OfficeService {
     to: { map: MapId; x: number; y: number },
   ): Outgoing[] {
     const from = player.map;
+    const serverId = this.serverIdOf(player.id);
+    const scope = serverId !== 'default' ? { serverId } : {};
     player.map = to.map;
     player.x = to.x;
     player.y = to.y;
     return [
-      { to: 'others', message: { type: 'left', id: player.id }, map: from },
+      {
+        to: 'others',
+        ...scope,
+        message: { type: 'left', id: player.id },
+        map: from,
+      },
       {
         to: 'self',
+        ...scope,
         message: {
           type: 'map',
           map: to.map,
           x: to.x,
           y: to.y,
-          players: this.playersIn(to.map, player.id),
+          players: this.playersIn(to.map, player.id, serverId),
         },
       },
-      { to: 'others', message: { type: 'joined', player }, map: to.map },
+      {
+        to: 'others',
+        ...scope,
+        message: { type: 'joined', player },
+        map: to.map,
+      },
     ];
   }
 }

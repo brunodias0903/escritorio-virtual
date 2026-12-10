@@ -485,4 +485,74 @@ describe('OfficeWorld: ir andando até a mesa', () => {
     expect(isInPantryArea(getMap('lobby'), world.me()!)).toBe(true);
     expect(isInPantryArea(getMap('lobby'), { x: 496, y: 560 })).toBe(false);
   });
+
+  it('bloqueia entrada em sala reservada para quem não participa e libera para participantes', () => {
+    const world = new OfficeWorld();
+    // Ana está na entrada inferior da sala de reunião no lobby: (6, 8) -> (208, 272)
+    world.apply({
+      type: 'init',
+      id: 'a',
+      map: 'lobby',
+      players: [{ ...player('a', 'Ana', 208, 272), email: 'ana@empresa.com' }],
+    });
+    world.setActiveReservations([
+      {
+        eventId: 'ev-priv',
+        title: 'Diretoria',
+        map: 'lobby',
+        areaId: 'sala-reuniao',
+        spaceName: 'Sala de reunião (Andar 1)',
+        organizerEmail: 'bruno@empresa.com',
+        attendees: ['carla@empresa.com'],
+        startsAt: 1_000,
+        endsAt: 5_000,
+      },
+    ]);
+
+    // Tentar ir automaticamente até a sala reservada barra imediatamente e preenche reservedZone
+    world.goTo({ map: 'lobby', areaId: 'sala-reuniao' });
+    expect(world.autoWalking).toBe(false);
+    expect(world.snapshot().reservedZone).toMatchObject({
+      zone: 'Sala de reunião',
+      title: 'Diretoria',
+    });
+
+    // Tentar andar manualmente para dentro (cima) também é bloqueado
+    const blockedStep = world.moveMe({ dx: 0, dy: -1 }, 0.05);
+    expect(blockedStep).toBeNull();
+
+    // Quando Ana passa a ser convidada, consegue entrar normalmente
+    world.setActiveReservations([
+      {
+        eventId: 'ev-priv',
+        title: 'Diretoria',
+        map: 'lobby',
+        areaId: 'sala-reuniao',
+        spaceName: 'Sala de reunião (Andar 1)',
+        organizerEmail: 'bruno@empresa.com',
+        attendees: ['ana@empresa.com'],
+        startsAt: 1_000,
+        endsAt: 5_000,
+      },
+    ]);
+    const allowedStep = world.moveMe({ dx: 0, dy: -1 }, 0.05);
+    expect(allowedStep).toEqual({ x: 208, y: 240 });
+    run(world, 0.5);
+
+    // Mensagem zoneReserved do servidor interrompe auto-walk e preenche o aviso
+    world.goTo({ map: 'lobby', areaId: 'reuniao-4-1' });
+    expect(world.autoWalking).toBe(true);
+    world.apply({
+      type: 'zoneReserved',
+      zone: 'Mesa 4 lugares',
+      title: 'Sprint',
+      endsAt: 9_000,
+    });
+    expect(world.autoWalking).toBe(false);
+    expect(world.snapshot().reservedZone).toMatchObject({
+      zone: 'Mesa 4 lugares',
+      title: 'Sprint',
+      endsAt: 9_000,
+    });
+  });
 });

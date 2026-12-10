@@ -15,6 +15,7 @@ import { VerifyEmailPrompt } from '@/features/auth/components/VerifyEmailPrompt'
 import { CalendarModal } from '@/features/calendar/components/CalendarModal';
 import { MeetingReminderPopup } from '@/features/calendar/components/MeetingReminderPopup';
 import { useMeetingAutoStatus } from '@/features/calendar/hooks/useMeetingAutoStatus';
+import { formatTimeLabel } from '@/features/calendar/model/calendarGrid';
 import { useCalendarStore } from '@/features/calendar/model/calendarStore';
 import { useChatStore } from '@/features/chat/model/chatStore';
 import {
@@ -262,6 +263,7 @@ export function OfficePage({ session }: { session: Session }) {
   const [serverSettingsOpen, setServerSettingsOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const reminderMinutes = useCalendarStore((s) => s.reminderMinutes);
+  const hasUnseenCalendarUpdate = useCalendarStore((s) => s.hasUnseenUpdate);
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpInitialScope, setHelpInitialScope] = useState<'server' | 'all'>(
     'server',
@@ -721,11 +723,17 @@ export function OfficePage({ session }: { session: Session }) {
   const fullZoneCap = view.snapshot.fullZone
     ? (map.areas.find((a) => a.name === view.snapshot.fullZone)?.capacity ?? 3)
     : 3;
-  const banner = view.snapshot.lockedZone
-    ? `${view.snapshot.lockedZone} está bloqueada pelo dono.`
-    : view.snapshot.fullZone
-      ? `${view.snapshot.fullZone} está cheia (${fullZoneCap} de ${fullZoneCap}). Espere alguém sair.`
-      : notice;
+  const reserved = view.snapshot.reservedZone;
+  const reservedNotice = reserved
+    ? `${reserved.zone} está reservada agora${reserved.title ? ` (${reserved.title})` : ''}${reserved.endsAt ? ` até ${formatTimeLabel(reserved.endsAt)}` : ''}. Apenas participantes podem entrar.`
+    : '';
+  const banner = reservedNotice
+    ? reservedNotice
+    : view.snapshot.lockedZone
+      ? `${view.snapshot.lockedZone} está bloqueada pelo dono.`
+      : view.snapshot.fullZone
+        ? `${view.snapshot.fullZone} está cheia (${fullZoneCap} de ${fullZoneCap}). Espere alguém sair.`
+        : notice;
 
   // A chamada em que devo estar: a da zona, a conversa com quem está perto
   // na estrada, ou nenhuma. Usa as posições de destino (o passo já valeu).
@@ -839,6 +847,10 @@ export function OfficePage({ session }: { session: Session }) {
       }
     },
   });
+
+  useEffect(() => {
+    world.setActiveReservations(meetingAuto.activeReservations);
+  }, [world, meetingAuto.activeReservations]);
 
   const handleStatusChange = (next: Status, isAutomatic = false) => {
     if (!isAutomatic) {
@@ -1032,6 +1044,7 @@ export function OfficePage({ session }: { session: Session }) {
           }}
           calendarOpen={calendarOpen}
           hasActiveMeeting={meetingAuto.hasActiveMeeting}
+          hasUnseenCalendarUpdate={hasUnseenCalendarUpdate}
           onOpenCalendar={() => setCalendarOpen(true)}
           onExit={() => void endSession(session.token)}
           onNotify={setNotice}
@@ -1049,6 +1062,8 @@ export function OfficePage({ session }: { session: Session }) {
           onGoToArea={(areaId) =>
             world.goTo({ map: view.snapshot.map, areaId })
           }
+          activeReservations={meetingAuto.activeReservations}
+          people={allPeople}
           myEmail={myEmail}
           iHaveDesk={mine !== undefined}
           isAdmin={canManageDesks(activeUserTiers)}

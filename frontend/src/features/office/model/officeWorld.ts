@@ -5,6 +5,7 @@ import {
   callZoneId,
   deskKey,
   doorAt,
+  isCalendarParticipant,
   isTableChair,
   resolveMap,
   TILE,
@@ -12,6 +13,7 @@ import {
   axisOf,
   snapToTile,
   stepTarget,
+  type ActiveSpaceReservation,
   type DeskInfo,
   type Direction,
   type Emote,
@@ -45,6 +47,13 @@ export type RenderPlayer = Player & {
   emote: Emote | null;
 };
 
+export type ReservedZoneInfo = {
+  zone: string;
+  title?: string;
+  organizerEmail?: string;
+  endsAt?: number;
+};
+
 export type WorldSnapshot = {
   meId: string | null;
   map: MapId;
@@ -53,6 +62,8 @@ export type WorldSnapshot = {
   fullZone: string | null;
   /** Nome da mesinha bloqueada pelo dono em que a pessoa tentou entrar. */
   lockedZone: string | null;
+  /** Sala/mesa reservada por outra reunião que barrou a entrada da pessoa. */
+  reservedZone: ReservedZoneInfo | null;
 };
 
 const facingOf = (dx: number, dy: number, fallback: Facing): Facing => {
@@ -69,18 +80,52 @@ export class OfficeWorld {
   fullZone: string | null = null;
   /** A última mesinha bloqueada pelo dono que barrou a pessoa. */
   lockedZone: string | null = null;
+  /** A última sala/mesa reservada por outra reunião que barrou a pessoa. */
+  reservedZone: ReservedZoneInfo | null = null;
   /** Enquanto a pessoa está na porta esperando o servidor trocar de sala, bloqueia novos passos. */
   private awaitingMapChange = false;
   private readonly players = new Map<string, RenderPlayer>();
   private readonly emoteUntil = new Map<string, number>();
   /** Mesas adotadas (posição personalizada e bloqueio). */
   private readonly deskInfos = new Map<string, DeskInfo>();
+  /** Reservas ativas de salas e mesas de reunião (chave: `${map}:${areaId}`). */
+  private readonly activeReservations = new Map<
+    string,
+    ActiveSpaceReservation
+  >();
   /** Para onde a pessoa está indo sozinha (botão "ir à mesa"), e o caminho. */
   private destination: Destination | null = null;
   private route: Point[] = [];
 
   private currentMap(): MapDef {
     return resolveMap(this.map, this.deskInfos.values());
+  }
+
+  setActiveReservations(reservations: readonly ActiveSpaceReservation[]): void {
+    this.activeReservations.clear();
+    for (const res of reservations) {
+      this.activeReservations.set(`${res.map}:${res.areaId}`, res);
+    }
+  }
+
+  private blockingReservationFor(
+    map: MapId,
+    zoneId: string,
+    email: string | undefined,
+  ): ActiveSpaceReservation | null {
+    const reservation = this.activeReservations.get(`${map}:${zoneId}`);
+    if (!reservation) return null;
+    return isCalendarParticipant(reservation, email) ? null : reservation;
+  }
+
+  private blockedZonesOnCurrentMap(email: string | undefined): Set<string> {
+    const blocked = new Set<string>();
+    for (const res of this.activeReservations.values()) {
+      if (res.map === this.map && !isCalendarParticipant(res, email)) {
+        blocked.add(res.areaId);
+      }
+    }
+    return blocked;
   }
 
   setDesks(desks: DeskInfo[]): void {
@@ -126,7 +171,9 @@ export class OfficeWorld {
         this.emoteUntil.clear();
         this.awaitingMapChange = false;
         this.map = message.map;
-        for (const player of message.players) this.add(player);
+        for (const player of message.players) {
+          if (player.id !== this.meId) this.add(player);
+        }
         if (me) {
           this.add({ ...me, map: message.map, x: message.x, y: message.y });
         }
@@ -164,6 +211,18 @@ export class OfficeWorld {
 
       case 'zoneLocked':
         this.lockedZone = message.zone;
+        break;
+
+      case 'zoneReserved':
+        this.reservedZone = {
+          zone: message.zone,
+          ...(message.title ? { title: message.title } : {}),
+          ...(message.organizerEmail
+            ? { organizerEmail: message.organizerEmail }
+            : {}),
+          ...(message.endsAt !== undefined ? { endsAt: message.endsAt } : {}),
+        };
+        this.stopAutoWalk();
         break;
 
       case 'correct': {
@@ -242,6 +301,7 @@ export class OfficeWorld {
     if (!this.destination) {
       this.fullZone = null;
       this.lockedZone = null;
+      this.reservedZone = null;
     }
     if (doorAt(map, next)) {
       this.awaitingMapChange = true;
@@ -321,8 +381,12 @@ export class OfficeWorld {
     if (!me || !destination) return;
     const map = this.currentMap();
 
+    const blockedZones = this.blockedZonesOnCurrentMap(me.email);
+
     if (destination.map !== this.map) {
-      const route = findPath(map, me, doorTiles(map, destination.map));
+      const route = findPath(map, me, doorTiles(map, destination.map), {
+        blockedZones,
+      });
       if (route) this.route = route;
       else this.stopAutoWalk();
       return;
@@ -331,6 +395,22 @@ export class OfficeWorld {
     if ('point' in destination) {
       const target = snapToTile(destination.point);
       const zone = areaAt(map, target);
+      if (zone && !zone.desk && callZoneId(map, me) !== zone.id) {
+        const blockedBy = this.blockingReservationFor(
+          this.map,
+          zone.id,
+          me.email,
+        );
+        if (blockedBy) {
+          this.reservedZone = {
+            zone: zone.name,
+            title: blockedBy.title,
+            organizerEmail: blockedBy.organizerEmail,
+            endsAt: blockedBy.endsAt,
+          };
+          return this.stopAutoWalk();
+        }
+      }
       if (zone?.capacity !== undefined) {
         const inside = callZoneId(map, me) === zone.id;
         if (zone.desk && this.isLockedFor(this.map, zone.id, me.email)) {
@@ -350,6 +430,7 @@ export class OfficeWorld {
       const route = findPath(map, me, [target], {
         allowZone: zone?.id,
         avoid,
+        blockedZones,
       });
       if (route) this.route = route;
       else this.stopAutoWalk();
@@ -358,6 +439,22 @@ export class OfficeWorld {
 
     if ('areaId' in destination) {
       const zone = map.areas.find((a) => a.id === destination.areaId);
+      if (zone && !zone.desk && callZoneId(map, me) !== zone.id) {
+        const blockedBy = this.blockingReservationFor(
+          this.map,
+          zone.id,
+          me.email,
+        );
+        if (blockedBy) {
+          this.reservedZone = {
+            zone: zone.name,
+            title: blockedBy.title,
+            organizerEmail: blockedBy.organizerEmail,
+            endsAt: blockedBy.endsAt,
+          };
+          return this.stopAutoWalk();
+        }
+      }
       if (zone?.capacity !== undefined) {
         const inside = callZoneId(map, me) === zone.id;
         if (!inside && this.occupants(zone.id, me.id) >= zone.capacity) {
@@ -377,6 +474,7 @@ export class OfficeWorld {
       const route = findPath(map, me, targets, {
         allowZone: destination.areaId,
         avoid,
+        blockedZones,
       });
       if (route) this.route = route;
       else this.stopAutoWalk();
@@ -397,7 +495,11 @@ export class OfficeWorld {
     else if (full) this.fullZone = desk.name;
 
     // Tenta os lugares na ordem (meio primeiro); sem lugar, a frente da mesa.
-    const options = { allowZone: desk.zone, avoid: desk.seats.filter(taken) };
+    const options = {
+      allowZone: desk.zone,
+      avoid: desk.seats.filter(taken),
+      blockedZones,
+    };
     const targets = seats.length > 0 ? seats : [desk.front];
     const route = targets
       .map((target) => findPath(map, me, [target], options))
@@ -406,9 +508,26 @@ export class OfficeWorld {
     else this.stopAutoWalk();
   }
 
-  /** Mesinha ou cadeira de reunião: o lugar tem de estar livre (como no servidor). */
+  /** Mesinha, sala reservada ou cadeira de reunião: o lugar tem de estar livre (como no servidor). */
   private seatBlocked(map: MapDef, me: RenderPlayer, next: Point): boolean {
     const zone = areaAt(map, next);
+    const currentZone = callZoneId(map, me);
+    if (zone && !zone.desk && zone.id !== currentZone) {
+      const blockedBy = this.blockingReservationFor(
+        this.map,
+        zone.id,
+        me.email,
+      );
+      if (blockedBy) {
+        this.reservedZone = {
+          zone: zone.name,
+          title: blockedBy.title,
+          organizerEmail: blockedBy.organizerEmail,
+          endsAt: blockedBy.endsAt,
+        };
+        return true;
+      }
+    }
     if (zone?.capacity !== undefined) {
       if (this.isLockedFor(this.map, zone.id, me.email)) {
         this.lockedZone = zone.name;
@@ -418,7 +537,7 @@ export class OfficeWorld {
         (p) => p.id !== me.id && p.tx === next.x && p.ty === next.y,
       );
       const full =
-        zone.id !== callZoneId(map, me) &&
+        zone.id !== currentZone &&
         this.occupants(zone.id, me.id) >= zone.capacity;
       if (full) this.fullZone = zone.name;
       return taken || full;
@@ -487,6 +606,7 @@ export class OfficeWorld {
       map: this.map,
       fullZone: this.fullZone,
       lockedZone: this.lockedZone,
+      reservedZone: this.reservedZone ? { ...this.reservedZone } : null,
       players: [...this.players.values()].map((p) => ({ ...p })),
     };
   }
