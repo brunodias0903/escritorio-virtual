@@ -233,7 +233,7 @@ export function CallTiles({
               setMeetExpanded(true);
             }}
           >
-            <Icon name="grid" size={16} color="#ffffff" />
+            <Icon name="grid" size={16} color="currentColor" />
             <span>Meet</span>
           </button>
         </div>
@@ -336,7 +336,7 @@ export function CallTiles({
               aria-label="Câmeras anteriores"
               onClick={() => scrollCarousel(-(barTileWidth + TILE_GAP))}
             >
-              <Icon name="chevronLeft" size={16} color="#ffffff" />
+              <Icon name="chevronLeft" size={16} color="currentColor" />
             </button>
           ) : null}
           <div ref={carouselRef} className={styles.carouselTrack}>
@@ -369,7 +369,7 @@ export function CallTiles({
               aria-label="Próximas câmeras"
               onClick={() => scrollCarousel(barTileWidth + TILE_GAP)}
             >
-              <Icon name="chevronRight" size={16} color="#ffffff" />
+              <Icon name="chevronRight" size={16} color="currentColor" />
             </button>
           ) : null}
         </div>
@@ -415,7 +415,7 @@ export function CallTiles({
               setMeetExpanded(true);
             }}
           >
-            <Icon name="grid" size={14} color="#ffffff" />
+            <Icon name="grid" size={14} color="currentColor" />
             <span>Expandir chamada</span>
           </button>
 

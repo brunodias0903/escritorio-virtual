@@ -9,14 +9,16 @@ import {
   MessageSquare,
   Mic,
   MicOff,
-  Palette,
+  Moon,
   Plus,
   Settings,
+  Sun,
   Users,
 } from 'lucide-react';
 import { useState } from 'react';
 
 import { SlackChatView } from '@/features/chat/components/SlackChatView';
+import { useThemeStore } from '@/features/theme/themeStore';
 import type { OfficeSend } from '@/pages/office/routeMessage';
 import {
   canManageServer,
@@ -126,7 +128,6 @@ export function MobileBottomNav({
   onNudge,
   nudgeCooldowns,
   onOpenAccount,
-  onOpenTheme,
   onOpenCalendar,
   onOpenServerSettings,
   onExit,
@@ -137,6 +138,8 @@ export function MobileBottomNav({
   onToggleMic,
 }: Props) {
   const { t } = useI18n();
+  const themeMode = useThemeStore((s) => s.mode);
+  const toggleThemeMode = useThemeStore((s) => s.toggleMode);
   const [serverSheetOpen, setServerSheetOpen] = useState(false);
   const [notifyAskable, setNotifyAskable] = useState(() =>
     canRequestNotificationPermission(),
@@ -175,7 +178,7 @@ export function MobileBottomNav({
             <span
               className={styles.serverDot}
               style={{
-                backgroundColor: activeServer?.accentColor ?? 'var(--accent)',
+                backgroundColor: STATUS_COLORS[status],
               }}
             />
             <span className={styles.serverPillName}>{serverName}</span>
@@ -216,16 +219,22 @@ export function MobileBottomNav({
               </button>
             ) : null}
 
-            {onOpenTheme ? (
-              <button
-                type="button"
-                className={styles.topIconBtn}
-                aria-label="Aparência e tema"
-                onClick={onOpenTheme}
-              >
-                <Palette size={16} />
-              </button>
-            ) : null}
+            <button
+              type="button"
+              className={styles.topIconBtn}
+              aria-label={
+                themeMode === 'dark'
+                  ? 'Alternar para modo claro'
+                  : 'Alternar para modo escuro'
+              }
+              onClick={toggleThemeMode}
+            >
+              {themeMode === 'dark' ? (
+                <Sun size={16} strokeWidth={1.6} />
+              ) : (
+                <Moon size={16} strokeWidth={1.6} />
+              )}
+            </button>
           </div>
         </header>
       ) : null}
@@ -269,16 +278,22 @@ export function MobileBottomNav({
                   <CalendarDays size={16} />
                 </button>
               ) : null}
-              {onOpenTheme ? (
-                <button
-                  type="button"
-                  className={styles.iconBtn}
-                  aria-label="Aparência e tema"
-                  onClick={onOpenTheme}
-                >
-                  <Palette size={16} />
-                </button>
-              ) : null}
+              <button
+                type="button"
+                className={styles.iconBtn}
+                aria-label={
+                  themeMode === 'dark'
+                    ? 'Alternar para modo claro'
+                    : 'Alternar para modo escuro'
+                }
+                onClick={toggleThemeMode}
+              >
+                {themeMode === 'dark' ? (
+                  <Sun size={16} strokeWidth={1.6} />
+                ) : (
+                  <Moon size={16} strokeWidth={1.6} />
+                )}
+              </button>
               {canConfigureServer ? (
                 <button
                   type="button"
@@ -409,11 +424,8 @@ export function MobileBottomNav({
                       setServerSheetOpen(false);
                     }}
                   >
-                    <span
-                      className={styles.serverAvatar}
-                      style={{ backgroundColor: srv.accentColor }}
-                    >
-                      {srv.name.trim()[0]?.toUpperCase() ?? 'S'}
+                    <span className={styles.serverAvatar}>
+                      {srv.name.trim().slice(0, 2).toUpperCase() || 'EV'}
                     </span>
                     <span className={styles.serverRowName}>{srv.name}</span>
                     {selected ? (

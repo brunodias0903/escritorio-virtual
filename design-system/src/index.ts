@@ -46,7 +46,9 @@ export {
   type ThemePresetId,
 } from './themes/presets';
 export {
+  MONOCHROME_THEME_COLORS,
   resolveThemeTokens,
   type ResolvedThemeTokens,
+  type ThemePreference,
 } from './themes/resolveTheme';
 export { applyThemeCssVariables } from './web/applyCssVariables';

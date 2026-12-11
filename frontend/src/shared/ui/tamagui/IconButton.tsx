@@ -71,7 +71,7 @@ export function IconButton({
       minHeight={dim}
       padding={0}
       circular={circular}
-      borderRadius={circular ? '$pill' : '$md'}
+      borderRadius={circular ? '$pill' : '$pill'}
       backgroundColor={palette.bg}
       borderColor={palette.border}
       borderWidth={1}

@@ -13,7 +13,7 @@ body,
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
-  background-color: var(--bg-rail);
+  background-color: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: var(--text-md);
@@ -39,8 +39,8 @@ pre {
 }
 
 ::selection {
-  background-color: var(--accent-mention-bg);
-  color: var(--text-primary);
+  background-color: var(--accent);
+  color: var(--on-primary);
 }
 
 button,
@@ -99,10 +99,10 @@ select:focus-visible {
   }
 }
 
-/* Barra de rolagem discreta e fluida para listas, modais e chat */
+/* Barra de rolagem monocromática discreta */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
@@ -110,14 +110,47 @@ select:focus-visible {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(170, 178, 230, 0.2);
+  background: rgba(161, 161, 170, 0.24);
   border-radius: var(--radius-pill);
   border: 1px solid transparent;
   background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(170, 178, 230, 0.36);
+  background: rgba(161, 161, 170, 0.42);
+}
+
+:root[data-theme='light'] ::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.26);
+}
+
+:root[data-theme='light'] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.44);
+}
+
+/* Utilitários Liquid Glass reutilizáveis (cromo flutuante) */
+.liquid-glass {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-specular), var(--glass-shadow);
+}
+
+.liquid-glass-sheet {
+  background: var(--glass-bg-sheet);
+  backdrop-filter: var(--glass-blur-sheet);
+  -webkit-backdrop-filter: var(--glass-blur-sheet);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-specular), var(--glass-shadow-sheet);
+}
+
+.liquid-glass-danger {
+  background: var(--glass-bg-danger);
+  backdrop-filter: blur(24px) saturate(130%);
+  -webkit-backdrop-filter: blur(24px) saturate(130%);
+  border: 1px solid var(--glass-border-danger);
+  box-shadow: var(--glass-specular), var(--shadow-md);
 }
 
 /* Animações globais reutilizáveis do Design System */
@@ -133,7 +166,7 @@ select:focus-visible {
 @keyframes dsDialogIn {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.97);
+    transform: translateY(10px) scale(0.975);
   }
   to {
     opacity: 1;
@@ -161,10 +194,33 @@ select:focus-visible {
 /* --- Recursos de Acessibilidade (WCAG / LBI) -------------------------------- */
 
 :root[data-high-contrast='true'] {
+  --glass-bg: var(--bg-surface-elevated);
+  --glass-bg-sheet: var(--bg-surface-elevated);
+  --glass-bg-danger: var(--danger-bg);
+  --glass-blur: none;
+  --glass-blur-sheet: none;
+  --glass-border: var(--text-muted);
   --border-subtle: rgba(255, 255, 255, 0.36);
   --border-bar: rgba(255, 255, 255, 0.52);
-  --text-secondary: #e2e4f0;
-  --text-muted: #cfd3e6;
+  --text-secondary: #f4f4f5;
+  --text-muted: #d4d4d8;
+}
+
+:root[data-theme='light'][data-high-contrast='true'] {
+  --border-subtle: rgba(15, 23, 42, 0.42);
+  --border-bar: rgba(15, 23, 42, 0.58);
+  --text-secondary: #0f172a;
+  --text-muted: #1e293b;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-bg: var(--bg-surface-elevated);
+    --glass-bg-sheet: var(--bg-surface-elevated);
+    --glass-bg-danger: var(--danger-bg);
+    --glass-blur: none;
+    --glass-blur-sheet: none;
+  }
 }
 
 :root[data-high-contrast='true'] *:focus-visible {

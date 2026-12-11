@@ -62,11 +62,11 @@ export function ModalFrame({
           bottom={0}
           left={0}
           zIndex={zIndex}
-          backgroundColor="rgba(4, 6, 18, 0.72)"
+          backgroundColor="var(--bg-overlay)"
           style={{
-            backdropFilter: 'blur(12px)',
-            WebkitBackdropFilter: 'blur(12px)',
-            animation: 'dsBackdropIn 150ms cubic-bezier(0.22, 1, 0.36, 1)',
+            backdropFilter: 'blur(8px)',
+            WebkitBackdropFilter: 'blur(8px)',
+            animation: 'dsBackdropIn 160ms ease-out',
           }}
           onPress={() => {
             if (!closeDisabled) onClose();
@@ -92,10 +92,8 @@ export function ModalFrame({
             width="100%"
             maxWidth={maxWidth}
             maxHeight={maxHeight}
-            backgroundColor="$bgSurfaceElevated"
-            borderColor="$borderBar"
-            borderWidth={1}
-            borderRadius={isMobile ? '$2xl' : '$3xl'}
+            borderWidth={0}
+            borderRadius={isMobile ? '$panel' : '$sheet'}
             padding={0}
             overflow="hidden"
             display="flex"
@@ -103,9 +101,12 @@ export function ModalFrame({
             data-scroll-lock="true"
             style={{
               height: height ?? undefined,
-              boxShadow:
-                '0 24px 64px rgba(2, 4, 16, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.07)',
-              animation: 'dsDialogIn 220ms cubic-bezier(0.16, 1, 0.3, 1)',
+              backgroundColor: 'var(--glass-bg-sheet)',
+              backdropFilter: 'var(--glass-blur-sheet)',
+              WebkitBackdropFilter: 'var(--glass-blur-sheet)',
+              border: '1px solid var(--glass-border)',
+              boxShadow: 'var(--glass-specular), var(--glass-shadow-sheet)',
+              animation: 'dsDialogIn 240ms cubic-bezier(0.2, 0, 0, 1)',
             }}
             onEscapeKeyDown={(event) => {
               if (closeDisabled) event.cancel();
@@ -175,7 +176,7 @@ export function ModalFrame({
                     width={34}
                     height={34}
                     padding={0}
-                    borderRadius="$md"
+                    borderRadius="$pill"
                     disabled={closeDisabled}
                     backgroundColor="$bgControl"
                     borderColor="$borderSubtle"
@@ -187,7 +188,7 @@ export function ModalFrame({
                     justifyContent="center"
                     cursor="pointer"
                   >
-                    <X size={16} strokeWidth={2.2} aria-hidden={true} />
+                    <X size={16} strokeWidth={1.75} aria-hidden={true} />
                   </Button>
                 </Dialog.Close>
               </XStack>
@@ -214,7 +215,7 @@ export function ModalFrame({
                 justifyContent="flex-end"
                 paddingHorizontal={isMobile ? '$4' : '$5'}
                 paddingVertical="$3.5"
-                backgroundColor="$bgSurface"
+                backgroundColor="transparent"
                 borderTopWidth={1}
                 borderTopColor="$borderSubtle"
                 gap="$2.5"

@@ -47,13 +47,13 @@ export function SettingsShell<T extends string>({
       overflow="hidden"
     >
       <YStack
-        width={isMobile ? '100%' : 228}
+        width={isMobile ? '100%' : 232}
         flexShrink={0}
-        backgroundColor="$bgSurface"
+        backgroundColor="transparent"
         borderRightWidth={isMobile ? 0 : 1}
         borderBottomWidth={isMobile ? 1 : 0}
         borderColor="$borderSubtle"
-        padding={isMobile ? '$2.5' : '$3'}
+        padding={isMobile ? '$2.5' : '$3.5'}
         gap="$2.5"
       >
         {sidebarHeader && !isMobile ? (
@@ -86,12 +86,12 @@ export function SettingsShell<T extends string>({
                 value={item.id}
                 flexShrink={0}
                 width={isMobile ? 'auto' : '100%'}
-                paddingHorizontal="$3"
+                paddingHorizontal="$3.5"
                 paddingVertical={isMobile ? '$2' : '$2.5'}
-                borderRadius="$lg"
-                backgroundColor={active ? '$accentChip' : 'transparent'}
+                borderRadius="$pill"
+                backgroundColor={active ? '$accent' : 'transparent'}
                 borderWidth={1}
-                borderColor={active ? '$accentBorderSoft' : 'transparent'}
+                borderColor={active ? '$accent' : 'transparent'}
                 justifyContent="space-between"
                 alignItems="center"
                 cursor="pointer"
@@ -105,16 +105,17 @@ export function SettingsShell<T extends string>({
                   <XStack alignItems="center" gap="$2.5" minWidth={0}>
                     <XStack
                       alignItems="center"
-                      opacity={active ? 1 : 0.78}
+                      opacity={active ? 1 : 0.72}
                       flexShrink={0}
+                      color={active ? '$onPrimary' : '$textMuted'}
                     >
                       {item.icon}
                     </XStack>
                     <Text
                       fontFamily="$body"
                       fontSize="$3"
-                      fontWeight={active ? '700' : '500'}
-                      color={active ? '$textPrimary' : '$textSecondary'}
+                      fontWeight={active ? '600' : '500'}
+                      color={active ? '$onPrimary' : '$textMuted'}
                       whiteSpace="nowrap"
                     >
                       {item.label}
@@ -125,15 +126,15 @@ export function SettingsShell<T extends string>({
                       paddingHorizontal="$1.5"
                       paddingVertical={2}
                       borderRadius="$pill"
-                      backgroundColor={active ? '$accent' : '$bgControl'}
+                      backgroundColor={active ? '$onPrimary' : '$bgControl'}
                       minWidth={20}
                       alignItems="center"
                     >
                       <Text
-                        fontFamily="$body"
+                        fontFamily="$mono"
                         fontSize="$1"
-                        fontWeight="700"
-                        color={active ? '#ffffff' : '$textMuted'}
+                        fontWeight="600"
+                        color={active ? '$accent' : '$textMuted'}
                       >
                         {item.badge}
                       </Text>
@@ -160,7 +161,7 @@ export function SettingsShell<T extends string>({
         flex={1}
         minHeight={0}
         minWidth={0}
-        backgroundColor="$bgSurfaceElevated"
+        backgroundColor="$bgSurface"
         padding={isMobile ? '$4' : '$5'}
         gap="$4"
         style={{

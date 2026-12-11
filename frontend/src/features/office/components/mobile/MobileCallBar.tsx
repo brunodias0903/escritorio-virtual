@@ -366,7 +366,7 @@ export function MobileCallBar({
             <Icon
               name="smile"
               size={17}
-              color={emotesOpen ? '#ffffff' : 'var(--text-icon)'}
+              color={emotesOpen ? 'var(--on-primary)' : 'var(--text-icon)'}
             />
           </button>
 
@@ -402,7 +402,7 @@ export function MobileCallBar({
                   onClick={onToggleSelfCamExpand}
                   className={`${styles.circle} ${styles.circleActive}`}
                 >
-                  <Icon name="shrink" size={16} color="#ffffff" />
+                  <Icon name="shrink" size={16} color="var(--on-primary)" />
                 </button>
               ) : null}
 
@@ -414,7 +414,7 @@ export function MobileCallBar({
                     onClick={onJoinCall}
                     className={`${styles.circle} ${styles.circleJoin}`}
                   >
-                    <Icon name="phone" size={16} color="#ffffff" />
+                    <Icon name="phone" size={16} color="var(--on-primary)" />
                   </button>
                 ) : (
                   <button
@@ -423,7 +423,11 @@ export function MobileCallBar({
                     onClick={onLeaveCall}
                     className={`${styles.circle} ${styles.circleLeave}`}
                   >
-                    <Icon name="phoneOff" size={16} color="#ffffff" />
+                    <Icon
+                      name="phoneOff"
+                      size={16}
+                      color="var(--danger-text)"
+                    />
                   </button>
                 )
               ) : null}

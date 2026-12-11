@@ -24,11 +24,13 @@
 .avatar {
   width: 30px;
   height: 30px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  background-color: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
 }
 
 .avatarText {
@@ -43,18 +45,18 @@
 }
 
 .bubble {
-  max-width: 82%;
+  max-width: 84%;
   min-width: 0;
-  padding: 7px 11px;
-  border-radius: 12px 12px 12px 4px;
-  background-color: var(--bg-control);
+  padding: 8px 12px;
+  border-radius: 14px 14px 14px 4px;
+  background-color: var(--bg-surface-elevated);
   border: 1px solid var(--border-subtle);
 }
 
 .bubbleMine {
-  border-radius: 12px 12px 4px 12px;
-  background-color: var(--accent-mention-bg);
-  border-color: var(--accent-border-soft);
+  border-radius: 14px 14px 4px 14px;
+  background-color: var(--bg-surface-subtle);
+  border-color: var(--border-accent);
 }
 
 .meta {
@@ -185,18 +187,18 @@
 }
 
 .editSaveBtn {
-  padding: 3px 9px;
-  border-radius: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
   background-color: var(--accent);
-  color: #ffffff;
+  color: var(--on-primary);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .editCancelBtn {
-  padding: 3px 9px;
-  border-radius: 6px;
-  background-color: var(--bg-bar);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface-subtle);
   color: var(--text-secondary);
   font-size: 11px;
   font-weight: 600;

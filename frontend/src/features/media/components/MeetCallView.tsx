@@ -125,7 +125,7 @@ export function MeetCallView({
             aria-label="Voltar ao mapa"
             onClick={onMinimize}
           >
-            <Icon name="shrink" size={16} color="#ffffff" />
+            <Icon name="shrink" size={16} color="currentColor" />
             <span>{compact ? 'Mapa' : 'Voltar ao mapa'}</span>
           </button>
 
@@ -147,7 +147,7 @@ export function MeetCallView({
               title="Ver em grade"
               onClick={() => onPinChange(null)}
             >
-              <Icon name="grid" size={16} color="#ffffff" />
+              <Icon name="grid" size={16} color="currentColor" />
               {!compact ? <span>Ver em grade</span> : null}
             </button>
           ) : null}
@@ -160,7 +160,7 @@ export function MeetCallView({
               title="Abrir chat"
               onClick={onOpenChat}
             >
-              <Icon name="chat" size={16} color="#ffffff" />
+              <Icon name="chat" size={16} color="currentColor" />
               {!compact ? <span>Chat</span> : null}
               {unreadCount > 0 ? (
                 <span className={styles.meetChatBadge}>{unreadCount}</span>
@@ -183,7 +183,7 @@ export function MeetCallView({
               className={styles.meetAudioUnlockBtn}
               onClick={meetControls.onStartAudio}
             >
-              <Icon name="volume" size={15} color="#ffffff" />
+              <Icon name="volume" size={15} color="currentColor" />
               <span>Toque para liberar o som da chamada</span>
             </button>
           ) : null}
@@ -386,7 +386,7 @@ export function MeetCallView({
               onClick={meetControls.onLeaveCall}
               className={`${styles.meetControlBtn} ${styles.meetBtnLeave}`}
             >
-              <Icon name="phoneOff" size={18} color="#ffffff" />
+              <Icon name="phoneOff" size={18} color="currentColor" />
             </button>
           </div>
         </footer>

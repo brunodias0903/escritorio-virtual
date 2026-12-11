@@ -1,18 +1,23 @@
 import type { ResolvedThemeTokens } from '../themes/resolveTheme';
 
 /**
- * Adaptador Web: aplica todos os tokens do Design System em `:root` como variáveis CSS.
- * No mobile (React Native), os componentes consomem `ResolvedThemeTokens` diretamente.
+ * Adaptador Web: aplica todos os tokens do Design System Liquid Glass Monocromático
+ * em `:root` como variáveis CSS e sincroniza `data-theme` e `<meta name="theme-color">`.
  */
 export const applyThemeCssVariables = (tokens: ResolvedThemeTokens): void => {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
+  if (root.dataset) {
+    root.dataset.theme = tokens.mode;
+  }
 
   const vars: Record<string, string> = {
     '--bg-rail': tokens.bg.rail,
     '--bg-app': tokens.bg.app,
+    '--bg-canvas': tokens.bg.canvas,
     '--bg-surface': tokens.bg.surface,
     '--bg-surface-elevated': tokens.bg.surfaceElevated,
+    '--bg-surface-subtle': tokens.bg.surfaceSubtle,
     '--bg-surface-glass': tokens.bg.surfaceGlass,
     '--bg-bar': tokens.bg.bar,
     '--bg-bar-glass': tokens.bg.barGlass,
@@ -30,6 +35,18 @@ export const applyThemeCssVariables = (tokens: ResolvedThemeTokens): void => {
     '--bg-hover-overlay': tokens.bg.hoverOverlay,
     '--bg-active-overlay': tokens.bg.activeOverlay,
 
+    /* Superfícies Liquid Glass */
+    '--glass-bg': tokens.glass.bg,
+    '--glass-bg-sheet': tokens.glass.bgSheet,
+    '--glass-bg-danger': tokens.glass.bgDanger,
+    '--glass-border': tokens.glass.border,
+    '--glass-border-danger': tokens.glass.borderDanger,
+    '--glass-specular': tokens.glass.specular,
+    '--glass-shadow': tokens.glass.shadow,
+    '--glass-shadow-sheet': tokens.glass.shadowSheet,
+    '--glass-blur': tokens.glass.blur,
+    '--glass-blur-sheet': tokens.glass.blurSheet,
+
     '--border-bar': tokens.border.bar,
     '--border-subtle': tokens.border.subtle,
     '--border-accent': tokens.border.accent,
@@ -43,9 +60,10 @@ export const applyThemeCssVariables = (tokens: ResolvedThemeTokens): void => {
     '--text-placeholder': tokens.text.placeholder,
     '--text-icon': tokens.text.icon,
     '--text-icon-idle': tokens.text.iconIdle,
-    '--text-disabled': tokens.text.disabled ?? '#5c6396',
+    '--text-disabled': tokens.text.disabled,
 
     '--accent': tokens.accent.main,
+    '--on-primary': tokens.accent.onPrimary,
     '--accent-hover': tokens.accent.hover,
     '--accent-active': tokens.accent.active,
     '--accent-strong': tokens.accent.strong,
@@ -57,22 +75,27 @@ export const applyThemeCssVariables = (tokens: ResolvedThemeTokens): void => {
     '--accent-glow': tokens.accent.glow,
 
     '--status-available': tokens.presence.available,
+    '--status-meeting': tokens.presence.meeting,
+    '--status-busy': tokens.presence.busy,
+    '--status-break': tokens.presence.break,
+    '--status-away': tokens.presence.away,
     '--presence-soft': tokens.presence.soft,
     '--presence-border': tokens.presence.border,
     '--presence-strong': tokens.presence.strong,
     '--presence-glow': tokens.presence.glow,
     '--call-on-bg': tokens.presence.callOnBg,
     '--call-on-icon': tokens.presence.callOnIcon,
-    '--call-off-bg': tokens.presence.callOffBg ?? '#55212f',
-    '--call-off-icon': tokens.presence.callOffIcon ?? '#ffb3bf',
+    '--call-off-bg': tokens.presence.callOffBg,
+    '--call-off-icon': tokens.presence.callOffIcon,
     '--zone-pill-bg': tokens.presence.zonePillBg,
     '--info-text': tokens.presence.infoText,
 
     '--danger-bg': tokens.feedback.dangerBg,
     '--danger-border': tokens.feedback.dangerBorder,
-    '--danger-text': tokens.feedback.dangerText ?? '#ff9aa8',
+    '--danger-text': tokens.feedback.dangerText,
     '--warning-bg': tokens.feedback.warningBg,
     '--warning-border': tokens.feedback.warningBorder,
+    '--warning-text': tokens.feedback.warningText,
 
     '--shadow-xs': tokens.shadows.xs,
     '--shadow-sm': tokens.shadows.sm,
@@ -131,7 +154,12 @@ export const applyThemeCssVariables = (tokens: ResolvedThemeTokens): void => {
     '--ease-exit': tokens.motion.easings.exit,
     '--ease-spring': tokens.motion.easings.spring,
 
-    /* Raios e blur */
+    /* Dimensões espaciais */
+    '--edge-float': `${tokens.sizes.edgeFloat}px`,
+    '--rail-width': `${tokens.sizes.railWidth}px`,
+    '--panel-width': `${tokens.sizes.sidebarDefault}px`,
+
+    /* Raios concêntricos e blur */
     '--radius-xs': `${tokens.radii.xs}px`,
     '--radius-sm': `${tokens.radii.sm}px`,
     '--radius-md': `${tokens.radii.md}px`,
@@ -139,14 +167,24 @@ export const applyThemeCssVariables = (tokens: ResolvedThemeTokens): void => {
     '--radius-xl': `${tokens.radii.xl}px`,
     '--radius-2xl': `${tokens.radii['2xl']}px`,
     '--radius-3xl': `${tokens.radii['3xl']}px`,
+    '--radius-popover': `${tokens.radii.popover}px`,
+    '--radius-panel': `${tokens.radii.panel}px`,
+    '--radius-sheet': `${tokens.radii.sheet}px`,
+    '--radius-mobile-sheet': `${tokens.radii.mobileSheet}px`,
     '--radius-pill': `${tokens.radii.pill}px`,
 
     '--blur-sm': `${tokens.blur.sm}px`,
     '--blur-md': `${tokens.blur.md}px`,
     '--blur-lg': `${tokens.blur.lg}px`,
+    '--blur-xl': `${tokens.blur.xl}px`,
   };
 
   for (const [name, value] of Object.entries(vars)) {
     root.style.setProperty(name, value);
+  }
+
+  if (typeof document.querySelector === 'function') {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    meta?.setAttribute('content', tokens.bg.canvas);
   }
 };

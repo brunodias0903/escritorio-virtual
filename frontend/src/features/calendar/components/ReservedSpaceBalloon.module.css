@@ -20,10 +20,12 @@
   min-width: 230px;
   max-width: 290px;
   padding: 12px 14px;
-  border-radius: 14px;
-  background: var(--bg-surface-elevated);
-  border: 1.5px solid var(--danger-border);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.48);
+  border-radius: var(--radius-popover);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--danger-border);
+  box-shadow: var(--glass-specular), var(--glass-shadow);
   color: var(--text-primary);
   display: flex;
   flex-direction: column;
@@ -110,12 +112,12 @@
 .enterBtn {
   margin-top: 4px;
   border: 0;
-  border-radius: 8px;
-  padding: 7px 10px;
+  border-radius: var(--radius-pill);
+  padding: 7px 12px;
   background: var(--accent);
-  color: var(--accent-ink);
+  color: var(--on-primary);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;

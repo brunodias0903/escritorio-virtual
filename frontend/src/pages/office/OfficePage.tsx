@@ -3,7 +3,13 @@ import {
   isMobileViewport,
   type MobileNavTab,
 } from '@design-system';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 
 import { authApi, workspaceApi } from '@/app/api';
 import { API_URL, WS_URL } from '@/app/config';
@@ -71,7 +77,6 @@ import {
 import { isInPantryArea } from '@/features/office/model/pathfind';
 import { peopleList } from '@/features/office/model/people';
 import { usePeopleStore } from '@/features/office/model/peopleStore';
-import { ThemeModal } from '@/features/theme/ThemeModal';
 import { useThemeStore } from '@/features/theme/themeStore';
 import { CreateServerModal } from '@/features/workspace/components/CreateServerModal';
 import { HelpFeedbackModal } from '@/features/workspace/components/HelpFeedbackModal';
@@ -262,7 +267,6 @@ export function OfficePage({ session }: { session: Session }) {
   const [gameNode, setGameNode] = useState<HTMLElement | null>(null);
   const gameSize = useElementSize(gameNode, windowSize);
   const [avatarOpen, setAvatarOpen] = useState(false);
-  const [themeOpen, setThemeOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [serverSettingsOpen, setServerSettingsOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -1114,7 +1118,6 @@ export function OfficePage({ session }: { session: Session }) {
           onNudge={(email) => sendNudge(email, 'people')}
           nudgeCooldowns={nudgeCooldowns}
           onOpenAccount={openAccount}
-          onOpenTheme={() => setThemeOpen(true)}
           onOpenCalendar={() => setCalendarOpen(true)}
           onOpenServerSettings={() => setServerSettingsOpen(true)}
           onExit={() => void endSession(session.token)}
@@ -1182,7 +1185,20 @@ export function OfficePage({ session }: { session: Session }) {
         />
       )}
 
-      <main ref={setGameNode} className={styles.game} {...mapTouch}>
+      <main
+        ref={setGameNode}
+        className={styles.game}
+        style={
+          {
+            '--hud-center-offset': compact
+              ? '0px'
+              : wide && panelOpen
+                ? '203px'
+                : '36px',
+          } as CSSProperties
+        }
+        {...mapTouch}
+      >
         <OfficeMap
           snapshot={view.snapshot}
           time={view.time}
@@ -1455,7 +1471,6 @@ export function OfficePage({ session }: { session: Session }) {
             onEmote={(emote) => send({ type: 'emote', emote })}
             onAvatar={() => setAvatarOpen(true)}
             onAccount={openAccount}
-            onThemes={() => setThemeOpen(true)}
           />
         )}
       </main>
@@ -1479,8 +1494,6 @@ export function OfficePage({ session }: { session: Session }) {
           onClose={() => setAvatarOpen(false)}
         />
       ) : null}
-
-      {themeOpen ? <ThemeModal onClose={() => setThemeOpen(false)} /> : null}
 
       {calendarOpen ? (
         <CalendarModal
@@ -1555,7 +1568,6 @@ export function OfficePage({ session }: { session: Session }) {
           appearance={me?.appearance}
           onStatus={handleStatusChange}
           onEditAvatar={() => setAvatarOpen(true)}
-          onOpenThemes={() => setThemeOpen(true)}
           onExit={() => void endSession(session.token)}
           onClose={() => setAccountOpen(false)}
         />

@@ -17,15 +17,17 @@
 .modal {
   width: min(560px, 100%);
   max-height: calc(100dvh - 36px);
-  border-radius: var(--radius-3xl);
-  background: var(--bg-surface-elevated);
-  border: 1px solid var(--border-bar);
-  box-shadow: var(--shadow-xl), var(--shadow-inner);
+  border-radius: var(--radius-sheet);
+  background: var(--glass-bg-sheet);
+  backdrop-filter: var(--glass-blur-sheet);
+  -webkit-backdrop-filter: var(--glass-blur-sheet);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-specular), var(--glass-shadow-sheet);
   color: var(--text-primary);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: dsDialogIn var(--motion-normal) var(--ease-emphasized);
+  animation: dsDialogIn var(--motion-smooth) var(--ease-emphasized);
 }
 
 .header {
@@ -189,11 +191,11 @@
 }
 
 .primaryBtn {
-  padding: 9px 16px;
-  border-radius: 10px;
+  padding: 9px 18px;
+  border-radius: var(--radius-pill);
   background: var(--accent);
-  color: var(--text-primary);
-  border: 1px solid var(--accent-border-soft);
+  color: var(--on-primary);
+  border: 1px solid var(--accent);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
 }

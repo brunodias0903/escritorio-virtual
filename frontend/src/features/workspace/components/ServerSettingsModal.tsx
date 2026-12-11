@@ -204,7 +204,7 @@ export function ServerSettingsModal({
             fontFamily="$heading"
             fontSize="$4"
             fontWeight="800"
-            color="#ffffff"
+            color="$onPrimary"
           >
             {(settings.name.trim()[0] ?? 'S').toUpperCase()}
           </Text>

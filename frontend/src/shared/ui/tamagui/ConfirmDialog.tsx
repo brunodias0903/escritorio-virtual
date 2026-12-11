@@ -97,10 +97,10 @@ export function ConfirmDialog({
           bottom={0}
           left={0}
           zIndex={zIndex}
-          backgroundColor="rgba(4, 6, 18, 0.76)"
+          backgroundColor="var(--bg-overlay)"
           style={{
-            backdropFilter: 'blur(10px)',
-            WebkitBackdropFilter: 'blur(10px)',
+            backdropFilter: 'blur(8px)',
+            WebkitBackdropFilter: 'blur(8px)',
           }}
         />
         <YStack
@@ -121,10 +121,8 @@ export function ConfirmDialog({
             bordered
             width="100%"
             maxWidth={440}
-            backgroundColor="$bgSurfaceElevated"
-            borderColor="$borderBar"
-            borderWidth={1}
-            borderRadius="$2xl"
+            borderWidth={0}
+            borderRadius="$sheet"
             padding={0}
             overflow="hidden"
             data-scroll-lock="true"
@@ -138,8 +136,11 @@ export function ConfirmDialog({
               if (!dismissible || loading) event.cancel();
             }}
             style={{
-              boxShadow:
-                '0 24px 64px rgba(2, 4, 16, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.07)',
+              backgroundColor: 'var(--glass-bg-sheet)',
+              backdropFilter: 'var(--glass-blur-sheet)',
+              WebkitBackdropFilter: 'var(--glass-blur-sheet)',
+              border: '1px solid var(--glass-border)',
+              boxShadow: 'var(--glass-specular), var(--glass-shadow-sheet)',
             }}
           >
             <YStack padding="$5" gap="$3.5">
