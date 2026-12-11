@@ -1,6 +1,6 @@
 import { Armchair, Check, Dices, Save, X } from 'lucide-react';
 import { useId, useState } from 'react';
-import { Button, Text, XStack, YStack } from 'tamagui';
+import { Button, Text, XStack, YStack, useMedia } from 'tamagui';
 
 import {
   CHAIR_COLORS,
@@ -75,7 +75,7 @@ function Swatches({
             width={28}
             height={28}
             padding={0}
-            circular
+            borderRadius="$pill"
             aria-label={`${label}: nenhum`}
             aria-pressed={selected === null}
             backgroundColor="$bgControl"
@@ -97,19 +97,33 @@ function Swatches({
               width={28}
               height={28}
               padding={0}
-              circular
+              borderRadius="$pill"
               aria-label={`${label} ${index + 1}`}
               aria-pressed={isSelected}
               backgroundColor={color}
               borderWidth={isSelected ? 2 : 1}
-              borderColor={isSelected ? '#ffffff' : 'rgba(255,255,255,0.22)'}
+              borderColor={isSelected ? '$accent' : '$borderSubtle'}
               alignItems="center"
               justifyContent="center"
               cursor="pointer"
+              style={
+                isSelected
+                  ? {
+                      boxShadow:
+                        '0 0 0 2px var(--bg-surface), 0 0 0 3.5px var(--accent)',
+                    }
+                  : undefined
+              }
               onPress={() => onSelect(index)}
             >
               {isSelected ? (
-                <Check size={13} color="#ffffff" aria-hidden={true} />
+                <Check
+                  size={13}
+                  color="#ffffff"
+                  strokeWidth={2.5}
+                  style={{ filter: 'drop-shadow(0 1px 1px rgba(0,0,0,0.65))' }}
+                  aria-hidden={true}
+                />
               ) : null}
             </Button>
           );
@@ -140,9 +154,9 @@ function OptionChip({
       paddingHorizontal="$2.5"
       paddingVertical="$1.5"
       minHeight={30}
-      borderRadius="$md"
-      backgroundColor={active ? '$accentChip' : '$bgControl'}
-      borderColor={active ? '$accentBorderSoft' : '$borderSubtle'}
+      borderRadius="$pill"
+      backgroundColor={active ? '$accent' : '$bgControl'}
+      borderColor={active ? '$accent' : '$borderSubtle'}
       borderWidth={1}
       opacity={disabled ? 0.42 : 1}
       cursor={disabled ? 'not-allowed' : 'pointer'}
@@ -151,8 +165,8 @@ function OptionChip({
       <Text
         fontFamily="$body"
         fontSize="$2"
-        fontWeight={active ? '700' : '500'}
-        color={active ? '$textPrimary' : '$textSecondary'}
+        fontWeight={active ? '600' : '500'}
+        color={active ? '$onPrimary' : '$textSecondary'}
       >
         {label}
       </Text>
@@ -176,6 +190,8 @@ const toLegacyComputer = (
 
 /** Personalização da mesinha em Tamagui com prévia em pixel art ao vivo. */
 export function DeskEditor({ initial, onSave, onClose }: Props) {
+  const media = useMedia();
+  const isMobile = Boolean((media as Record<string, boolean>).mobile);
   const labelInputId = useId();
   const initialSetup = resolveDeskSetup(initial);
   const [draft, setDraft] = useState<DeskConfig>({
@@ -276,15 +292,23 @@ export function DeskEditor({ initial, onSave, onClose }: Props) {
       title="Personalizar sua mesa"
       subtitle="Escolha cores, computador, tapete e enfeites da sua estação."
       icon={
-        <Armchair size={18} color="var(--accent-link)" aria-hidden={true} />
+        <Armchair
+          size={18}
+          strokeWidth={1.5}
+          color="var(--text-primary)"
+          aria-hidden={true}
+        />
       }
-      maxWidth={880}
+      maxWidth={900}
+      height="min(700px, 88dvh)"
+      noPadding
+      bodyScroll={false}
       onClose={onClose}
       headerActions={
         <ActionButton
           variant="secondary"
           size="sm"
-          icon={<Dices size={14} aria-hidden={true} />}
+          icon={<Dices size={14} strokeWidth={1.5} aria-hidden={true} />}
           onPress={randomize}
         >
           Aleatório
@@ -297,7 +321,7 @@ export function DeskEditor({ initial, onSave, onClose }: Props) {
           </ActionButton>
           <ActionButton
             size="sm"
-            icon={<Save size={14} aria-hidden={true} />}
+            icon={<Save size={14} strokeWidth={1.5} aria-hidden={true} />}
             onPress={() => onSave(draft)}
           >
             Salvar
@@ -305,12 +329,32 @@ export function DeskEditor({ initial, onSave, onClose }: Props) {
         </>
       }
     >
-      <XStack gap="$5" flexWrap="wrap" alignItems="flex-start">
-        <YStack width={260} flexGrow={0} flexShrink={0} gap="$3.5">
+      <XStack
+        flexDirection={isMobile ? 'column' : 'row'}
+        flex={1}
+        width="100%"
+        height="100%"
+        minHeight={0}
+        padding={isMobile ? '$3' : '$4'}
+        gap={isMobile ? '$3' : '$4'}
+        overflow="hidden"
+      >
+        <YStack
+          width={isMobile ? '100%' : 272}
+          flexGrow={0}
+          flexShrink={0}
+          minHeight={0}
+          gap={isMobile ? '$2.5' : '$3.5'}
+          justifyContent="flex-start"
+          style={
+            isMobile ? undefined : { overflowY: 'auto', overflowX: 'hidden' }
+          }
+        >
           <SurfaceCard
+            flexShrink={0}
             alignItems="center"
             justifyContent="center"
-            padding="$4"
+            padding={isMobile ? '$2.5' : '$4'}
             style={{ backgroundColor: 'var(--bg-desk-preview)' }}
           >
             <svg
@@ -319,7 +363,13 @@ export function DeskEditor({ initial, onSave, onClose }: Props) {
               viewBox={`${-PREVIEW_PADDING} -34 ${viewW} ${viewH}`}
               shapeRendering="crispEdges"
               aria-hidden="true"
-              style={{ display: 'block', maxWidth: '100%', height: 'auto' }}
+              style={{
+                display: 'block',
+                maxWidth: '100%',
+                maxHeight: isMobile ? 104 : undefined,
+                width: isMobile ? 'auto' : '100%',
+                height: 'auto',
+              }}
             >
               <DeskArt desk={desk} config={draft} freeHint={false} />
             </svg>
@@ -336,7 +386,22 @@ export function DeskEditor({ initial, onSave, onClose }: Props) {
           />
         </YStack>
 
-        <YStack flex={1} minWidth={280} gap="$3.5">
+        <YStack
+          flex={1}
+          minWidth={0}
+          minHeight={0}
+          backgroundColor="$bgSurface"
+          borderRadius="$lg"
+          borderWidth={1}
+          borderColor="$borderSubtle"
+          padding={isMobile ? '$3.5' : '$4'}
+          gap="$4"
+          style={{
+            overflowY: 'auto',
+            overflowX: 'hidden',
+            overscrollBehavior: 'contain',
+          }}
+        >
           <Swatches
             label="Cor da mesa"
             colors={DESK_COLORS}

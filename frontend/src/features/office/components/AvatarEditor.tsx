@@ -1,6 +1,6 @@
 import { Check, Dices, Save, Trash2, Upload, UserRound } from 'lucide-react';
 import { useRef, useState, type ChangeEvent } from 'react';
-import { Button, Text, XStack, YStack } from 'tamagui';
+import { Button, Text, XStack, YStack, useMedia } from 'tamagui';
 
 import {
   AVATAR_ACCESSORIES,
@@ -83,19 +83,33 @@ function Swatches({
               width={28}
               height={28}
               padding={0}
-              circular
+              borderRadius="$pill"
               aria-label={`${label} ${index + 1}`}
               aria-pressed={isSelected}
               backgroundColor={color}
               borderWidth={isSelected ? 2 : 1}
-              borderColor={isSelected ? '#ffffff' : 'rgba(255,255,255,0.22)'}
+              borderColor={isSelected ? '$accent' : '$borderSubtle'}
               alignItems="center"
               justifyContent="center"
               cursor="pointer"
+              style={
+                isSelected
+                  ? {
+                      boxShadow:
+                        '0 0 0 2px var(--bg-surface), 0 0 0 3.5px var(--accent)',
+                    }
+                  : undefined
+              }
               onPress={() => onSelect(index)}
             >
               {isSelected ? (
-                <Check size={13} color="#ffffff" aria-hidden={true} />
+                <Check
+                  size={13}
+                  color="#ffffff"
+                  strokeWidth={2.5}
+                  style={{ filter: 'drop-shadow(0 1px 1px rgba(0,0,0,0.65))' }}
+                  aria-hidden={true}
+                />
               ) : null}
             </Button>
           );
@@ -120,9 +134,9 @@ function StyleChip({
       paddingHorizontal="$2.5"
       paddingVertical="$1.5"
       minHeight={30}
-      borderRadius="$md"
-      backgroundColor={active ? '$accentChip' : '$bgControl'}
-      borderColor={active ? '$accentBorderSoft' : '$borderSubtle'}
+      borderRadius="$pill"
+      backgroundColor={active ? '$accent' : '$bgControl'}
+      borderColor={active ? '$accent' : '$borderSubtle'}
       borderWidth={1}
       cursor="pointer"
       onPress={onPress}
@@ -130,8 +144,8 @@ function StyleChip({
       <Text
         fontFamily="$body"
         fontSize="$2"
-        fontWeight={active ? '700' : '500'}
-        color={active ? '$textPrimary' : '$textSecondary'}
+        fontWeight={active ? '600' : '500'}
+        color={active ? '$onPrimary' : '$textSecondary'}
       >
         {label}
       </Text>
@@ -141,6 +155,8 @@ function StyleChip({
 
 /** Escolha de aparência em pixel art + foto personalizada de perfil em Tamagui. */
 export function AvatarEditor({ initial, onSave, onClose }: Props) {
+  const media = useMedia();
+  const isMobile = Boolean((media as Record<string, boolean>).mobile);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [draft, setDraft] = useState<Appearance>({
     ...initial,
@@ -206,20 +222,30 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
     }
   };
 
+  const previewScale = isMobile ? 3.5 : PREVIEW_SCALE;
+
   return (
     <ModalFrame
       title="Seu avatar e foto"
       subtitle="Personalize seu personagem no mapa e a foto exibida no chat."
       icon={
-        <UserRound size={18} color="var(--accent-link)" aria-hidden={true} />
+        <UserRound
+          size={18}
+          strokeWidth={1.5}
+          color="var(--text-primary)"
+          aria-hidden={true}
+        />
       }
-      maxWidth={880}
+      maxWidth={900}
+      height="min(700px, 88dvh)"
+      noPadding
+      bodyScroll={false}
       onClose={onClose}
       headerActions={
         <ActionButton
           variant="secondary"
           size="sm"
-          icon={<Dices size={14} aria-hidden={true} />}
+          icon={<Dices size={14} strokeWidth={1.5} aria-hidden={true} />}
           onPress={randomize}
         >
           Aleatório
@@ -232,7 +258,7 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
           </ActionButton>
           <ActionButton
             size="sm"
-            icon={<Save size={14} aria-hidden={true} />}
+            icon={<Save size={14} strokeWidth={1.5} aria-hidden={true} />}
             onPress={() => onSave(draft)}
           >
             Salvar
@@ -240,12 +266,39 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
         </>
       }
     >
-      <XStack gap="$5" flexWrap="wrap" alignItems="flex-start">
-        <YStack width={220} flexShrink={0} gap="$3">
-          <SurfaceCard alignItems="center" padding="$4" gap="$3">
+      <XStack
+        flexDirection={isMobile ? 'column' : 'row'}
+        flex={1}
+        width="100%"
+        height="100%"
+        minHeight={0}
+        padding={isMobile ? '$3' : '$4'}
+        gap={isMobile ? '$3' : '$4'}
+        overflow="hidden"
+      >
+        <XStack
+          flexDirection={isMobile ? 'row' : 'column'}
+          width={isMobile ? '100%' : 240}
+          flexGrow={0}
+          flexShrink={0}
+          minHeight={0}
+          gap={isMobile ? '$2.5' : '$3'}
+          alignItems="stretch"
+          style={
+            isMobile ? undefined : { overflowY: 'auto', overflowX: 'hidden' }
+          }
+        >
+          <SurfaceCard
+            flex={isMobile ? 1 : undefined}
+            flexShrink={0}
+            alignItems="center"
+            justifyContent="center"
+            padding={isMobile ? '$2.5' : '$3.5'}
+            gap={isMobile ? '$2' : '$3'}
+          >
             <svg
-              width={SPRITE_W * PREVIEW_SCALE}
-              height={(SPRITE_H + 1) * PREVIEW_SCALE}
+              width={SPRITE_W * previewScale}
+              height={(SPRITE_H + 1) * previewScale}
               shapeRendering="crispEdges"
               aria-hidden="true"
               style={{ display: 'block' }}
@@ -253,15 +306,21 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
               {rects.map((r, index) => (
                 <rect
                   key={index}
-                  x={r.x * PREVIEW_SCALE}
-                  y={(r.y + 1) * PREVIEW_SCALE}
-                  width={r.w * PREVIEW_SCALE}
-                  height={r.h * PREVIEW_SCALE}
+                  x={r.x * previewScale}
+                  y={(r.y + 1) * previewScale}
+                  width={r.w * previewScale}
+                  height={r.h * previewScale}
                   fill={r.fill}
                 />
               ))}
             </svg>
-            <XStack gap="$1" role="group" aria-label="Ângulo">
+            <XStack
+              gap="$1"
+              flexWrap="wrap"
+              justifyContent="center"
+              role="group"
+              aria-label="Ângulo"
+            >
               {DIRECTIONS.map((dir) => (
                 <StyleChip
                   key={dir.value}
@@ -273,18 +332,27 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
             </XStack>
           </SurfaceCard>
 
-          <SurfaceCard alignItems="center" padding="$4" gap="$2.5">
-            <FaceAvatar appearance={draft} size={68} />
-            <Text
-              fontFamily="$body"
-              fontSize="$2"
-              color="$textMuted"
-              textAlign="center"
-            >
-              {draft.photo
-                ? 'Passe o mouse na foto para girar e ver o pixel art'
-                : 'Adicione uma foto para usar no perfil'}
-            </Text>
+          <SurfaceCard
+            flex={isMobile ? 1 : undefined}
+            flexShrink={0}
+            alignItems="center"
+            justifyContent="center"
+            padding={isMobile ? '$2.5' : '$3.5'}
+            gap="$2"
+          >
+            <FaceAvatar appearance={draft} size={isMobile ? 52 : 64} />
+            {!isMobile ? (
+              <Text
+                fontFamily="$body"
+                fontSize="$2"
+                color="$textMuted"
+                textAlign="center"
+              >
+                {draft.photo
+                  ? 'Passe o mouse na foto para girar e ver o pixel art'
+                  : 'Adicione uma foto para usar no perfil'}
+              </Text>
+            ) : null}
             <input
               ref={fileRef}
               type="file"
@@ -297,7 +365,7 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
                 variant="secondary"
                 size="sm"
                 loading={photoBusy}
-                icon={<Upload size={13} aria-hidden={true} />}
+                icon={<Upload size={13} strokeWidth={1.5} aria-hidden={true} />}
                 onPress={() => fileRef.current?.click()}
               >
                 {photoBusy
@@ -310,7 +378,9 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
                 <ActionButton
                   variant="danger"
                   size="sm"
-                  icon={<Trash2 size={13} aria-hidden={true} />}
+                  icon={
+                    <Trash2 size={13} strokeWidth={1.5} aria-hidden={true} />
+                  }
                   onPress={() =>
                     setDraft((current) => ({ ...current, photo: null }))
                   }
@@ -330,9 +400,24 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
               </Text>
             ) : null}
           </SurfaceCard>
-        </YStack>
+        </XStack>
 
-        <YStack flex={1} minWidth={280} gap="$3.5">
+        <YStack
+          flex={1}
+          minWidth={0}
+          minHeight={0}
+          backgroundColor="$bgSurface"
+          borderRadius="$lg"
+          borderWidth={1}
+          borderColor="$borderSubtle"
+          padding={isMobile ? '$3.5' : '$4'}
+          gap="$4"
+          style={{
+            overflowY: 'auto',
+            overflowX: 'hidden',
+            overscrollBehavior: 'contain',
+          }}
+        >
           <YStack gap="$1.5">
             <Text
               fontFamily="$body"
