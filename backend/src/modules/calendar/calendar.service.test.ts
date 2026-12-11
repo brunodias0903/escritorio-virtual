@@ -831,5 +831,120 @@ describe('CalendarService — validações de acesso e membro de servidor', () =
         'declined',
       );
     }
+
+    // Não convidado não pode responder RSVP; evento inexistente retorna 404
+    const caio = claimsOf('caio@empresa.com');
+    const forbiddenRsvp = await service.respondToEvent(
+      caio,
+      'default',
+      created.value.event.id,
+      'accepted',
+    );
+    expect(forbiddenRsvp).toEqual({
+      ok: false,
+      status: 403,
+      error: 'forbidden',
+    });
+    const missingRsvp = await service.respondToEvent(
+      bruno,
+      'default',
+      'ev-inexistente',
+      'accepted',
+    );
+    expect(missingRsvp).toEqual({ ok: false, status: 404, error: 'not_found' });
+
+    // Editar evento adicionando Caio envia convite apenas ao novo convidado e preserva RSVP de Bruno
+    const updated = await service.updateEvent(
+      ana,
+      'default',
+      created.value.event.id,
+      {
+        attendees: ['bruno@empresa.com', 'caio@empresa.com'],
+      },
+    );
+    expect(updated.ok).toBe(true);
+    if (updated.ok) {
+      expect(updated.value.event.attendeeStatuses?.['bruno@empresa.com']).toBe(
+        'declined',
+      );
+      expect(updated.value.event.attendeeStatuses?.['caio@empresa.com']).toBe(
+        'pending',
+      );
+    }
+    await vi.waitFor(() => {
+      expect(sentMails).toHaveLength(2);
+    });
+    expect(sentMails[1]?.to).toBe('caio@empresa.com');
+    expect(sentMails[1]?.icalEvent?.method).toBe('REQUEST');
+
+    // Cancelar evento envia .ics METHOD:CANCEL para os convidados
+    const cancelled = await service.cancelEvent(
+      ana,
+      'default',
+      created.value.event.id,
+    );
+    expect(cancelled.ok).toBe(true);
+    await vi.waitFor(() => {
+      expect(sentMails).toHaveLength(4);
+    });
+    expect(sentMails[2]?.icalEvent?.method).toBe('CANCEL');
+  });
+
+  it('persiste RSVP e preserva respostas ao editar convidados no Postgres (pg-mem)', async () => {
+    const repo = await makePgRepo();
+    const service = new CalendarService({
+      repo,
+      googleClient: null,
+      tokenSecret: SECRET,
+    });
+    const ana = claimsOf('ana@empresa.com');
+    const bruno = claimsOf('bruno@empresa.com');
+    const start = Date.now() + 3_600_000;
+    const end = start + 1_800_000;
+
+    const created = await service.createEvent(ana, 'default', {
+      title: 'Sync Postgres',
+      description: '',
+      startsAt: start,
+      endsAt: end,
+      map: null,
+      areaId: null,
+      attendees: ['bruno@empresa.com', 'caio@empresa.com'],
+      syncToGoogle: false,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const rsvp = await service.respondToEvent(
+      bruno,
+      'default',
+      created.value.event.id,
+      'maybe',
+    );
+    expect(rsvp.ok).toBe(true);
+    if (rsvp.ok) {
+      expect(rsvp.value.event.attendeeStatuses?.['bruno@empresa.com']).toBe(
+        'maybe',
+      );
+    }
+
+    // Remove caio e mantém bruno: RSVP do bruno deve ser preservado
+    const updated = await service.updateEvent(
+      ana,
+      'default',
+      created.value.event.id,
+      {
+        attendees: ['bruno@empresa.com', 'duda@empresa.com'],
+      },
+    );
+    expect(updated.ok).toBe(true);
+    if (updated.ok) {
+      expect(updated.value.event.attendeeStatuses?.['bruno@empresa.com']).toBe(
+        'maybe',
+      );
+      expect(updated.value.event.attendeeStatuses?.['duda@empresa.com']).toBe(
+        'pending',
+      );
+    }
   });
 });

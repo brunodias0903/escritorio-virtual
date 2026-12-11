@@ -46,7 +46,11 @@ const world = (
     for (const [id, client] of sockets) {
       if (out.to === 'self' && id !== sender) continue;
       if (out.to === 'others' && id === sender) continue;
-      if (out.to !== 'self' && office.serverIdOf(id) !== targetServerId) {
+      if (
+        out.to !== 'self' &&
+        !out.crossServer &&
+        office.serverIdOf(id) !== targetServerId
+      ) {
         continue;
       }
       if (out.map && office.players.get(id)?.map !== out.map) continue;
@@ -944,5 +948,53 @@ describe('mesinhas adotáveis', () => {
       messageId: sent.message.id,
     });
     expect(bia.ofType('chatUpdated').at(-1)?.message.deletedAt).toBeDefined();
+  });
+
+  it('envia notificação cross-server serverUnread quando chega mensagem em outro servidor', async () => {
+    const servers = new MemoryServerRepository();
+    await servers.create(
+      {
+        id: 'srv-b',
+        name: 'Servidor B',
+        description: '',
+        accentColor: '#5b6cff',
+        visibility: 'invite',
+        ownerEmail: 'ana@empresa.com',
+        planTier: 'starter',
+        maxMembers: null,
+        maxPendingInvites: null,
+        createdAt: 1,
+      },
+      'ana@empresa.com',
+    );
+    await servers.addMember('srv-b', 'bia@empresa.com', 'member');
+
+    const w = world(undefined, { servers });
+    const ana = w.connect('ana');
+    const bia = w.connect('bia');
+    await ana.send({
+      type: 'join',
+      token: w.sessionFor('ana@empresa.com', 'Ana'),
+      serverId: 'default',
+    });
+    await bia.send({
+      type: 'join',
+      token: w.sessionFor('bia@empresa.com', 'Bia'),
+      serverId: 'srv-b',
+    });
+
+    await ana.send({
+      type: 'chat',
+      channel: 'geral',
+      text: 'oi @bia no servidor principal',
+    });
+
+    const unreadEvents = bia.ofType('serverUnread');
+    expect(unreadEvents.length).toBeGreaterThanOrEqual(1);
+    expect(unreadEvents.at(-1)).toMatchObject({
+      type: 'serverUnread',
+      serverId: 'default',
+    });
+    expect(unreadEvents.at(-1)!.unread).toBeGreaterThanOrEqual(1);
   });
 });
