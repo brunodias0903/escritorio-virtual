@@ -1,18 +1,20 @@
 /**
- * Sistema tipográfico oficial do Design System (DM Sans como família padrão).
- * Compartilhado entre Web (CSS) e futuro Mobile (React Native).
+ * Sistema tipográfico oficial do Design System Liquid Glass Monocromático:
+ * - Plus Jakarta Sans: títulos, cabeçalhos e display geométricos limpos
+ * - Instrument Sans: corpo, menus, mensagens e rótulos de alta legibilidade
+ * - Source Code Pro: contadores, horários, códigos e atalhos (tabular-nums)
  */
 
 export const FONT_FAMILIES = {
   /** Fonte padrão de interface e leitura contínua. */
-  sans: "'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+  sans: "'Instrument Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
   /** Fonte para títulos de destaque, cabeçalhos e marca. */
   display:
-    "'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-  /** Fonte monoespaçada para códigos, hexadecimais e atalhos. */
-  mono: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+    "'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+  /** Fonte monoespaçada para códigos, horários, contadores e atalhos. */
+  mono: "'Source Code Pro', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
   /** Nome da família para consumo em React Native. */
-  nativeSans: 'DMSans',
+  nativeSans: 'InstrumentSans',
 } as const;
 
 export const FONT_SIZES = {
@@ -21,11 +23,11 @@ export const FONT_SIZES = {
   sm: 12,
   base: 13,
   md: 14,
-  lg: 16,
+  lg: 15,
   xl: 18,
-  '2xl': 22,
+  '2xl': 24,
   '3xl': 28,
-  '4xl': 36,
+  '4xl': 40,
 } as const;
 
 export const FONT_WEIGHTS = {
@@ -40,13 +42,13 @@ export const LINE_HEIGHTS = {
   none: 1,
   tight: 1.15,
   snug: 1.3,
-  normal: 1.48,
-  relaxed: 1.6,
+  normal: 1.43,
+  relaxed: 1.55,
 } as const;
 
 export const LETTER_SPACINGS = {
-  tighter: '-0.03em',
-  tight: '-0.02em',
+  tighter: '-0.02em',
+  tight: '-0.015em',
   snug: '-0.01em',
   normal: '0em',
   wide: '0.02em',
@@ -62,88 +64,84 @@ export type TextStyleToken = {
   textTransform?: 'uppercase' | 'none';
 };
 
-/**
- * Escala semântica de tipografia:
- * define hierarquia consistente entre títulos, corpo, rótulos e microtextos.
- */
 export const TEXT_STYLES = {
   display: {
     fontFamily: FONT_FAMILIES.display,
     fontSize: FONT_SIZES['4xl'],
-    fontWeight: FONT_WEIGHTS.extrabold,
-    lineHeight: 1.08,
-    letterSpacing: LETTER_SPACINGS.tighter,
+    fontWeight: FONT_WEIGHTS.bold,
+    lineHeight: 1.15,
+    letterSpacing: '-0.75px',
   },
   headingLg: {
     fontFamily: FONT_FAMILIES.display,
-    fontSize: 20,
-    fontWeight: FONT_WEIGHTS.bold,
-    lineHeight: LINE_HEIGHTS.tight,
-    letterSpacing: LETTER_SPACINGS.tight,
+    fontSize: FONT_SIZES['2xl'],
+    fontWeight: FONT_WEIGHTS.semibold,
+    lineHeight: 1.25,
+    letterSpacing: '-0.4px',
   },
   headingMd: {
     fontFamily: FONT_FAMILIES.display,
-    fontSize: FONT_SIZES.lg,
-    fontWeight: FONT_WEIGHTS.bold,
-    lineHeight: 1.25,
-    letterSpacing: '-0.015em',
+    fontSize: FONT_SIZES.xl,
+    fontWeight: FONT_WEIGHTS.semibold,
+    lineHeight: 1.33,
+    letterSpacing: '-0.2px',
   },
   headingSm: {
-    fontFamily: FONT_FAMILIES.sans,
-    fontSize: FONT_SIZES.md,
-    fontWeight: FONT_WEIGHTS.bold,
-    lineHeight: LINE_HEIGHTS.snug,
-    letterSpacing: LETTER_SPACINGS.snug,
+    fontFamily: FONT_FAMILIES.display,
+    fontSize: FONT_SIZES.lg,
+    fontWeight: FONT_WEIGHTS.semibold,
+    lineHeight: 1.33,
+    letterSpacing: '-0.1px',
   },
   body: {
     fontFamily: FONT_FAMILIES.sans,
     fontSize: FONT_SIZES.md,
     fontWeight: FONT_WEIGHTS.regular,
-    lineHeight: LINE_HEIGHTS.normal,
+    lineHeight: 1.43,
     letterSpacing: LETTER_SPACINGS.normal,
   },
   bodyMedium: {
     fontFamily: FONT_FAMILIES.sans,
     fontSize: FONT_SIZES.md,
     fontWeight: FONT_WEIGHTS.medium,
-    lineHeight: 1.44,
+    lineHeight: 1.43,
     letterSpacing: LETTER_SPACINGS.normal,
   },
   bodySm: {
     fontFamily: FONT_FAMILIES.sans,
     fontSize: FONT_SIZES.base,
     fontWeight: FONT_WEIGHTS.regular,
-    lineHeight: 1.45,
+    lineHeight: 1.38,
     letterSpacing: LETTER_SPACINGS.normal,
   },
   label: {
     fontFamily: FONT_FAMILIES.sans,
-    fontSize: FONT_SIZES.sm,
+    fontSize: FONT_SIZES.base,
     fontWeight: FONT_WEIGHTS.semibold,
-    lineHeight: LINE_HEIGHTS.snug,
-    letterSpacing: '0.005em',
+    lineHeight: 1.23,
+    letterSpacing: LETTER_SPACINGS.normal,
   },
   caption: {
     fontFamily: FONT_FAMILIES.sans,
     fontSize: FONT_SIZES.xs,
     fontWeight: FONT_WEIGHTS.medium,
-    lineHeight: 1.35,
-    letterSpacing: '0.01em',
+    lineHeight: 1.27,
+    letterSpacing: '0.2px',
   },
   overline: {
     fontFamily: FONT_FAMILIES.sans,
     fontSize: FONT_SIZES.xs,
-    fontWeight: FONT_WEIGHTS.bold,
-    lineHeight: 1.2,
+    fontWeight: FONT_WEIGHTS.semibold,
+    lineHeight: 1.27,
     letterSpacing: LETTER_SPACINGS.wider,
     textTransform: 'uppercase',
   },
   micro: {
-    fontFamily: FONT_FAMILIES.sans,
-    fontSize: FONT_SIZES['2xs'],
-    fontWeight: FONT_WEIGHTS.bold,
-    lineHeight: 1.2,
-    letterSpacing: LETTER_SPACINGS.wide,
+    fontFamily: FONT_FAMILIES.mono,
+    fontSize: FONT_SIZES.xs,
+    fontWeight: FONT_WEIGHTS.medium,
+    lineHeight: 1.27,
+    letterSpacing: LETTER_SPACINGS.normal,
   },
 } as const satisfies Record<string, TextStyleToken>;
 

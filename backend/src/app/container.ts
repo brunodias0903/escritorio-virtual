@@ -5,6 +5,7 @@ import pg from 'pg';
 import type { AppConfig } from '../config/env.js';
 import { loadMigrations, runMigrations } from '../infra/database/migrate.js';
 import {
+  MemoryAttachmentRepository,
   MemoryCalendarRepository,
   MemoryChannelRepository,
   MemoryChatRepository,
@@ -21,6 +22,7 @@ import {
   MemoryServerSettingsRepository,
 } from '../infra/persistence/memory/index.js';
 import {
+  PgAttachmentRepository,
   PgCalendarRepository,
   PgChannelRepository,
   PgChatRepository,
@@ -54,12 +56,19 @@ import { ConsoleMailer, SmtpMailer } from '../modules/auth/mailer.js';
 import type { CalendarRepository } from '../modules/calendar/calendar.repository.js';
 import { CalendarService } from '../modules/calendar/calendar.service.js';
 import { HttpGoogleCalendarClient } from '../modules/calendar/google-calendar.client.js';
+import { AttachmentService } from '../modules/chat/attachment.service.js';
+import {
+  LocalDiskAttachmentStorage,
+  MemoryAttachmentStorage,
+} from '../modules/chat/attachment.storage.js';
 import type {
+  AttachmentRepository,
   ChannelRepository,
   ChatRepository,
   ReadStateRepository,
 } from '../modules/chat/chat.repository.js';
 import { ChatService } from '../modules/chat/chat.service.js';
+import { effectiveTiersOf, type AccountTier } from '../shared/domain/index.js';
 import type { DeskRepository } from '../modules/desks/desks.repository.js';
 import { DeskService } from '../modules/desks/desks.service.js';
 import { MediaService } from '../modules/media/media.service.js';
@@ -93,6 +102,8 @@ export type AppContainer = {
   office: OfficeService;
   workspace: WorkspaceService;
   calendar: CalendarService;
+  attachments: AttachmentService;
+  resolveUserTiers: (email: string, serverId: string) => Promise<AccountTier[]>;
   cluster: Cluster;
   wsGateway: WsGateway;
   close: () => Promise<void>;
@@ -116,6 +127,7 @@ export const createContainer = async (
 
   let channels: ChannelRepository = new MemoryChannelRepository();
   let chatRepo: ChatRepository = new MemoryChatRepository();
+  let attachmentRepo: AttachmentRepository = new MemoryAttachmentRepository();
   let reads: ReadStateRepository = new MemoryReadStateRepository();
   let profiles: ProfileRepository = new MemoryProfileRepository();
   let deskRepo: DeskRepository = new MemoryDeskRepository();
@@ -157,6 +169,7 @@ export const createContainer = async (
 
     channels = new PgChannelRepository(pool);
     chatRepo = new PgChatRepository(pool);
+    attachmentRepo = new PgAttachmentRepository(pool);
     reads = new PgReadStateRepository(pool);
     profiles = new PgProfileRepository(pool);
     deskRepo = new PgDeskRepository(pool);
@@ -301,11 +314,34 @@ export const createContainer = async (
         : false,
   });
 
+  const attachmentStorage = config.uploadDir
+    ? new LocalDiskAttachmentStorage(config.uploadDir)
+    : new MemoryAttachmentStorage();
+  const attachments = new AttachmentService({
+    attachments: attachmentRepo,
+    channels,
+    storage: attachmentStorage,
+  });
+
+  const resolveUserTiers = async (
+    email: string,
+    serverId: string,
+  ): Promise<AccountTier[]> => {
+    const account = await accounts.byEmail(email);
+    const primary = account?.tier ?? 'member';
+    if (serverId !== 'default') {
+      const roles = await serverRepo.getMemberRoles?.(serverId, email);
+      if (roles) return effectiveTiersOf(roles.tier, roles.secondaryTiers);
+    }
+    return effectiveTiersOf(primary, account?.secondaryTiers);
+  };
+
   const chat = new ChatService({
     channels,
     chat: chatRepo,
     reads,
     profiles,
+    attachments: attachmentRepo,
   });
 
   const wsGateway = new WsGateway({
@@ -345,6 +381,8 @@ export const createContainer = async (
     appUrl,
     adminEmails: config.adminEmails,
     getOnlinePlayers: () => office.everyone(),
+    getServerUnread: (email, serverId, tiers) =>
+      chat.unreadSummary(email, serverId, tiers),
     onChannelsChanged: (serverId) => {
       void cluster.dispatch(instanceId, [
         {
@@ -378,6 +416,7 @@ export const createContainer = async (
     repo: calendarRepo,
     servers: serverRepo,
     accounts,
+    mailer,
     googleClient,
     tokenSecret: googleTokenSecret,
     appUrl,
@@ -392,8 +431,18 @@ export const createContainer = async (
             action: notice.action,
             eventId: notice.eventId,
             title: notice.title,
+            ...(notice.startsAt !== undefined
+              ? { startsAt: notice.startsAt }
+              : {}),
+            ...(notice.endsAt !== undefined ? { endsAt: notice.endsAt } : {}),
+            ...(notice.map !== undefined ? { map: notice.map } : {}),
+            ...(notice.areaId !== undefined ? { areaId: notice.areaId } : {}),
+            ...(notice.organizerEmail
+              ? { organizerEmail: notice.organizerEmail }
+              : {}),
             actorEmail: notice.actorEmail,
             affectedEmails: notice.affectedEmails,
+            ...(notice.newInvitees ? { newInvitees: notice.newInvitees } : {}),
             spaceName: notice.spaceName,
           },
         },
@@ -406,6 +455,20 @@ export const createContainer = async (
           serverId,
           emails: [email],
           message: { type: 'calendarChanged', action: 'synced' },
+        },
+      ]);
+    },
+    onMeetingChatMessage: (notice) => {
+      void cluster.dispatch(instanceId, [
+        {
+          to: 'all',
+          serverId: notice.serverId,
+          message: {
+            type: 'meetingChat',
+            serverId: notice.serverId,
+            eventId: notice.eventId,
+            message: notice.message,
+          },
         },
       ]);
     },
@@ -427,6 +490,8 @@ export const createContainer = async (
     office,
     workspace,
     calendar,
+    attachments,
+    resolveUserTiers,
     cluster,
     wsGateway,
     close: async () => {

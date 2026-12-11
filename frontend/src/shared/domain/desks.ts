@@ -96,7 +96,7 @@ export const DESK_ITEM_LABELS: Record<DeskItem, string> = {
   mic: 'Microfone',
   controller: 'Controle',
   globe: 'Globo',
-  coffee: 'Café',
+  coffee: 'Copo de café',
   frame: 'Quadro',
   bonsai: 'Bonsai',
   hourglass: 'Ampulheta',

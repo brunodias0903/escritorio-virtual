@@ -6,7 +6,6 @@ import {
   Globe,
   KeyRound,
   Lock,
-  LogOut,
   Mail,
   Palette,
   Pencil,
@@ -30,6 +29,10 @@ import {
   type ChatNotifyMode,
 } from '@/features/chat/model/notificationPrefsStore';
 import { LegalModal } from '@/features/legal/LegalModal';
+import {
+  useThemeStore,
+  type ThemePreference,
+} from '@/features/theme/themeStore';
 import { FaceAvatar } from '@/features/office/components/FaceAvatar';
 import {
   ACCOUNT_TIER_LABELS,
@@ -71,7 +74,7 @@ type Props = {
   initialTab?: Tab;
   onStatus?: (status: Status) => void;
   onEditAvatar: () => void;
-  onOpenThemes: () => void;
+  onOpenThemes?: () => void;
   onExit?: () => void;
   onClose: () => void;
 };
@@ -85,11 +88,12 @@ export function AccountModal({
   appearance,
   initialTab = 'profile',
   onEditAvatar,
-  onOpenThemes,
   onExit,
   onClose,
 }: Props) {
   const { locale, setLocale, t } = useI18n();
+  const themePreference = useThemeStore((s) => s.preference);
+  const setThemePreference = useThemeStore((s) => s.setPreference);
   const notifyMode = useNotificationPrefsStore((s) => s.mode);
   const setNotifyMode = useNotificationPrefsStore((s) => s.setMode);
   const [tab, setTab] = useState<Tab>(initialTab);
@@ -277,7 +281,7 @@ export function AccountModal({
   const navItems: SettingsNavItem<Tab>[] = [
     {
       id: 'profile',
-      label: 'Conta',
+      label: 'Perfil',
       icon: <User size={16} aria-hidden={true} />,
     },
     {
@@ -287,7 +291,7 @@ export function AccountModal({
     },
     {
       id: 'appearance',
-      label: 'Tema e idioma',
+      label: 'Aparência e avisos',
       icon: <Palette size={16} aria-hidden={true} />,
     },
     {
@@ -297,7 +301,7 @@ export function AccountModal({
     },
     {
       id: 'privacy',
-      label: 'Privacidade',
+      label: 'Privacidade (LGPD)',
       icon: <Lock size={16} aria-hidden={true} />,
     },
   ];
@@ -359,65 +363,37 @@ export function AccountModal({
     </SurfaceCard>
   ) : null;
 
-  const sidebarHeader = (
-    <XStack
-      alignItems="center"
-      gap="$2.5"
-      paddingHorizontal="$1.5"
-      paddingVertical="$1"
-    >
-      <FaceAvatar
-        appearance={appearance ?? defaultAppearance(session.user.email)}
-        size={34}
-      />
-      <YStack flex={1} minWidth={0}>
-        <Text
-          fontFamily="$heading"
-          fontSize="$3"
-          fontWeight="700"
-          color="$textPrimary"
-          numberOfLines={1}
-        >
-          {fullName || session.user.name}
-        </Text>
-        <Text
-          fontFamily="$body"
-          fontSize="$1"
-          color="$textMuted"
-          numberOfLines={1}
-        >
-          @{nickname || session.user.nickname}
-        </Text>
-      </YStack>
-    </XStack>
-  );
+  const sectionTitles: Record<Tab, string> = {
+    profile: 'Perfil do colaborador',
+    security: 'Segurança da conta',
+    appearance: 'Aparência e avisos',
+    accessibility: 'Acessibilidade',
+    privacy: 'Privacidade (LGPD)',
+  };
 
   const sidebarFooter = onExit ? (
-    <ActionButton
-      variant="danger"
-      size="sm"
-      fullWidth
-      icon={<LogOut size={14} aria-hidden={true} />}
-      onPress={() => {
+    <button
+      type="button"
+      className={styles.exitTextBtn}
+      onClick={() => {
         onClose();
         onExit();
       }}
     >
       Sair da conta
-    </ActionButton>
+    </button>
   ) : undefined;
 
   return (
     <>
       <ModalFrame
-        title="Configurações da conta"
-        subtitle="Gerencie seu perfil, segurança, aparência, acessibilidade e privacidade."
-        icon={<User size={18} color="var(--accent-link)" aria-hidden={true} />}
-        maxWidth={880}
+        title="Minha Conta"
+        maxWidth={860}
         height="min(660px, 86dvh)"
         maxHeight="86dvh"
         noPadding
         bodyScroll={false}
+        hideHeader
         onClose={onClose}
       >
         <SettingsShell
@@ -428,7 +404,9 @@ export function AccountModal({
             setSaved('');
           }}
           items={navItems}
-          sidebarHeader={sidebarHeader}
+          title="Minha Conta"
+          sectionTitle={sectionTitles[tab]}
+          onClose={onClose}
           sidebarFooter={sidebarFooter}
           banner={banner}
         >
@@ -1124,23 +1102,47 @@ export function AccountModal({
                       fontWeight="700"
                       color="$textPrimary"
                     >
-                      Tema da interface
+                      Aparência
                     </Text>
                     <Text fontFamily="$body" fontSize="$2" color="$textMuted">
-                      Escolha um preset e alterne entre os modos claro e escuro.
+                      Escolha entre o modo claro, escuro ou acompanhe o sistema.
                     </Text>
                   </YStack>
                 </XStack>
-                <ActionButton
-                  variant="secondary"
-                  size="sm"
-                  onPress={() => {
-                    onClose();
-                    onOpenThemes();
-                  }}
+                <XStack
+                  padding={3}
+                  borderRadius="$pill"
+                  backgroundColor="$bgControl"
+                  borderWidth={1}
+                  borderColor="$borderSubtle"
+                  gap="$1"
+                  role="group"
+                  aria-label="Modo de aparência"
                 >
-                  Escolher tema
-                </ActionButton>
+                  {(
+                    [
+                      { id: 'light', label: 'Claro' },
+                      { id: 'dark', label: 'Escuro' },
+                      { id: 'system', label: 'Sistema' },
+                    ] as const satisfies ReadonlyArray<{
+                      id: ThemePreference;
+                      label: string;
+                    }>
+                  ).map((opt) => {
+                    const selected = themePreference === opt.id;
+                    return (
+                      <ActionButton
+                        key={opt.id}
+                        size="sm"
+                        variant={selected ? 'primary' : 'ghost'}
+                        aria-pressed={selected}
+                        onPress={() => setThemePreference(opt.id)}
+                      >
+                        {opt.label}
+                      </ActionButton>
+                    );
+                  })}
+                </XStack>
               </SurfaceCard>
 
               <SurfaceCard

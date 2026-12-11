@@ -1,7 +1,10 @@
 export { MemoryLocalAccountRepository } from './account.repository.js';
 export { MemoryCalendarRepository } from './calendar.repository.js';
 export { MemoryChannelRepository } from './channel.repository.js';
-export { MemoryChatRepository } from './chat.repository.js';
+export {
+  MemoryAttachmentRepository,
+  MemoryChatRepository,
+} from './chat.repository.js';
 export { MemoryDeskRepository } from './desk.repository.js';
 export { MemoryEmailCodeRepository } from './email-code.repository.js';
 export { MemoryProfileRepository } from './profile.repository.js';

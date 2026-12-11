@@ -22,14 +22,16 @@
 .toast,
 .toastAction {
   max-width: 340px;
-  padding: 7px 12px;
-  border-radius: 12px;
-  background-color: var(--bg-bar-glass);
-  border: 1px solid var(--border-bar);
+  padding: 7px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: var(--text-sm);
   text-align: center;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--glass-specular), var(--glass-shadow);
   pointer-events: auto;
 }
 
@@ -73,17 +75,13 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
+  height: 36px;
   padding: 0 12px;
   border-radius: var(--radius-pill);
-  background: linear-gradient(
-    90deg,
-    var(--presence-strong) 0%,
-    var(--status-available) 100%
-  );
-  color: #07221d;
-  font-size: 12px;
-  font-weight: 800;
+  background-color: var(--accent);
+  color: var(--on-primary);
+  font-size: var(--text-xs);
+  font-weight: var(--font-semibold);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -92,7 +90,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background-color: #07221d;
+  background-color: var(--status-available);
 }
 
 /* --- PiP flutuante da própria câmera --- */
@@ -158,8 +156,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background-color: rgba(8, 10, 28, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  background-color: rgba(16, 18, 24, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #fafafa;
 }
 
 /* --- Pílula de ações acima da Bottom Navigation --- */
@@ -167,23 +166,47 @@
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(82px + env(safe-area-inset-bottom) + 8px);
+  bottom: calc(74px + env(safe-area-inset-bottom) + 8px);
   z-index: calc(var(--z-bar) + 3);
   pointer-events: auto;
   max-width: calc(100vw - 16px);
 }
 
+.dockRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.detachedOrb {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-specular), var(--glass-shadow);
+  transition: transform var(--motion-instant) var(--ease-standard);
+}
+
+.detachedOrb:active {
+  transform: scale(0.92);
+}
+
 .pill {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 5px 8px;
-  border-radius: 999px;
-  background-color: var(--bg-bar-glass);
-  border: 1px solid var(--border-bar);
-  box-shadow: var(--shadow-lg);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-specular), var(--glass-shadow);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
 }
 
 .btnWrap {
@@ -234,47 +257,62 @@
   background-color: var(--call-on-bg);
 }
 
+.circleNeutralOn {
+  background-color: var(--bg-surface-subtle);
+  color: var(--text-primary);
+}
+
 .circleOff {
   background-color: var(--call-off-bg);
 }
 
 .circleIdle {
-  background-color: var(--bg-control);
+  background-color: var(--bg-surface-subtle);
+}
+
+.circleGhost {
+  background-color: transparent;
 }
 
 .circleActive {
-  background-color: var(--accent-active);
+  background-color: var(--accent);
+  color: var(--on-primary);
 }
 
 .circleJoin {
-  background-color: var(--presence-strong);
+  background-color: var(--accent);
+  color: var(--on-primary);
 }
 
 .circleLeave {
-  background-color: var(--danger);
+  background: var(--glass-bg-danger);
+  border: 1px solid var(--glass-border-danger);
+  color: var(--danger-text);
 }
 
 .circleBusy {
-  opacity: 0.5;
+  opacity: 0.6;
 }
 
 .circleDisabled {
-  opacity: 0.4;
+  opacity: 0.56;
 }
 
 .emoteTray {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(100% + 8px);
+  bottom: calc(100% + 10px);
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
   border-radius: var(--radius-pill);
-  background-color: var(--bg-bar);
-  border: 1px solid var(--border-bar);
-  box-shadow: 0 12px 24px rgba(6, 8, 22, 0.55);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-specular), var(--glass-shadow);
 }
 
 .emoteBtn {

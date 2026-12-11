@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AppearanceSchema, EmoteSchema, StatusSchema } from './appearance.js';
 import { ACCOUNT_TIERS } from './auth.js';
+import { MeetingChatMessageSchema } from './calendar.js';
 import { DeskConfigSchema, DeskInfoSchema } from './desks.js';
 import { MapIdSchema } from './maps.js';
 import { PersonSchema } from './people.js';
@@ -35,11 +36,84 @@ export type Player = z.infer<typeof PlayerSchema>;
 export const DEFAULT_CHANNEL = 'geral';
 /** Canais públicos criados na primeira subida (veja as migrações). */
 export const SEED_CHANNELS = ['geral', 'projetos', 'aleatorio'] as const;
-export const CHAT_TEXT_MAX_LENGTH = 500;
+export const CHAT_TEXT_MAX_LENGTH = 4000;
 export const CHAT_HISTORY_LIMIT = 100; // mensagens carregadas por canal
+export const CHAT_MAX_ATTACHMENTS = 5;
 export const CHANNEL_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{1,29}$/;
 
+export const CHAT_CODE_LANGUAGES = [
+  'plaintext',
+  'typescript',
+  'javascript',
+  'tsx',
+  'python',
+  'sql',
+  'json',
+  'html',
+  'css',
+  'bash',
+  'go',
+  'java',
+  'csharp',
+  'rust',
+  'php',
+  'yaml',
+  'markdown',
+] as const;
+export type ChatCodeLanguage = (typeof CHAT_CODE_LANGUAGES)[number];
+
 export const ChannelIdSchema = z.string().min(1).max(520);
+
+export const ChatAttachmentKindSchema = z.enum([
+  'image',
+  'video',
+  'audio',
+  'file',
+]);
+export type ChatAttachmentKind = z.infer<typeof ChatAttachmentKindSchema>;
+
+export const ChatAttachmentSchema = z.object({
+  id: z.string(),
+  kind: ChatAttachmentKindSchema,
+  name: z.string().min(1).max(200),
+  mimeType: z.string().min(1).max(120),
+  sizeBytes: z.number().int().min(0),
+  originalSizeBytes: z.number().int().min(0).optional(),
+  url: z.string().min(1).max(500),
+  width: z.number().int().positive().optional(),
+  height: z.number().int().positive().optional(),
+  durationMs: z.number().int().min(0).optional(),
+  waveform: z.array(z.number().int().min(0).max(100)).max(48).optional(),
+});
+export type ChatAttachment = z.infer<typeof ChatAttachmentSchema>;
+
+export const ChatReactionSchema = z.object({
+  emoji: z.string().min(1).max(16),
+  users: z.array(z.string()),
+});
+export type ChatReaction = z.infer<typeof ChatReactionSchema>;
+
+export const ChatPollOptionSchema = z.object({
+  id: z.string().min(1).max(40),
+  label: z.string().trim().min(1).max(120),
+  votes: z.array(z.string()).default([]),
+});
+export type ChatPollOption = z.infer<typeof ChatPollOptionSchema>;
+
+export const ChatPollSchema = z.object({
+  question: z.string().trim().min(1).max(200),
+  multiSelect: z.boolean().default(false),
+  options: z.array(ChatPollOptionSchema).min(2).max(6),
+  closedAt: z.number().optional(),
+});
+export type ChatPoll = z.infer<typeof ChatPollSchema>;
+
+export const CreateChatPollInputSchema = z.object({
+  question: z.string().trim().min(2).max(200),
+  multiSelect: z.boolean().optional().default(false),
+  options: z.array(z.string().trim().min(1).max(120)).min(2).max(6),
+});
+export type CreateChatPollInput = z.infer<typeof CreateChatPollInputSchema>;
 
 export const ChatMessageSchema = z.object({
   id: z.string(),
@@ -55,6 +129,16 @@ export const ChatMessageSchema = z.object({
   mentions: z.array(z.string()).default([]),
   /** Só nas mensagens que abrem conversa: quantas respostas têm. */
   replyCount: z.number().int().min(0).default(0),
+  /** Anexos de imagem, vídeo, áudio ou documento. */
+  attachments: z.array(ChatAttachmentSchema).optional(),
+  /** Reações com emoji agrupadas por emoji. */
+  reactions: z.array(ChatReactionSchema).optional(),
+  /** Enquete interativa corporativa vinculada à mensagem. */
+  poll: ChatPollSchema.optional(),
+  /** Timestamp em que a mensagem foi fixada no canal/DM. */
+  pinnedAt: z.number().optional(),
+  /** E-mail de quem fixou a mensagem. */
+  pinnedBy: z.string().optional(),
   /** Timestamp da última edição da mensagem. */
   editedAt: z.number().optional(),
   /** Timestamp de exclusão ("apagar para todos"). */
@@ -94,6 +178,11 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
     channel: ChannelIdSchema,
     text: z.string(),
     threadId: z.string().max(80).optional(),
+    attachmentIds: z
+      .array(z.string().min(1).max(80))
+      .max(CHAT_MAX_ATTACHMENTS)
+      .optional(),
+    poll: CreateChatPollInputSchema.optional(),
   }),
   z.object({
     type: z.literal('editChat'),
@@ -105,6 +194,24 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('deleteChat'),
     channel: ChannelIdSchema,
     messageId: z.string().max(80),
+  }),
+  z.object({
+    type: z.literal('reactChat'),
+    channel: ChannelIdSchema,
+    messageId: z.string().max(80),
+    emoji: z.string().min(1).max(16),
+  }),
+  z.object({
+    type: z.literal('votePoll'),
+    channel: ChannelIdSchema,
+    messageId: z.string().max(80),
+    optionId: z.string().min(1).max(40),
+  }),
+  z.object({
+    type: z.literal('pinChat'),
+    channel: ChannelIdSchema,
+    messageId: z.string().max(80),
+    pinned: z.boolean(),
   }),
   z.object({
     type: z.literal('typing'),
@@ -152,6 +259,11 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('nudge'),
     email: z.string().max(254),
     source: z.enum(['desk', 'people']).optional().default('people'),
+  }),
+  /** Reação ao vivo estilo Google Meet durante uma chamada de voz/vídeo. */
+  z.object({
+    type: z.literal('callReaction'),
+    emoji: z.string().min(1).max(16),
   }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
@@ -223,15 +335,46 @@ export const ServerMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('mediaUnavailable') }),
   /** A lista de canais mudou: peça de novo com `channels`. */
   z.object({ type: z.literal('channelsChanged') }),
+  /** Atualização de mensagens não lidas em outro servidor onde o usuário é membro. */
+  z.object({
+    type: z.literal('serverUnread'),
+    serverId: z.string(),
+    unread: z.number().int().min(0),
+    mentions: z.number().int().min(0),
+  }),
   /** Eventos do calendário deste servidor mudaram: atualize a janela ativa. */
   z.object({
     type: z.literal('calendarChanged'),
-    action: z.enum(['created', 'updated', 'cancelled', 'synced']).optional(),
+    action: z
+      .enum(['created', 'updated', 'cancelled', 'synced', 'rsvp'])
+      .optional(),
     eventId: z.string().optional(),
     title: z.string().optional(),
+    startsAt: z.number().int().optional(),
+    endsAt: z.number().int().optional(),
+    map: MapIdSchema.nullable().optional(),
+    areaId: z.string().nullable().optional(),
+    organizerEmail: z.string().optional(),
     actorEmail: z.string().optional(),
     affectedEmails: z.array(z.string()).optional(),
+    newInvitees: z.array(z.string()).optional(),
     spaceName: z.string().nullable().optional(),
+  }),
+  /** Nova mensagem ou atualização de reação no chat persistido de uma reunião. */
+  z.object({
+    type: z.literal('meetingChat'),
+    serverId: z.string(),
+    eventId: z.string(),
+    message: MeetingChatMessageSchema,
+  }),
+  /** Reação flutuante estilo Google Meet em uma chamada ativa. */
+  z.object({
+    type: z.literal('callReaction'),
+    id: z.string(),
+    from: z.string(),
+    author: z.string(),
+    emoji: z.string(),
+    at: z.number().int(),
   }),
   z.object({ type: z.literal('channelOpened'), channel: ChannelInfoSchema }),
   z.object({

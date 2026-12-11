@@ -60,3 +60,32 @@ export const computeViewBox = (
     h,
   };
 };
+
+/** Limita o centro da câmera para nunca acumular deslocamento além das bordas do mapa. */
+export const clampCameraCenter = (
+  map: Size,
+  screen: Size,
+  zoom: number,
+  center: Point,
+): Point => {
+  if (screen.width <= 0 || screen.height <= 0) return center;
+  const view = computeViewBox(map, screen, zoom, center);
+  return {
+    x: view.x + view.w / 2,
+    y: view.y + view.h / 2,
+  };
+};
+
+/** Converte um deslocamento em pixels da tela para unidades do mapa SVG no viewBox atual. */
+export const screenDeltaToWorld = (
+  screenDx: number,
+  screenDy: number,
+  view: ViewBox,
+  screen: Size,
+): Point => {
+  if (screen.width <= 0 || screen.height <= 0) return { x: 0, y: 0 };
+  return {
+    x: (screenDx / screen.width) * view.w,
+    y: (screenDy / screen.height) * view.h,
+  };
+};

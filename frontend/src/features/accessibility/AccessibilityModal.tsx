@@ -179,7 +179,7 @@ export function AccessibilityModal({ initialNeeds, onSave, onClose }: Props) {
                       fontFamily="$body"
                       fontSize="$2"
                       fontWeight="600"
-                      color={active ? '#ffffff' : '$textSecondary'}
+                      color={active ? '$onPrimary' : '$textSecondary'}
                     >
                       {COLORBLIND_LABELS[mode]}
                     </Text>
@@ -224,7 +224,7 @@ export function AccessibilityModal({ initialNeeds, onSave, onClose }: Props) {
                   paddingHorizontal="$3"
                   paddingVertical="$2"
                   borderRadius="$pill"
-                  backgroundColor={active ? '$accentChip' : '$bgControl'}
+                  backgroundColor={active ? '$accent' : '$bgControl'}
                   borderColor={active ? '$accent' : '$borderSubtle'}
                   borderWidth={1}
                   cursor="pointer"
@@ -232,13 +232,17 @@ export function AccessibilityModal({ initialNeeds, onSave, onClose }: Props) {
                 >
                   <XStack alignItems="center" gap="$1.5">
                     {active ? (
-                      <Check size={12} color="#ffffff" aria-hidden={true} />
+                      <Check
+                        size={12}
+                        color="var(--on-primary)"
+                        aria-hidden={true}
+                      />
                     ) : null}
                     <Text
                       fontFamily="$body"
                       fontSize="$2"
                       fontWeight="600"
-                      color={active ? '#ffffff' : '$textSecondary'}
+                      color={active ? '$onPrimary' : '$textSecondary'}
                     >
                       {ACCESSIBILITY_NEED_LABELS[need]}
                     </Text>

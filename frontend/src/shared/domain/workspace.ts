@@ -487,6 +487,8 @@ export const WorkspaceServerSchema = z.object({
   planTier: z.enum(SERVER_PLAN_TIERS).default('starter'),
   maxMembers: z.number().int().min(1).nullable().default(null),
   maxPendingInvites: z.number().int().min(1).nullable().default(null),
+  unread: z.number().int().min(0).optional(),
+  mentions: z.number().int().min(0).optional(),
   createdAt: z.number(),
 });
 export type WorkspaceServer = z.infer<typeof WorkspaceServerSchema>;

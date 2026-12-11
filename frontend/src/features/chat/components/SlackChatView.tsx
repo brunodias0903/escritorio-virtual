@@ -1,4 +1,13 @@
-import { ArrowLeft, GripVertical, Hash, Lock } from 'lucide-react';
+import {
+  ArrowLeft,
+  GripVertical,
+  Hash,
+  Lock,
+  Pin,
+  Plus,
+  Search,
+  X,
+} from 'lucide-react';
 import {
   useEffect,
   useRef,
@@ -30,18 +39,10 @@ type Send = (message: Exclude<ClientMessage, { type: 'join' }>) => void;
 
 type Props = {
   send: Send;
-  /**
-   * Define o escopo visível:
-   * - `channels`: apenas canais do servidor (aba do ícone do servidor)
-   * - `dms`: apenas mensagens diretas (aba do botão de mensagens)
-   * - `all`: ambos (usado no shell mobile)
-   */
   section?: 'channels' | 'dms' | 'all';
-  /** Quando true, exibe em 2 colunas (lista de canais à esquerda + mensagens amplas à direita). */
   expanded?: boolean;
   userTier?: AccountTier;
   userTiers?: readonly AccountTier[];
-  /** Token da sessão (usado por administradores para reordenar canais). */
   token?: string;
   onNotify?: (text: string) => void;
 };
@@ -53,14 +54,13 @@ const isRestrictedChannel = (item: ChannelInfo): boolean =>
   (item.blockedEmails?.length ?? 0) > 0;
 
 /**
- * Chat integrado na sidebar esquerda:
- * - modo compacto: lista colapsável acima + conversa ativa abaixo;
- * - modo expandido: 2 colunas lado a lado (lista à esquerda, conversa ampla à direita).
+ * Chat integrado no painel flutuante Liquid Glass:
+ * - Controle segmentado monocromático `Canais | Mensagens` + botão `+`;
+ * - Superfície interna limpa (`--bg-surface`) com lista compacta acima do feed e composer em cápsula.
  */
 export function SlackChatView({
   send,
   section = 'all',
-  expanded = false,
   userTier = 'tester',
   userTiers,
   token,
@@ -82,11 +82,15 @@ export function SlackChatView({
   const closeThread = useChatStore((s) => s.closeThread);
   const setError = useChatStore((s) => s.setError);
 
-  const [channelsOpen, setChannelsOpen] = useState(true);
-  const [dmsOpen, setDmsOpen] = useState(true);
-  const [drawerOpen, setDrawerOpen] = useState(true);
+  const [tabOverride, setTabOverride] = useState<{
+    activeId: string | null;
+    tab: 'channels' | 'dms';
+  } | null>(null);
   const [mode, setMode] = useState<'none' | 'channel' | 'person'>('none');
   const [newChannel, setNewChannel] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [pinsOpen, setPinsOpen] = useState(false);
   const [dragChannelId, setDragChannelId] = useState<string | null>(null);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
   const [reordering, setReordering] = useState(false);
@@ -109,37 +113,68 @@ export function SlackChatView({
   const dmChannels = [...channels.filter((c) => c.kind === 'dm')].sort(
     (a, b) => lastDmAt(b.id) - lastDmAt(a.id),
   );
-  const showChannels = section === 'all' || section === 'channels';
-  const showDms = section === 'all' || section === 'dms';
 
-  const sectionChannels =
+  const activeObj = channels.find((c) => c.id === active) ?? null;
+  const activeChannelKind = activeObj?.kind ?? null;
+  const derivedScope: 'channels' | 'dms' =
+    tabOverride && tabOverride.activeId === active
+      ? tabOverride.tab
+      : activeChannelKind === 'dm'
+        ? 'dms'
+        : 'channels';
+
+  const effectiveScope: 'channels' | 'dms' =
     section === 'channels'
-      ? publicChannels
+      ? 'channels'
       : section === 'dms'
-        ? dmChannels
-        : channels;
+        ? 'dms'
+        : derivedScope;
 
-  const channel = sectionChannels.find((c) => c.id === active) ?? null;
+  const visibleList =
+    effectiveScope === 'channels' ? publicChannels : dmChannels;
+  const dmUnreadCount = dmChannels.reduce((acc, c) => acc + c.unread, 0);
+  const channelUnreadCount = publicChannels.reduce(
+    (acc, c) => acc + c.unread,
+    0,
+  );
+
+  const channel = activeObj;
   const activeId = channel?.id ?? null;
   const messages = activeId ? allMessages[activeId] : undefined;
   const title = channel ? channelTitle(channel, me) : '';
   const prefix = channel?.kind === 'dm' ? '@' : '#';
-  const rows = groupMessages(messages ?? []);
+  const pinnedMessages = (messages ?? []).filter(
+    (m) => Boolean(m.pinnedAt) && !m.deletedAt,
+  );
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const visibleMessages = normalizedSearch
+    ? (messages ?? []).filter((m) => {
+        if (m.deletedAt) return false;
+        const attNames = (m.attachments ?? []).map((a) => a.name).join(' ');
+        const pollText = m.poll
+          ? `${m.poll.question} ${m.poll.options.map((o) => o.label).join(' ')}`
+          : '';
+        return `${m.author} ${m.text} ${attNames} ${pollText}`
+          .toLowerCase()
+          .includes(normalizedSearch);
+      })
+    : (messages ?? []);
+  const rows = groupMessages(visibleMessages);
   const lastMessageId = messages?.[messages.length - 1]?.id;
   const others: Person[] = people.filter((p) => p.email !== me);
+
+  const [prevActiveId, setPrevActiveId] = useState(activeId);
+  if (prevActiveId !== activeId) {
+    setPrevActiveId(activeId);
+    setSearchOpen(false);
+    setSearchQuery('');
+    setPinsOpen(false);
+  }
 
   useEffect(() => {
     const node = listRef.current;
     if (node) node.scrollTop = node.scrollHeight;
   }, [activeId, lastMessageId, thread?.messages.length]);
-
-  const [prevChannelsLen, setPrevChannelsLen] = useState(channels.length);
-  if (channels.length !== prevChannelsLen) {
-    setPrevChannelsLen(channels.length);
-    if (channels.length === 0 && mode !== 'none') {
-      setMode('none');
-    }
-  }
 
   useEffect(() => {
     if (mode === 'none') return;
@@ -174,6 +209,15 @@ export function SlackChatView({
     const opening = mode !== next;
     setMode(opening ? next : 'none');
     if (opening && next === 'person') send({ type: 'directory' });
+  };
+
+  const handleQuickAdd = () => {
+    if (effectiveScope === 'channels' && canManageChannels) {
+      toggleCreate('channel');
+    } else {
+      setTabOverride({ activeId: active, tab: 'dms' });
+      toggleCreate('person');
+    }
   };
 
   const submitChannel = (event: FormEvent<HTMLFormElement>) => {
@@ -240,9 +284,6 @@ export function SlackChatView({
     send({ type: 'thread', threadId: rootId });
   };
 
-  const hasOuterToggle = !expanded && section === 'all';
-  const showNav = !hasOuterToggle || drawerOpen;
-
   const canSendInActive =
     !channel ||
     channel.kind !== 'public' ||
@@ -260,488 +301,563 @@ export function SlackChatView({
     : [];
 
   return (
-    <div className={`${styles.root} ${expanded ? styles.rootExpanded : ''}`}>
-      {/* Lista vertical de Canais ou DMs */}
-      <div
-        className={`${styles.navBlock} ${expanded ? styles.navBlockExpanded : ''}`}
-      >
-        {hasOuterToggle ? (
+    <div className={styles.root}>
+      {/* Controle segmentado monocromático: Canais | Mensagens + botão + */}
+      {section === 'all' ? (
+        <div className={styles.segmentedBar}>
+          <div
+            role="tablist"
+            aria-label="Navegação do chat"
+            className={styles.segmentedControl}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={effectiveScope === 'channels'}
+              className={`${styles.segmentBtn} ${effectiveScope === 'channels' ? styles.segmentBtnActive : ''}`}
+              onClick={() => {
+                setTabOverride({ activeId: active, tab: 'channels' });
+                setMode('none');
+              }}
+            >
+              <span>Canais</span>
+              {channelUnreadCount > 0 && effectiveScope !== 'channels' ? (
+                <span className={styles.segmentUnreadDot} aria-hidden="true" />
+              ) : null}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={effectiveScope === 'dms'}
+              className={`${styles.segmentBtn} ${effectiveScope === 'dms' ? styles.segmentBtnActive : ''}`}
+              onClick={() => {
+                setTabOverride({ activeId: active, tab: 'dms' });
+                setMode('none');
+              }}
+            >
+              <span>Mensagens</span>
+              {dmUnreadCount > 0 ? (
+                <span className={styles.segmentUnreadDot} aria-hidden="true" />
+              ) : null}
+            </button>
+          </div>
           <button
             type="button"
-            className={styles.navToggle}
-            onClick={() => setDrawerOpen((prev) => !prev)}
-            aria-expanded={drawerOpen}
+            className={styles.createCircleBtn}
+            aria-label={
+              effectiveScope === 'channels' && canManageChannels
+                ? 'Criar novo canal'
+                : 'Nova conversa direta'
+            }
+            title={
+              effectiveScope === 'channels' && canManageChannels
+                ? 'Criar novo canal'
+                : 'Nova conversa direta'
+            }
+            onClick={handleQuickAdd}
           >
-            <span>{drawerOpen ? '▾' : '▸'} Canais e conversas</span>
-            <span className={styles.navCount}>{sectionChannels.length}</span>
+            <Plus size={16} strokeWidth={1.75} aria-hidden={true} />
           </button>
-        ) : null}
+        </div>
+      ) : null}
 
-        {showNav ? (
-          <div
-            className={`${styles.navScroll} ${expanded ? styles.navScrollExpanded : ''}`}
-          >
-            {showChannels ? (
-              <>
-                <div className={styles.sectionHeader}>
-                  <button
-                    type="button"
-                    className={styles.sectionToggle}
-                    aria-expanded={channelsOpen}
-                    onClick={() => setChannelsOpen((prev) => !prev)}
-                  >
-                    <span>{channelsOpen ? '▾' : '▸'}</span>
-                    <span>Canais</span>
-                    <span className={styles.navCount}>
-                      {publicChannels.length}
-                    </span>
-                  </button>
-                  {canManageChannels ? (
+      {/* Superfície limpa de leitura e conversa */}
+      <div className={styles.contentSurface}>
+        <div className={styles.navBlock}>
+          <div className={styles.navScroll}>
+            {effectiveScope === 'channels' &&
+            canManageChannels &&
+            mode === 'channel' ? (
+              <form className={styles.inlineForm} onSubmit={submitChannel}>
+                <input
+                  type="text"
+                  className={styles.inlineInput}
+                  value={newChannel}
+                  onChange={(e) => setNewChannel(e.target.value)}
+                  placeholder="nome-do-canal"
+                  autoCapitalize="none"
+                  maxLength={30}
+                  autoFocus
+                  aria-label="Nome do novo canal"
+                />
+                <span className={styles.inlineHint}>
+                  Minúsculas, números e hífen. Enter cria.
+                </span>
+              </form>
+            ) : null}
+
+            {effectiveScope === 'dms' && mode === 'person' ? (
+              <div className={styles.picker}>
+                {others.length === 0 ? (
+                  <span className={styles.inlineHint}>
+                    Ninguém mais entrou ainda.
+                  </span>
+                ) : (
+                  others.map((person) => (
+                    <button
+                      key={person.email}
+                      type="button"
+                      className={styles.pickerRow}
+                      onClick={() => {
+                        send({ type: 'openDm', email: person.email });
+                        setMode('none');
+                      }}
+                    >
+                      <span className={styles.pickerName}>{person.name}</span>
+                      <span className={styles.inlineHint}>{person.email}</span>
+                    </button>
+                  ))
+                )}
+              </div>
+            ) : null}
+
+            <div
+              className={styles.list}
+              role="tablist"
+              aria-label={
+                effectiveScope === 'channels'
+                  ? 'Canais do servidor'
+                  : 'Conversas diretas'
+              }
+            >
+              {visibleList.length === 0 ? (
+                <p className={styles.emptySmall}>
+                  {effectiveScope === 'channels'
+                    ? 'Nenhum canal disponível para o seu cargo.'
+                    : 'Nenhuma DM aberta. Clique em + para iniciar.'}
+                </p>
+              ) : (
+                visibleList.map((item) => {
+                  const isActive = item.id === activeId;
+                  const bold = isActive || item.unread > 0;
+                  const isPublic = item.kind === 'public';
+                  const restricted = isPublic && isRestrictedChannel(item);
+                  const isDragging = dragChannelId === item.id;
+                  const isDropTarget = dropTargetId === item.id;
+
+                  return (
+                    <div
+                      key={item.id}
+                      draggable={isPublic && canReorder}
+                      onDragStart={(e) =>
+                        isPublic && handleDragStart(e, item.id)
+                      }
+                      onDragOver={(e) => isPublic && handleDragOver(e, item.id)}
+                      onDragLeave={() => {
+                        if (dropTargetId === item.id) setDropTargetId(null);
+                      }}
+                      onDrop={(e) => isPublic && handleDrop(e, item.id)}
+                      onDragEnd={() => {
+                        setDragChannelId(null);
+                        setDropTargetId(null);
+                      }}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setContextMenu({
+                          item,
+                          x: e.clientX,
+                          y: e.clientY,
+                        });
+                      }}
+                      className={`${styles.channelRow} ${isDragging ? styles.channelRowDragging : ''} ${isDropTarget ? styles.channelRowDropTarget : ''}`}
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        onClick={() => select(item.id)}
+                        className={`${styles.item} ${isActive ? styles.itemActive : ''}`}
+                      >
+                        {isPublic && canReorder ? (
+                          <span
+                            className={styles.dragGrip}
+                            aria-hidden="true"
+                            title="Arraste para reordenar"
+                          >
+                            <GripVertical size={12} aria-hidden={true} />
+                          </span>
+                        ) : null}
+                        <span className={isPublic ? styles.hash : styles.at}>
+                          {isPublic ? (
+                            restricted ? (
+                              <Lock size={13} aria-hidden={true} />
+                            ) : (
+                              <Hash size={13} aria-hidden={true} />
+                            )
+                          ) : (
+                            '@'
+                          )}
+                        </span>
+                        <span
+                          className={`${styles.itemLabel} ${bold ? styles.itemBold : ''}`}
+                        >
+                          {channelTitle(item, me)}
+                        </span>
+                        {item.mentions > 0 ? (
+                          <span
+                            className={`${styles.badge} ${styles.badgeMention}`}
+                          >
+                            @{item.mentions}
+                          </span>
+                        ) : item.unread > 0 ? (
+                          <span className={styles.badge}>{item.unread}</span>
+                        ) : null}
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Conversa ativa */}
+        <div className={styles.chatArea}>
+          {channel ? (
+            <>
+              <div className={styles.chatHeader}>
+                {thread ? (
+                  <>
                     <button
                       type="button"
-                      className={styles.iconAdd}
-                      aria-label="Criar novo canal"
-                      title="Criar novo canal"
-                      onClick={() => toggleCreate('channel')}
+                      onClick={closeThread}
+                      className={styles.back}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                      }}
                     >
-                      +
+                      <ArrowLeft size={14} aria-hidden={true} />
+                      <span>Voltar</span>
+                    </button>
+                    <span className={styles.chatTitle}>
+                      Thread em {prefix}
+                      {title}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <div className={styles.chatHeaderMeta}>
+                      <span className={styles.chatTitle}>
+                        {prefix}
+                        {title}
+                      </span>
+                      {channel.topic ? (
+                        <span className={styles.chatTopic}>
+                          {channel.topic}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className={styles.chatHeaderTools}>
+                      {pinnedMessages.length > 0 ? (
+                        <button
+                          type="button"
+                          className={`${styles.headerToolBtn} ${pinsOpen ? styles.headerToolBtnActive : ''}`}
+                          onClick={() => setPinsOpen((v) => !v)}
+                          aria-label="Ver mensagens fixadas"
+                          title="Mensagens fixadas"
+                        >
+                          <Pin size={13} />
+                          <span>{pinnedMessages.length}</span>
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        className={`${styles.headerToolBtn} ${searchOpen ? styles.headerToolBtnActive : ''}`}
+                        onClick={() => {
+                          setSearchOpen((v) => !v);
+                          if (searchOpen) setSearchQuery('');
+                        }}
+                        aria-label="Buscar nesta conversa"
+                        title="Buscar mensagens, códigos e arquivos"
+                      >
+                        <Search size={13} />
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {!thread && searchOpen ? (
+                <div className={styles.searchBar}>
+                  <Search size={13} aria-hidden="true" />
+                  <input
+                    type="search"
+                    className={styles.searchInput}
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Buscar texto, código ou arquivo…"
+                    aria-label="Buscar nesta conversa"
+                    autoFocus
+                  />
+                  {searchQuery ? (
+                    <button
+                      type="button"
+                      className={styles.searchClearBtn}
+                      aria-label="Limpar busca"
+                      onClick={() => setSearchQuery('')}
+                    >
+                      <X size={13} />
                     </button>
                   ) : null}
                 </div>
+              ) : null}
 
-                {canManageChannels && mode === 'channel' ? (
-                  <form className={styles.inlineForm} onSubmit={submitChannel}>
-                    <input
-                      type="text"
-                      className={styles.inlineInput}
-                      value={newChannel}
-                      onChange={(e) => setNewChannel(e.target.value)}
-                      placeholder="nome-do-canal"
-                      autoCapitalize="none"
-                      maxLength={30}
-                      autoFocus
-                      aria-label="Nome do novo canal"
-                    />
-                    <span className={styles.inlineHint}>
-                      Minúsculas, números e hífen. Enter cria.
+              {!thread && pinsOpen && pinnedMessages.length > 0 ? (
+                <div
+                  className={styles.pinnedDrawer}
+                  aria-label="Mensagens fixadas"
+                >
+                  <div className={styles.pinnedDrawerHeader}>
+                    <span>
+                      <Pin size={11} aria-hidden="true" /> Fixadas (
+                      {pinnedMessages.length})
                     </span>
-                  </form>
-                ) : null}
-
-                {channelsOpen ? (
-                  <div
-                    className={styles.list}
-                    role="tablist"
-                    aria-label="Canais do servidor"
-                  >
-                    {publicChannels.length === 0 ? (
-                      <p className={styles.emptySmall}>
-                        Nenhum canal disponível para o seu cargo.
-                      </p>
-                    ) : (
-                      publicChannels.map((item) => {
-                        const isActive = item.id === activeId;
-                        const bold = isActive || item.unread > 0;
-                        const restricted = isRestrictedChannel(item);
-                        const isDragging = dragChannelId === item.id;
-                        const isDropTarget = dropTargetId === item.id;
-                        return (
-                          <div
-                            key={item.id}
-                            draggable={canReorder}
-                            onDragStart={(e) => handleDragStart(e, item.id)}
-                            onDragOver={(e) => handleDragOver(e, item.id)}
-                            onDragLeave={() => {
-                              if (dropTargetId === item.id) {
-                                setDropTargetId(null);
-                              }
-                            }}
-                            onDrop={(e) => handleDrop(e, item.id)}
-                            onDragEnd={() => {
-                              setDragChannelId(null);
-                              setDropTargetId(null);
-                            }}
-                            onContextMenu={(e) => {
-                              e.preventDefault();
-                              setContextMenu({
-                                item,
-                                x: e.clientX,
-                                y: e.clientY,
-                              });
-                            }}
-                            className={`${styles.channelRow} ${isDragging ? styles.channelRowDragging : ''} ${isDropTarget ? styles.channelRowDropTarget : ''}`}
-                          >
-                            <button
-                              type="button"
-                              role="tab"
-                              aria-selected={isActive}
-                              onClick={() => select(item.id)}
-                              className={`${styles.item} ${isActive ? styles.itemActive : ''}`}
-                            >
-                              {canReorder ? (
-                                <span
-                                  className={styles.dragGrip}
-                                  aria-hidden="true"
-                                  title="Arraste para reordenar"
-                                >
-                                  <GripVertical size={12} aria-hidden={true} />
-                                </span>
-                              ) : null}
-                              <span
-                                className={styles.hash}
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                }}
-                              >
-                                {restricted ? (
-                                  <Lock size={13} aria-hidden={true} />
-                                ) : (
-                                  <Hash size={13} aria-hidden={true} />
-                                )}
-                              </span>
-                              <span
-                                className={`${styles.itemLabel} ${bold ? styles.itemBold : ''}`}
-                              >
-                                {channelTitle(item, me)}
-                              </span>
-                              {item.mentions > 0 ? (
-                                <span
-                                  className={`${styles.badge} ${styles.badgeMention}`}
-                                >
-                                  @{item.mentions}
-                                </span>
-                              ) : item.unread > 0 ? (
-                                <span className={styles.badge}>
-                                  {item.unread}
-                                </span>
-                              ) : null}
-                            </button>
-                          </div>
-                        );
-                      })
-                    )}
+                    <button
+                      type="button"
+                      className={styles.searchClearBtn}
+                      aria-label="Fechar mensagens fixadas"
+                      onClick={() => setPinsOpen(false)}
+                    >
+                      <X size={13} />
+                    </button>
                   </div>
-                ) : null}
-              </>
-            ) : null}
-
-            {showChannels && showDms ? (
-              <div className={styles.sectionDivider} role="separator" />
-            ) : null}
-
-            {showDms ? (
-              <>
-                <div className={styles.sectionHeader}>
-                  <button
-                    type="button"
-                    className={styles.sectionToggle}
-                    aria-expanded={dmsOpen}
-                    onClick={() => setDmsOpen((prev) => !prev)}
-                  >
-                    <span>{dmsOpen ? '▾' : '▸'}</span>
-                    <span>Conversas diretas</span>
-                    <span className={styles.navCount}>{dmChannels.length}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.iconAdd}
-                    aria-label="Nova conversa direta"
-                    title="Nova conversa direta"
-                    onClick={() => toggleCreate('person')}
-                  >
-                    +
-                  </button>
+                  {pinnedMessages.map((pm) => (
+                    <div key={pm.id} className={styles.pinnedItem}>
+                      <div className={styles.pinnedItemText}>
+                        <strong>{pm.author}:</strong>{' '}
+                        {pm.text ||
+                          pm.poll?.question ||
+                          pm.attachments?.[0]?.name ||
+                          'Anexo'}
+                      </div>
+                      <button
+                        type="button"
+                        className={styles.unpinBtn}
+                        onClick={() =>
+                          activeId &&
+                          send({
+                            type: 'pinChat',
+                            channel: activeId,
+                            messageId: pm.id,
+                            pinned: false,
+                          })
+                        }
+                      >
+                        Desafixar
+                      </button>
+                    </div>
+                  ))}
                 </div>
+              ) : null}
 
-                {mode === 'person' ? (
-                  <div className={styles.picker}>
-                    {others.length === 0 ? (
-                      <span className={styles.inlineHint}>
-                        Ninguém mais entrou ainda.
-                      </span>
-                    ) : (
-                      others.map((person) => (
-                        <button
-                          key={person.email}
-                          type="button"
-                          className={styles.pickerRow}
-                          onClick={() => {
-                            send({ type: 'openDm', email: person.email });
-                            setMode('none');
-                          }}
-                        >
-                          <span className={styles.pickerName}>
-                            {person.name}
-                          </span>
-                          <span className={styles.inlineHint}>
-                            {person.email}
-                          </span>
-                        </button>
-                      ))
-                    )}
-                  </div>
-                ) : null}
+              <div ref={listRef} className={styles.messages}>
+                {thread ? (
+                  groupMessages(thread.messages).map((row) => (
+                    <MessageRow
+                      key={row.message.id}
+                      message={row.message}
+                      showHeader={row.showHeader}
+                      me={me}
+                      token={token}
+                      serverId={activeServerId}
+                      onReact={(messageId, emoji) =>
+                        activeId &&
+                        send({
+                          type: 'reactChat',
+                          channel: activeId,
+                          messageId,
+                          emoji,
+                        })
+                      }
+                      onVotePoll={(messageId, optionId) =>
+                        activeId &&
+                        send({
+                          type: 'votePoll',
+                          channel: activeId,
+                          messageId,
+                          optionId,
+                        })
+                      }
+                      onEdit={(messageId, text) =>
+                        activeId &&
+                        send({
+                          type: 'editChat',
+                          channel: activeId,
+                          messageId,
+                          text,
+                        })
+                      }
+                      onDelete={(messageId) =>
+                        activeId &&
+                        send({
+                          type: 'deleteChat',
+                          channel: activeId,
+                          messageId,
+                        })
+                      }
+                    />
+                  ))
+                ) : rows.length === 0 ? (
+                  <p className={styles.empty}>
+                    {normalizedSearch
+                      ? `Nenhum resultado encontrado para "${searchQuery}".`
+                      : `Nenhuma mensagem em ${prefix}${title}. Comece a conversa!`}
+                  </p>
+                ) : (
+                  rows.map((row) => (
+                    <MessageRow
+                      key={row.message.id}
+                      message={row.message}
+                      showHeader={row.showHeader}
+                      me={me}
+                      token={token}
+                      serverId={activeServerId}
+                      onOpenThread={startThread}
+                      onReact={(messageId, emoji) =>
+                        activeId &&
+                        send({
+                          type: 'reactChat',
+                          channel: activeId,
+                          messageId,
+                          emoji,
+                        })
+                      }
+                      onVotePoll={(messageId, optionId) =>
+                        activeId &&
+                        send({
+                          type: 'votePoll',
+                          channel: activeId,
+                          messageId,
+                          optionId,
+                        })
+                      }
+                      onPin={(messageId, pinned) =>
+                        activeId &&
+                        send({
+                          type: 'pinChat',
+                          channel: activeId,
+                          messageId,
+                          pinned,
+                        })
+                      }
+                      onEdit={(messageId, text) =>
+                        activeId &&
+                        send({
+                          type: 'editChat',
+                          channel: activeId,
+                          messageId,
+                          text,
+                        })
+                      }
+                      onDelete={(messageId) =>
+                        activeId &&
+                        send({
+                          type: 'deleteChat',
+                          channel: activeId,
+                          messageId,
+                        })
+                      }
+                    />
+                  ))
+                )}
+              </div>
 
-                {dmsOpen ? (
-                  <div
-                    className={styles.list}
-                    role="tablist"
-                    aria-label="Conversas diretas"
-                  >
-                    {dmChannels.length === 0 ? (
-                      <p className={styles.emptySmall}>
-                        Nenhuma DM aberta. Clique em + para iniciar.
-                      </p>
-                    ) : (
-                      dmChannels.map((item) => {
-                        const isActive = item.id === activeId;
-                        const bold = isActive || item.unread > 0;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            role="tab"
-                            aria-selected={isActive}
-                            onClick={() => select(item.id)}
-                            onContextMenu={(e) => {
-                              e.preventDefault();
-                              setContextMenu({
-                                item,
-                                x: e.clientX,
-                                y: e.clientY,
-                              });
-                            }}
-                            className={`${styles.item} ${isActive ? styles.itemActive : ''}`}
-                          >
-                            <span className={styles.at}>@</span>
-                            <span
-                              className={`${styles.itemLabel} ${bold ? styles.itemBold : ''}`}
-                            >
-                              {channelTitle(item, me)}
-                            </span>
-                            {item.mentions > 0 ? (
-                              <span
-                                className={`${styles.badge} ${styles.badgeMention}`}
-                              >
-                                @{item.mentions}
-                              </span>
-                            ) : item.unread > 0 ? (
-                              <span className={styles.badge}>
-                                {item.unread}
-                              </span>
-                            ) : null}
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
-                ) : null}
-              </>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-
-      {/* Conversa ativa */}
-      <div className={styles.chatArea}>
-        {channel ? (
-          <>
-            <div className={styles.chatHeader}>
-              {thread ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={closeThread}
-                    className={styles.back}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 5,
-                    }}
-                  >
-                    <ArrowLeft size={14} aria-hidden={true} />
-                    <span>Voltar</span>
-                  </button>
-                  <span className={styles.chatTitle}>
-                    Thread em {prefix}
-                    {title}
+              {typingUsers.length > 0 ? (
+                <div
+                  className={styles.typingBar}
+                  role="status"
+                  aria-live="polite"
+                >
+                  <span>
+                    {typingUsers.length === 1
+                      ? `${typingUsers[0]} está digitando`
+                      : `${typingUsers.slice(0, 2).join(', ')} estão digitando`}
                   </span>
-                </>
-              ) : (
-                <div className={styles.chatHeaderMeta}>
-                  <span
-                    className={styles.chatTitle}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                    }}
-                  >
-                    {channel.kind === 'public' &&
-                    isRestrictedChannel(channel) ? (
-                      <Lock size={14} aria-hidden={true} />
-                    ) : channel.kind === 'public' ? (
-                      <Hash size={14} aria-hidden={true} />
-                    ) : (
-                      prefix
-                    )}
-                    <span>{title}</span>
+                  <span className={styles.typingDots} aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
                   </span>
-                  {channel.topic ? (
-                    <span className={styles.chatTopic}>{channel.topic}</span>
-                  ) : null}
                 </div>
-              )}
-            </div>
+              ) : null}
 
-            <div ref={listRef} className={styles.messages}>
-              {thread ? (
-                groupMessages(thread.messages).map((row) => (
-                  <MessageRow
-                    key={row.message.id}
-                    message={row.message}
-                    showHeader={row.showHeader}
-                    me={me}
-                    onEdit={(messageId, text) =>
-                      activeId &&
-                      send({
-                        type: 'editChat',
-                        channel: activeId,
-                        messageId,
-                        text,
-                      })
-                    }
-                    onDelete={(messageId) =>
-                      activeId &&
-                      send({
-                        type: 'deleteChat',
-                        channel: activeId,
-                        messageId,
-                      })
-                    }
-                  />
-                ))
-              ) : rows.length === 0 ? (
-                <p className={styles.empty}>
-                  Nenhuma mensagem em {prefix}
-                  {title}. Comece a conversa!
+              {error ? (
+                <p className={styles.error} role="alert">
+                  {errorMessage(error)}
                 </p>
+              ) : null}
+
+              {!canSendInActive ? (
+                <div
+                  className={styles.readOnlyNotice}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                  }}
+                >
+                  <Lock size={13} aria-hidden={true} />
+                  <span>{t('chat.readOnlyChannel', { channel: title })}</span>
+                </div>
               ) : (
-                rows.map((row) => (
-                  <MessageRow
-                    key={row.message.id}
-                    message={row.message}
-                    showHeader={row.showHeader}
-                    me={me}
-                    onOpenThread={startThread}
-                    onEdit={(messageId, text) =>
-                      activeId &&
-                      send({
-                        type: 'editChat',
-                        channel: activeId,
-                        messageId,
-                        text,
-                      })
-                    }
-                    onDelete={(messageId) =>
-                      activeId &&
-                      send({
-                        type: 'deleteChat',
-                        channel: activeId,
-                        messageId,
-                      })
-                    }
-                  />
-                ))
+                <Composer
+                  placeholder={
+                    thread
+                      ? 'Responder na thread…'
+                      : `Mensagem em ${prefix}${title}...`
+                  }
+                  channelId={activeId}
+                  serverId={activeServerId}
+                  token={token}
+                  onNotify={onNotify}
+                  onTyping={(typing) => {
+                    if (!activeId) return;
+                    send({ type: 'typing', channel: activeId, typing });
+                  }}
+                  onSend={(payload) => {
+                    if (!activeId) return;
+                    setError(null);
+                    send({
+                      type: 'chat',
+                      channel: activeId,
+                      text: payload.text,
+                      ...(thread ? { threadId: thread.rootId } : {}),
+                      ...(payload.attachmentIds?.length
+                        ? { attachmentIds: payload.attachmentIds }
+                        : {}),
+                      ...(payload.poll ? { poll: payload.poll } : {}),
+                    });
+                  }}
+                />
               )}
-            </div>
-
-            {typingUsers.length > 0 ? (
-              <div
-                className={styles.typingBar}
-                role="status"
-                aria-live="polite"
-              >
-                <span>
-                  {typingUsers.length === 1
-                    ? `${typingUsers[0]} está digitando`
-                    : `${typingUsers.slice(0, 2).join(', ')} estão digitando`}
-                </span>
-                <span className={styles.typingDots} aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
-                </span>
-              </div>
-            ) : null}
-
-            {error ? (
-              <p className={styles.error} role="alert">
-                {errorMessage(error)}
+            </>
+          ) : (
+            <div className={styles.emptyState}>
+              <p className={styles.empty}>
+                {effectiveScope === 'dms'
+                  ? 'Selecione uma conversa direta para visualizar as mensagens.'
+                  : 'Selecione um canal ou conversa direta para visualizar as mensagens.'}
               </p>
-            ) : null}
-
-            {!canSendInActive ? (
-              <div
-                className={styles.readOnlyNotice}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 6,
-                }}
-              >
-                <Lock size={13} aria-hidden={true} />
-                <span>{t('chat.readOnlyChannel', { channel: title })}</span>
-              </div>
-            ) : (
-              <Composer
-                placeholder={
-                  thread
-                    ? 'Responder na thread…'
-                    : `Mensagem em ${prefix}${title} (@ para citar)`
-                }
-                onTyping={(typing) => {
-                  if (!activeId) return;
-                  send({ type: 'typing', channel: activeId, typing });
-                }}
-                onSend={(text) => {
-                  if (!activeId) return;
-                  setError(null);
-                  send({
-                    type: 'chat',
-                    channel: activeId,
-                    text,
-                    ...(thread ? { threadId: thread.rootId } : {}),
-                  });
-                }}
-              />
-            )}
-          </>
-        ) : (
-          <div className={styles.emptyState}>
-            <p className={styles.empty}>
-              {section === 'dms'
-                ? 'Selecione uma conversa direta para visualizar as mensagens.'
-                : 'Selecione um canal ou conversa direta para visualizar as mensagens.'}
-            </p>
-            {section === 'dms' || dmChannels.length === 0 ? (
-              <button
-                type="button"
-                className={styles.emptyActionBtn}
-                onClick={() => {
-                  setDrawerOpen(true);
-                  setDmsOpen(true);
-                  toggleCreate('person');
-                }}
-              >
-                + Nova conversa direta
-              </button>
-            ) : null}
-          </div>
-        )}
+              {effectiveScope === 'dms' || dmChannels.length === 0 ? (
+                <button
+                  type="button"
+                  className={styles.emptyActionBtn}
+                  onClick={() => {
+                    setTabOverride({ activeId: active, tab: 'dms' });
+                    toggleCreate('person');
+                  }}
+                >
+                  + Nova conversa direta
+                </button>
+              ) : null}
+            </div>
+          )}
+        </div>
       </div>
+
       {contextMenu ? (
         <div
           className={styles.contextMenu}

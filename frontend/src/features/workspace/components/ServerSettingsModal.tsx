@@ -2,12 +2,11 @@ import {
   AlertCircle,
   Hash,
   Link2,
-  Settings,
   SlidersHorizontal,
   Users,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Text, XStack, YStack } from 'tamagui';
+import { Text } from 'tamagui';
 
 import { workspaceApi } from '@/app/api';
 import type {
@@ -174,59 +173,6 @@ export function ServerSettingsModal({
     },
   ];
 
-  const sidebarHeader = (
-    <XStack
-      alignItems="center"
-      gap="$2.5"
-      paddingHorizontal="$1.5"
-      paddingVertical="$1"
-    >
-      <YStack
-        width={34}
-        height={34}
-        borderRadius="$lg"
-        overflow="hidden"
-        alignItems="center"
-        justifyContent="center"
-        flexShrink={0}
-        borderWidth={1}
-        borderColor="$accentBorderSoft"
-        style={{ background: 'var(--server-gradient)' }}
-      >
-        {settings.icon ? (
-          <img
-            src={settings.icon}
-            alt={settings.name}
-            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-          />
-        ) : (
-          <Text
-            fontFamily="$heading"
-            fontSize="$4"
-            fontWeight="800"
-            color="#ffffff"
-          >
-            {(settings.name.trim()[0] ?? 'S').toUpperCase()}
-          </Text>
-        )}
-      </YStack>
-      <YStack flex={1} minWidth={0}>
-        <Text
-          fontFamily="$heading"
-          fontSize="$3"
-          fontWeight="700"
-          color="$textPrimary"
-          numberOfLines={1}
-        >
-          {settings.name || 'Escritório Virtual'}
-        </Text>
-        <Text fontFamily="$body" fontSize="$1" color="$textMuted">
-          Administração
-        </Text>
-      </YStack>
-    </XStack>
-  );
-
   const errorBanner = error ? (
     <SurfaceCard
       variant="danger"
@@ -242,28 +188,36 @@ export function ServerSettingsModal({
     </SurfaceCard>
   ) : null;
 
+  const sectionTitles: Record<Tab, string> = {
+    members: `Membros (${accounts.length})`,
+    channels: 'Canais',
+    invites: 'Convites',
+    general: 'Geral',
+  };
+
   return (
     <ModalFrame
       title={t('server.title')}
       subtitle={t('server.subtitle')}
-      icon={
-        <Settings size={18} color="var(--accent-link)" aria-hidden={true} />
-      }
-      maxWidth={920}
+      maxWidth={860}
       height="min(680px, 86dvh)"
       maxHeight="86dvh"
       noPadding
       bodyScroll={false}
+      hideHeader
       onClose={onClose}
     >
       <SettingsShell
         activeTab={tab}
+        title="Configurações do Servidor"
+        subtitle={settings.name || 'Escritório Virtual'}
+        sectionTitle={sectionTitles[tab]}
+        onClose={onClose}
         onTabChange={(next) => {
           setTab(next);
           setError('');
         }}
         items={navItems}
-        sidebarHeader={sidebarHeader}
         banner={errorBanner}
       >
         {tab === 'members' ? (

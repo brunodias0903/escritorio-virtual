@@ -24,11 +24,13 @@
 .avatar {
   width: 30px;
   height: 30px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  background-color: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
 }
 
 .avatarText {
@@ -43,18 +45,18 @@
 }
 
 .bubble {
-  max-width: 82%;
+  max-width: 84%;
   min-width: 0;
-  padding: 7px 11px;
-  border-radius: 12px 12px 12px 4px;
-  background-color: var(--bg-control);
+  padding: 8px 12px;
+  border-radius: 14px 14px 14px 4px;
+  background-color: var(--bg-surface-elevated);
   border: 1px solid var(--border-subtle);
 }
 
 .bubbleMine {
-  border-radius: 12px 12px 4px 12px;
-  background-color: var(--accent-mention-bg);
-  border-color: var(--accent-border-soft);
+  border-radius: 14px 14px 4px 14px;
+  background-color: var(--bg-surface-subtle);
+  border-color: var(--border-accent);
 }
 
 .meta {
@@ -81,6 +83,79 @@
 .editedTag {
   font-size: 10px;
   color: var(--text-muted);
+}
+
+.pinnedTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-mention-bg);
+  color: var(--accent-link);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.reactionsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.reactionPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.reactionPill:hover {
+  border-color: var(--border-accent);
+}
+
+.reactionPillActive {
+  background-color: var(--accent-mention-bg);
+  border-color: var(--accent);
+}
+
+.reactionCount {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.emojiBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 4px 6px;
+  border-radius: 10px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.emojiPickBtn {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.emojiPickBtn:hover {
+  background-color: var(--bg-hover-overlay);
 }
 
 .text {
@@ -148,9 +223,13 @@
 }
 
 .msgActionBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   font-size: 11px;
   color: var(--text-muted);
   font-weight: 600;
+  cursor: pointer;
 }
 
 .msgActionBtn:hover {
@@ -185,18 +264,18 @@
 }
 
 .editSaveBtn {
-  padding: 3px 9px;
-  border-radius: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
   background-color: var(--accent);
-  color: #ffffff;
+  color: var(--on-primary);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .editCancelBtn {
-  padding: 3px 9px;
-  border-radius: 6px;
-  background-color: var(--bg-bar);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface-subtle);
   color: var(--text-secondary);
   font-size: 11px;
   font-weight: 600;

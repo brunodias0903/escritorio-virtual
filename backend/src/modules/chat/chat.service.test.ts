@@ -530,5 +530,41 @@ describe('visibilidade, escrita por cargo e exceções individuais', () => {
     if (extraDm.ok) {
       expect(extraDm.value.id).toContain('srv-extra');
     }
+
+    // unreadSummary soma canais públicos lidos anteriormente, DMs sem read-state e fallback
+    await service.channelsFor(BIA.email, ['member'], 'default');
+    advance();
+    const sentPub = await service.send(ANA, 'geral', 'oi @bia');
+    expect(sentPub.ok).toBe(true);
+    advance();
+    const dmWithBia = await service.openDirect(ANA.email, BIA.email, 'default');
+    expect(dmWithBia.ok).toBe(true);
+    if (dmWithBia.ok) {
+      advance();
+      await service.send(ANA, dmWithBia.value.id, 'mensagem direta');
+    }
+    const summary = await service.unreadSummary(BIA.email, 'default', [
+      'member',
+    ]);
+    expect(summary.unread).toBe(2);
+    expect(summary.mentions).toBe(1);
+
+    // Canal público ainda nunca aberto em srv-extra conta apenas quando fallbackSinceByChannel é informado
+    advance();
+    const extraMsg = await service.send(ANA, 'srv-extra:geral', 'ola extra');
+    expect(extraMsg.ok).toBe(true);
+    const beforeFallback = await service.unreadSummary(BIA.email, 'srv-extra', [
+      'member',
+    ]);
+    expect(beforeFallback.unread).toBe(0);
+    if (extraMsg.ok) {
+      const withFallback = await service.unreadSummary(
+        BIA.email,
+        'srv-extra',
+        ['member'],
+        { 'srv-extra:geral': extraMsg.value.message.at - 1 },
+      );
+      expect(withFallback.unread).toBe(1);
+    }
   });
 });

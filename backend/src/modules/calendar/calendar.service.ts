@@ -2,14 +2,19 @@ import { randomUUID } from 'node:crypto';
 import {
   CALENDAR_MAX_EVENT_DURATION_MS,
   CALENDAR_MAX_RANGE_MS,
+  MEETING_CHAT_RETENTION_DAYS,
   canManageServer,
   effectiveTiersOf,
+  expandRecurringEvents,
   findActiveSpaceReservation,
   findBookableSpace,
   intervalsOverlap,
   listBookableSpaces,
   normalizeEmail,
+  normalizeRecurrence,
+  toIcsRrule,
   type ActiveSpaceReservation,
+  type AttendeeRsvpStatus,
   type BookableSpaceAvailability,
   type CalendarAvailabilityResponse,
   type CalendarEvent,
@@ -19,10 +24,14 @@ import {
   type GoogleCalendarConnectionStatus,
   type GoogleSyncResponse,
   type MapId,
+  type MeetingChatMessage,
+  type MeetingChatMessagesResponse,
+  type SendMeetingChatInput,
   type UpdateCalendarEventInput,
 } from '../../shared/domain/index.js';
 import { httpFail, ok, type HttpResult } from '../../shared/result.js';
 import type { LocalAccountRepository } from '../auth/auth.repository.js';
+import type { Mailer } from '../auth/mailer.js';
 import type { SessionClaims } from '../auth/token.js';
 import type { ServerRepository } from '../workspace/workspace.repository.js';
 import type {
@@ -57,11 +66,17 @@ const WRITE_WINDOW_MS = 60 * 1000;
 
 export type CalendarChangeNotice = {
   serverId: string;
-  action: 'created' | 'updated' | 'cancelled';
+  action: 'created' | 'updated' | 'cancelled' | 'rsvp';
   eventId: string;
   title: string;
+  startsAt?: number;
+  endsAt?: number;
+  map?: MapId | null;
+  areaId?: string | null;
+  organizerEmail?: string;
   actorEmail: string;
   affectedEmails: string[];
+  newInvitees?: string[];
   spaceName: string | null;
 };
 
@@ -77,10 +92,19 @@ export type CalendarServiceDeps = {
   repo: CalendarRepository;
   servers?: ServerRepository;
   accounts?: LocalAccountRepository;
+  mailer?: Mailer;
   googleClient: GoogleCalendarClient | null;
   tokenSecret: string;
   appUrl?: string;
   onCalendarChanged?: (notice: CalendarChangeNotice) => void;
+  /** Notifica em tempo real uma nova mensagem ou reação no chat persistido da reunião. */
+  onMeetingChatMessage?: (notice: {
+    serverId: string;
+    eventId: string;
+    message: MeetingChatMessage;
+  }) => void;
+  /** Quantidade de dias que o chat da reunião fica retido antes da limpeza automática. */
+  meetingChatRetentionDays?: number;
   /** Notifica somente o usuário quando um sync em segundo plano do Google Agenda termina. */
   onUserCalendarSynced?: (email: string, serverId: string) => void;
   /** Trata callbacks OAuth iniciados pela tela de login/cadastro ("Continuar com Google"). */
@@ -88,24 +112,108 @@ export type CalendarServiceDeps = {
   now?: () => number;
 };
 
-const enrichEvent = (stored: StoredCalendarEvent): CalendarEvent => {
+const enrichEvent = (
+  stored: StoredCalendarEvent & { occurrenceKey?: string },
+): CalendarEvent => {
   const space =
     stored.map && stored.areaId
       ? findBookableSpace(stored.map, stored.areaId)
       : undefined;
   return {
     ...stored,
+    meetingMode: stored.meetingMode ?? 'remote',
+    inPersonLocation: stored.inPersonLocation ?? null,
+    recurrence: stored.recurrence ?? null,
+    attendeeStatuses: stored.attendeeStatuses ?? {},
     spaceName: space ? `${space.name} (${space.mapName})` : null,
   };
 };
 
-const formatSpaceLocation = (
-  map: MapId | null,
-  areaId: string | null,
-): string | null => {
-  if (!map || !areaId) return null;
-  const space = findBookableSpace(map, areaId);
-  return space ? `Escritório Virtual — ${space.name} (${space.mapName})` : null;
+const formatEventLocation = (event: {
+  meetingMode?: 'remote' | 'in_person';
+  inPersonLocation?: string | null;
+  map: MapId | null;
+  areaId: string | null;
+}): string => {
+  if (event.meetingMode === 'in_person') {
+    const place = event.inPersonLocation?.trim();
+    return place ? `Presencial — ${place}` : 'Reunião Presencial';
+  }
+  if (!event.map || !event.areaId) return 'Escritório Virtual';
+  const space = findBookableSpace(event.map, event.areaId);
+  return space
+    ? `Escritório Virtual — ${space.name} (${space.mapName})`
+    : 'Escritório Virtual';
+};
+
+const formatIcsDateUtc = (ms: number): string =>
+  new Date(ms)
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d{3}Z$/, 'Z');
+
+const escapeIcsText = (value: string): string =>
+  value
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\r?\n/g, '\\n');
+
+const escapeHtml = (value: string): string =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+const formatPtBrDateTime = (ms: number): string =>
+  new Intl.DateTimeFormat('pt-BR', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+    timeZone: 'America/Sao_Paulo',
+  }).format(new Date(ms));
+
+const buildMeetingIcs = (params: {
+  eventId: string;
+  method: 'REQUEST' | 'CANCEL';
+  title: string;
+  description: string;
+  location: string;
+  startsAt: number;
+  endsAt: number;
+  organizerEmail: string;
+  attendees: readonly string[];
+  rrule?: string | null;
+  sequence?: number;
+}): string => {
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Escritorio Virtual//Calendario//PT',
+    'CALSCALE:GREGORIAN',
+    `METHOD:${params.method}`,
+    'BEGIN:VEVENT',
+    `UID:${params.eventId}@escritorio-virtual`,
+    `DTSTAMP:${formatIcsDateUtc(Date.now())}`,
+    `DTSTART:${formatIcsDateUtc(params.startsAt)}`,
+    `DTEND:${formatIcsDateUtc(params.endsAt)}`,
+    ...(params.rrule ? [params.rrule] : []),
+    `SUMMARY:${escapeIcsText(params.title)}`,
+    `LOCATION:${escapeIcsText(params.location)}`,
+    ...(params.description
+      ? [`DESCRIPTION:${escapeIcsText(params.description)}`]
+      : []),
+    `ORGANIZER:mailto:${params.organizerEmail}`,
+    ...params.attendees.map(
+      (email) =>
+        `ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${email}`,
+    ),
+    `STATUS:${params.method === 'CANCEL' ? 'CANCELLED' : 'CONFIRMED'}`,
+    `SEQUENCE:${params.sequence ?? 0}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ];
+  return `${lines.join('\r\n')}\r\n`;
 };
 
 const normalizeAttendees = (
@@ -151,14 +259,21 @@ export class CalendarService {
     this.spaceCacheRefreshInFlight.add(serverId);
     try {
       const current = this.now();
-      const events = await this.deps.repo.listEventsInRange(
+      const from = current - SPACE_CACHE_PAST_MS;
+      const to = current + SPACE_CACHE_FUTURE_MS;
+      const rawEvents = await this.deps.repo.listEventsInRange(
         serverId,
-        current - SPACE_CACHE_PAST_MS,
-        current + SPACE_CACHE_FUTURE_MS,
+        from,
+        to,
+      );
+      const expanded = expandRecurringEvents(
+        rawEvents.filter((e) => e.map !== null && e.areaId !== null),
+        from,
+        to,
       );
       this.spaceReservationCache.set(serverId, {
         fetchedAt: current,
-        events: events.filter((e) => e.map !== null && e.areaId !== null),
+        events: expanded,
       });
     } finally {
       this.spaceCacheRefreshInFlight.delete(serverId);
@@ -381,7 +496,12 @@ export class CalendarService {
       return httpFail(400, 'invalid_time_range');
     }
 
-    const events = await this.deps.repo.listEventsInRange(serverId, from, to);
+    const rawEvents = await this.deps.repo.listEventsInRange(
+      serverId,
+      from,
+      to,
+    );
+    const events = expandRecurringEvents(rawEvents, from, to);
     const spaces: BookableSpaceAvailability[] = listBookableSpaces().map(
       (space) => {
         const conflicts = events
@@ -461,8 +581,9 @@ export class CalendarService {
       void this.refreshSpaceReservations(serverId).catch(() => {});
     }
 
+    const expandedNative = expandRecurringEvents(nativeEvents, from, to);
     return ok({
-      events: nativeEvents.map(enrichEvent),
+      events: expandedNative.map(enrichEvent),
       googleEvents,
       googleConnection: this.toConnectionStatus(conn),
     });
@@ -471,7 +592,16 @@ export class CalendarService {
   async createEvent(
     claims: SessionClaims,
     serverId: string,
-    input: CreateCalendarEventInput,
+    input: Omit<
+      CreateCalendarEventInput,
+      'meetingMode' | 'inPersonLocation' | 'recurrence'
+    > &
+      Partial<
+        Pick<
+          CreateCalendarEventInput,
+          'meetingMode' | 'inPersonLocation' | 'recurrence'
+        >
+      >,
   ): Promise<HttpResult<CalendarMutationResponse>> {
     if (!(await this.isServerMember(serverId, claims.email))) {
       return httpFail(403, 'forbidden');
@@ -479,11 +609,17 @@ export class CalendarService {
     if (!this.checkWriteLimit(claims.email)) {
       return httpFail(429, 'too_many_attempts');
     }
-    if (
-      input.map &&
-      input.areaId &&
-      !findBookableSpace(input.map, input.areaId)
-    ) {
+    const meetingMode = input.meetingMode ?? 'remote';
+    const nextMap = meetingMode === 'in_person' ? null : (input.map ?? null);
+    const nextAreaId =
+      meetingMode === 'in_person' ? null : (input.areaId ?? null);
+    const nextInPersonLocation =
+      meetingMode === 'in_person'
+        ? input.inPersonLocation?.trim() || null
+        : null;
+    const nextRecurrence = normalizeRecurrence(input.recurrence);
+
+    if (nextMap && nextAreaId && !findBookableSpace(nextMap, nextAreaId)) {
       return httpFail(400, 'invalid_space');
     }
 
@@ -496,8 +632,11 @@ export class CalendarService {
       description: input.description,
       startsAt: input.startsAt,
       endsAt: input.endsAt,
-      map: input.map,
-      areaId: input.areaId,
+      meetingMode,
+      inPersonLocation: nextInPersonLocation,
+      recurrence: nextRecurrence,
+      map: nextMap,
+      areaId: nextAreaId,
       organizerEmail: claims.email,
       attendees,
       createdAt: now,
@@ -516,6 +655,7 @@ export class CalendarService {
       if (conn) {
         try {
           const accessToken = await this.resolveValidAccessToken(conn);
+          const rrule = toIcsRrule(event.recurrence);
           const mirrored = await this.deps.googleClient.createEvent(
             accessToken,
             {
@@ -523,8 +663,9 @@ export class CalendarService {
               description: event.description,
               startsAt: event.startsAt,
               endsAt: event.endsAt,
-              location: formatSpaceLocation(event.map, event.areaId),
+              location: formatEventLocation(event),
               attendees: event.attendees,
+              ...(rrule ? { recurrence: [rrule] } : {}),
             },
           );
           await this.deps.repo.setGoogleLink(
@@ -555,12 +696,21 @@ export class CalendarService {
       action: 'created',
       eventId: event.id,
       title: event.title,
+      startsAt: event.startsAt,
+      endsAt: event.endsAt,
+      map: event.map,
+      areaId: event.areaId,
+      organizerEmail: event.organizerEmail,
       actorEmail: claims.email,
       affectedEmails,
+      newInvitees: event.attendees,
       spaceName: enriched.spaceName,
     });
     if (event.googleEventId && event.attendees.length > 0) {
       this.triggerGoogleRefreshForUsers(event.attendees, serverId);
+    }
+    if (!event.googleEventId && event.attendees.length > 0) {
+      this.sendMeetingInviteEmails(event, event.attendees, 'REQUEST');
     }
     return ok({
       event: enriched,
@@ -604,9 +754,30 @@ export class CalendarService {
       return httpFail(400, 'invalid_time_range');
     }
 
-    const nextMap = input.map !== undefined ? input.map : existing.map;
+    const nextMode = input.meetingMode ?? existing.meetingMode ?? 'remote';
+    const nextMap =
+      nextMode === 'in_person'
+        ? null
+        : input.map !== undefined
+          ? input.map
+          : existing.map;
     const nextAreaId =
-      input.areaId !== undefined ? input.areaId : existing.areaId;
+      nextMode === 'in_person'
+        ? null
+        : input.areaId !== undefined
+          ? input.areaId
+          : existing.areaId;
+    const nextInPersonLocation =
+      nextMode === 'in_person'
+        ? input.inPersonLocation !== undefined
+          ? input.inPersonLocation?.trim() || null
+          : (existing.inPersonLocation ?? null)
+        : null;
+    const nextRecurrence =
+      input.recurrence !== undefined
+        ? normalizeRecurrence(input.recurrence)
+        : (existing.recurrence ?? null);
+
     if ((nextMap === null) !== (nextAreaId === null)) {
       return httpFail(400, 'invalid_space');
     }
@@ -624,6 +795,9 @@ export class CalendarService {
       description: input.description ?? existing.description,
       startsAt: nextStartsAt,
       endsAt: nextEndsAt,
+      meetingMode: nextMode,
+      inPersonLocation: nextInPersonLocation,
+      recurrence: nextRecurrence,
       map: nextMap,
       areaId: nextAreaId,
       attendees: nextAttendees,
@@ -648,13 +822,15 @@ export class CalendarService {
       if (conn) {
         try {
           const accessToken = await this.resolveValidAccessToken(conn);
+          const rrule = toIcsRrule(event.recurrence);
           const payload = {
             title: event.title,
             description: event.description,
             startsAt: event.startsAt,
             endsAt: event.endsAt,
-            location: formatSpaceLocation(event.map, event.areaId),
+            location: formatEventLocation(event),
             attendees: event.attendees,
+            recurrence: rrule ? [rrule] : [],
           };
           const mirrored = event.googleEventId
             ? await this.deps.googleClient.updateEvent(
@@ -690,17 +866,29 @@ export class CalendarService {
         ...event.attendees,
       ]),
     ];
+    const prevSet = new Set(existing.attendees);
+    const newlyAddedAttendees = event.attendees.filter((a) => !prevSet.has(a));
     this.deps.onCalendarChanged?.({
       serverId,
       action: 'updated',
       eventId: event.id,
       title: event.title,
+      startsAt: event.startsAt,
+      endsAt: event.endsAt,
+      map: event.map,
+      areaId: event.areaId,
+      organizerEmail: event.organizerEmail,
       actorEmail: claims.email,
       affectedEmails,
+      ...(newlyAddedAttendees.length > 0
+        ? { newInvitees: newlyAddedAttendees }
+        : {}),
       spaceName: enriched.spaceName,
     });
     if (event.googleEventId) {
       this.triggerGoogleRefreshForUsers(affectedEmails, serverId);
+    } else if (newlyAddedAttendees.length > 0) {
+      this.sendMeetingInviteEmails(event, newlyAddedAttendees, 'REQUEST');
     }
     return ok({
       event: enriched,
@@ -766,17 +954,159 @@ export class CalendarService {
       action: 'cancelled',
       eventId: cancelled.id,
       title: cancelled.title,
+      startsAt: cancelled.startsAt,
+      endsAt: cancelled.endsAt,
+      map: cancelled.map,
+      areaId: cancelled.areaId,
+      organizerEmail: cancelled.organizerEmail,
       actorEmail: claims.email,
       affectedEmails,
       spaceName: enriched.spaceName,
     });
     if (cancelled.googleEventId) {
       this.triggerGoogleRefreshForUsers(affectedEmails, serverId);
+    } else if (cancelled.attendees.length > 0) {
+      this.sendMeetingInviteEmails(cancelled, cancelled.attendees, 'CANCEL');
     }
     return ok({
       event: enriched,
       ...(googleSyncWarning ? { googleSyncWarning } : {}),
     });
+  }
+
+  /** Registra a resposta (Aceitar / Talvez / Recusar) de um convidado no evento. */
+  async respondToEvent(
+    claims: SessionClaims,
+    serverId: string,
+    eventId: string,
+    status: Exclude<AttendeeRsvpStatus, 'pending'>,
+  ): Promise<HttpResult<CalendarMutationResponse>> {
+    if (!(await this.isServerMember(serverId, claims.email))) {
+      return httpFail(403, 'forbidden');
+    }
+    const existing = await this.deps.repo.getEvent(eventId);
+    if (
+      !existing ||
+      existing.status !== 'active' ||
+      existing.serverId !== serverId
+    ) {
+      return httpFail(404, 'not_found');
+    }
+    const email = normalizeEmail(claims.email);
+    if (!existing.attendees.includes(email)) {
+      return httpFail(403, 'forbidden');
+    }
+    const updated = await this.deps.repo.setAttendeeRsvp(
+      eventId,
+      email,
+      status,
+      this.now(),
+    );
+    if (!updated) return httpFail(404, 'not_found');
+    const enriched = enrichEvent(updated);
+    const affectedEmails = [
+      ...new Set([updated.organizerEmail, ...updated.attendees]),
+    ];
+    this.deps.onCalendarChanged?.({
+      serverId,
+      action: 'rsvp',
+      eventId: updated.id,
+      title: updated.title,
+      startsAt: updated.startsAt,
+      endsAt: updated.endsAt,
+      map: updated.map,
+      areaId: updated.areaId,
+      organizerEmail: updated.organizerEmail,
+      actorEmail: email,
+      affectedEmails,
+      spaceName: enriched.spaceName,
+    });
+    return ok({ event: enriched });
+  }
+
+  /** Envia convites ou cancelamentos por e-mail com anexo `.ics` (aceite nativo no Gmail/Outlook/Apple Mail). */
+  private sendMeetingInviteEmails(
+    event: StoredCalendarEvent,
+    recipients: readonly string[],
+    method: 'REQUEST' | 'CANCEL',
+  ): void {
+    const mailer = this.deps.mailer;
+    if (!mailer || recipients.length === 0) return;
+    const location = formatEventLocation(event);
+    const whenStart = formatPtBrDateTime(event.startsAt);
+    const whenEnd = formatPtBrDateTime(event.endsAt);
+    const appLink = this.deps.appUrl?.trim() || '';
+    const ics = buildMeetingIcs({
+      eventId: event.id,
+      method,
+      title: event.title,
+      rrule: toIcsRrule(event.recurrence),
+      description: [
+        event.description,
+        appLink ? `Abrir no Escritório Virtual: ${appLink}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+      location,
+      startsAt: event.startsAt,
+      endsAt: event.endsAt,
+      organizerEmail: event.organizerEmail,
+      attendees: event.attendees,
+      sequence: method === 'CANCEL' ? 1 : 0,
+    });
+    const subject =
+      method === 'CANCEL'
+        ? `Reunião cancelada: ${event.title}`
+        : `Convite de reunião: ${event.title}`;
+    const text = [
+      method === 'CANCEL'
+        ? `A reunião "${event.title}" foi cancelada por ${event.organizerEmail}.`
+        : `${event.organizerEmail} convidou você para a reunião "${event.title}".`,
+      `Quando: ${whenStart} até ${whenEnd}`,
+      `Local: ${location}`,
+      event.description ? `Detalhes: ${event.description}` : '',
+      appLink ? `Acessar Escritório Virtual: ${appLink}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+    const html = `
+      <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#111315">
+        <p style="font-size:12px;letter-spacing:0.06em;text-transform:uppercase;color:#6c757d;margin:0 0 8px">Escritório Virtual · Agenda</p>
+        <h2 style="margin:0 0 12px;font-size:20px;line-height:1.3">${escapeHtml(event.title)}</h2>
+        <p style="margin:0 0 16px;color:#343a40;font-size:14px">
+          ${
+            method === 'CANCEL'
+              ? `Esta reunião foi cancelada por <strong>${escapeHtml(event.organizerEmail)}</strong>.`
+              : `<strong>${escapeHtml(event.organizerEmail)}</strong> convidou você para participar desta reunião. Você pode responder diretamente pelo seu cliente de e-mail ou no Escritório Virtual.`
+          }
+        </p>
+        <div style="background:#f4f5f7;border:1px solid #e2e5e9;border-radius:12px;padding:14px 16px;margin-bottom:16px;font-size:14px">
+          <div style="margin-bottom:6px"><strong>Quando:</strong> ${escapeHtml(whenStart)} — ${escapeHtml(whenEnd)}</div>
+          <div><strong>Local:</strong> ${escapeHtml(location)}</div>
+          ${event.description ? `<div style="margin-top:8px;color:#495057">${escapeHtml(event.description)}</div>` : ''}
+        </div>
+        ${
+          appLink
+            ? `<a href="${escapeHtml(appLink)}" style="display:inline-block;padding:10px 18px;background:#111315;color:#ffffff;text-decoration:none;border-radius:999px;font-size:14px;font-weight:600">Abrir no Escritório Virtual</a>`
+            : ''
+        }
+      </div>
+    `.trim();
+    for (const to of recipients) {
+      void mailer
+        .send({
+          to,
+          subject,
+          text,
+          html,
+          icalEvent: {
+            method,
+            content: ics,
+            filename: 'convite.ics',
+          },
+        })
+        .catch(() => {});
+    }
   }
 
   async getGoogleAuthUrl(
@@ -921,5 +1251,104 @@ export class CalendarService {
     }
     await this.deps.repo.deleteGoogleConnection(claims.email);
     return ok({ disconnected: true });
+  }
+
+  get meetingChatRetentionDays(): number {
+    return this.deps.meetingChatRetentionDays ?? MEETING_CHAT_RETENTION_DAYS;
+  }
+
+  /** Lista o histórico de chat persistido de uma reunião (expira automaticamente após N dias). */
+  async listMeetingMessages(
+    claims: SessionClaims,
+    serverId: string,
+    eventId: string,
+  ): Promise<HttpResult<MeetingChatMessagesResponse>> {
+    if (!(await this.isServerMember(serverId, claims.email))) {
+      return httpFail(403, 'forbidden');
+    }
+    const event = await this.deps.repo.getEvent(eventId);
+    if (!event || event.serverId !== serverId) {
+      return httpFail(404, 'not_found');
+    }
+    const now = this.now();
+    const messages = await this.deps.repo.listMeetingMessages(eventId, now);
+    const retentionDays = this.meetingChatRetentionDays;
+    const expiresAt =
+      messages.length > 0
+        ? Math.max(...messages.map((m) => m.expiresAt))
+        : event.endsAt + retentionDays * 24 * 60 * 60 * 1000;
+    return ok({
+      eventId,
+      retentionDays,
+      expiresAt,
+      messages,
+    });
+  }
+
+  /** Envia texto e/ou GIF no chat persistido da reunião e notifica os conectados em tempo real. */
+  async sendMeetingMessage(
+    claims: SessionClaims,
+    serverId: string,
+    eventId: string,
+    input: SendMeetingChatInput,
+  ): Promise<
+    HttpResult<{ message: MeetingChatMessage; retentionDays: number }>
+  > {
+    if (!(await this.isServerMember(serverId, claims.email))) {
+      return httpFail(403, 'forbidden');
+    }
+    const event = await this.deps.repo.getEvent(eventId);
+    if (!event || event.status !== 'active' || event.serverId !== serverId) {
+      return httpFail(404, 'not_found');
+    }
+    const now = this.now();
+    const retentionDays = this.meetingChatRetentionDays;
+    const message: MeetingChatMessage = {
+      id: randomUUID(),
+      eventId,
+      serverId,
+      authorEmail: normalizeEmail(claims.email),
+      authorName: claims.name || claims.email,
+      text: input.text.trim(),
+      gifUrl: input.gifUrl ?? null,
+      gifTitle: input.gifTitle ?? null,
+      reactions: [],
+      createdAt: now,
+      expiresAt: now + retentionDays * 24 * 60 * 60 * 1000,
+    };
+    await this.deps.repo.appendMeetingMessage(message);
+    this.deps.onMeetingChatMessage?.({ serverId, eventId, message });
+    return ok({ message, retentionDays });
+  }
+
+  /** Alterna uma reação emoji em uma mensagem do chat de texto da reunião. */
+  async reactMeetingMessage(
+    claims: SessionClaims,
+    serverId: string,
+    eventId: string,
+    messageId: string,
+    emoji: string,
+  ): Promise<HttpResult<{ message: MeetingChatMessage }>> {
+    if (!(await this.isServerMember(serverId, claims.email))) {
+      return httpFail(403, 'forbidden');
+    }
+    const event = await this.deps.repo.getEvent(eventId);
+    if (!event || event.serverId !== serverId) {
+      return httpFail(404, 'not_found');
+    }
+    const updated = await this.deps.repo.toggleMeetingMessageReaction(
+      eventId,
+      messageId,
+      emoji.trim(),
+      normalizeEmail(claims.email),
+      this.now(),
+    );
+    if (!updated) return httpFail(404, 'not_found');
+    this.deps.onMeetingChatMessage?.({
+      serverId,
+      eventId,
+      message: updated,
+    });
+    return ok({ message: updated });
   }
 }

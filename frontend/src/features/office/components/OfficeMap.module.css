@@ -1,0 +1,40 @@
+.recenterBtn {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-specular), var(--glass-shadow);
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+  font-weight: var(--font-semibold);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    transform var(--motion-instant) var(--ease-standard);
+}
+
+.recenterBtn:hover {
+  background: var(--bg-control-hover);
+}
+
+.recenterBtn:active {
+  transform: translateX(-50%) scale(0.96);
+}
+
+@media (max-width: 820px) {
+  .recenterBtn {
+    top: max(68px, calc(env(safe-area-inset-top) + 60px));
+    min-height: 40px;
+    padding: 8px 16px;
+  }
+}

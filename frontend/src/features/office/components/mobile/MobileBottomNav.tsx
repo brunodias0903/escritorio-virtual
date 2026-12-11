@@ -4,19 +4,18 @@ import {
   CalendarDays,
   Check,
   ChevronDown,
-  Compass,
   LogOut,
-  MessageSquare,
   Mic,
   MicOff,
-  Palette,
+  Moon,
   Plus,
   Settings,
-  Users,
+  Sun,
 } from 'lucide-react';
 import { useState } from 'react';
 
 import { SlackChatView } from '@/features/chat/components/SlackChatView';
+import { useThemeStore } from '@/features/theme/themeStore';
 import type { OfficeSend } from '@/pages/office/routeMessage';
 import {
   canManageServer,
@@ -64,6 +63,7 @@ type Props = {
   serverName: string;
   servers?: WorkspaceServer[];
   activeServerId?: string;
+  unreadByServer?: Record<string, { unread: number; mentions: number }>;
   onSelectServer?: (serverId: string) => void;
   onCreateOrJoinServer?: () => void;
   session: Session;
@@ -108,6 +108,7 @@ export function MobileBottomNav({
   serverName,
   servers = [],
   activeServerId = 'default',
+  unreadByServer = {},
   onSelectServer,
   onCreateOrJoinServer,
   session,
@@ -126,7 +127,6 @@ export function MobileBottomNav({
   onNudge,
   nudgeCooldowns,
   onOpenAccount,
-  onOpenTheme,
   onOpenCalendar,
   onOpenServerSettings,
   onExit,
@@ -137,6 +137,8 @@ export function MobileBottomNav({
   onToggleMic,
 }: Props) {
   const { t } = useI18n();
+  const themeMode = useThemeStore((s) => s.mode);
+  const toggleThemeMode = useThemeStore((s) => s.toggleMode);
   const [serverSheetOpen, setServerSheetOpen] = useState(false);
   const [notifyAskable, setNotifyAskable] = useState(() =>
     canRequestNotificationPermission(),
@@ -156,6 +158,11 @@ export function MobileBottomNav({
 
   const showOverlayPage = activeTab === 'chat' || activeTab === 'people';
   const activeServer = servers.find((s) => s.id === activeServerId);
+  const otherServersUnread = Object.entries(unreadByServer).reduce(
+    (acc, [srvId, counts]) =>
+      srvId === activeServerId ? acc : acc + counts.unread + counts.mentions,
+    0,
+  );
 
   const handleEnableNotifications = async () => {
     await requestNotificationPermission();
@@ -175,10 +182,18 @@ export function MobileBottomNav({
             <span
               className={styles.serverDot}
               style={{
-                backgroundColor: activeServer?.accentColor ?? 'var(--accent)',
+                backgroundColor: STATUS_COLORS[status],
               }}
             />
             <span className={styles.serverPillName}>{serverName}</span>
+            {otherServersUnread > 0 ? (
+              <span
+                className={styles.otherServerBadge}
+                aria-label={`${otherServersUnread} notificações em outros servidores`}
+              >
+                {otherServersUnread > 99 ? '99+' : otherServersUnread}
+              </span>
+            ) : null}
             <ChevronDown size={14} className={styles.serverChevron} />
           </button>
 
@@ -216,16 +231,22 @@ export function MobileBottomNav({
               </button>
             ) : null}
 
-            {onOpenTheme ? (
-              <button
-                type="button"
-                className={styles.topIconBtn}
-                aria-label="Aparência e tema"
-                onClick={onOpenTheme}
-              >
-                <Palette size={16} />
-              </button>
-            ) : null}
+            <button
+              type="button"
+              className={styles.topIconBtn}
+              aria-label={
+                themeMode === 'dark'
+                  ? 'Alternar para modo claro'
+                  : 'Alternar para modo escuro'
+              }
+              onClick={toggleThemeMode}
+            >
+              {themeMode === 'dark' ? (
+                <Sun size={16} strokeWidth={1.6} />
+              ) : (
+                <Moon size={16} strokeWidth={1.6} />
+              )}
+            </button>
           </div>
         </header>
       ) : null}
@@ -269,16 +290,22 @@ export function MobileBottomNav({
                   <CalendarDays size={16} />
                 </button>
               ) : null}
-              {onOpenTheme ? (
-                <button
-                  type="button"
-                  className={styles.iconBtn}
-                  aria-label="Aparência e tema"
-                  onClick={onOpenTheme}
-                >
-                  <Palette size={16} />
-                </button>
-              ) : null}
+              <button
+                type="button"
+                className={styles.iconBtn}
+                aria-label={
+                  themeMode === 'dark'
+                    ? 'Alternar para modo claro'
+                    : 'Alternar para modo escuro'
+                }
+                onClick={toggleThemeMode}
+              >
+                {themeMode === 'dark' ? (
+                  <Sun size={16} strokeWidth={1.6} />
+                ) : (
+                  <Moon size={16} strokeWidth={1.6} />
+                )}
+              </button>
               {canConfigureServer ? (
                 <button
                   type="button"
@@ -377,12 +404,12 @@ export function MobileBottomNav({
                 <button
                   type="button"
                   className={styles.drawerActionBtn}
+                  aria-label="Configurações do servidor"
                   onClick={() => {
                     setServerSheetOpen(false);
                     onOpenServerSettings?.();
                   }}
                 >
-                  <Settings size={14} />
                   Configurar
                 </button>
               ) : null}
@@ -399,6 +426,13 @@ export function MobileBottomNav({
                   ]
               ).map((srv) => {
                 const selected = srv.id === activeServerId;
+                const counts = !selected ? unreadByServer[srv.id] : undefined;
+                const srvBadge =
+                  counts && counts.mentions > 0
+                    ? `@${counts.mentions}`
+                    : counts && counts.unread > 0
+                      ? String(counts.unread)
+                      : undefined;
                 return (
                   <button
                     key={srv.id}
@@ -409,13 +443,15 @@ export function MobileBottomNav({
                       setServerSheetOpen(false);
                     }}
                   >
-                    <span
-                      className={styles.serverAvatar}
-                      style={{ backgroundColor: srv.accentColor }}
-                    >
-                      {srv.name.trim()[0]?.toUpperCase() ?? 'S'}
+                    <span className={styles.serverAvatar}>
+                      {srv.name.trim().slice(0, 2).toUpperCase() || 'EV'}
                     </span>
                     <span className={styles.serverRowName}>{srv.name}</span>
+                    {srvBadge ? (
+                      <span className={styles.otherServerBadge}>
+                        {srvBadge}
+                      </span>
+                    ) : null}
                     {selected ? (
                       <Check size={16} className={styles.serverCheck} />
                     ) : null}
@@ -464,33 +500,23 @@ export function MobileBottomNav({
                 }
               }}
             >
-              <span
-                className={`${styles.navIconWrap} ${isActive ? styles.navIconActive : ''}`}
-              >
-                {item.id === 'account' ? (
-                  <>
-                    <FaceAvatar appearance={myAppearance} size={22} />
-                    <span
-                      className={styles.statusDot}
-                      style={{ backgroundColor: STATUS_COLORS[status] }}
-                    />
-                  </>
-                ) : item.id === 'map' ? (
-                  <Compass size={19} strokeWidth={isActive ? 2.4 : 1.9} />
-                ) : item.id === 'chat' ? (
-                  <MessageSquare size={19} strokeWidth={isActive ? 2.4 : 1.9} />
-                ) : (
-                  <Users size={19} strokeWidth={isActive ? 2.4 : 1.9} />
-                )}
-                {badge ? (
+              {item.id === 'account' ? (
+                <span className={styles.navAvatarWrap}>
+                  <FaceAvatar appearance={myAppearance} size={20} />
                   <span
-                    className={`${styles.badge} ${item.id === 'chat' && mentions > 0 ? styles.badgeAlert : ''}`}
-                  >
-                    {badge}
-                  </span>
-                ) : null}
-              </span>
+                    className={styles.statusDot}
+                    style={{ backgroundColor: STATUS_COLORS[status] }}
+                  />
+                </span>
+              ) : null}
               <span className={styles.navLabel}>{item.label}</span>
+              {badge ? (
+                <span
+                  className={`${styles.badge} ${item.id === 'chat' && mentions > 0 ? styles.badgeAlert : ''}`}
+                >
+                  {badge}
+                </span>
+              ) : null}
             </button>
           );
         })}

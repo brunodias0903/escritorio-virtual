@@ -4,6 +4,10 @@ import { handleAuthRoutes } from '../../modules/auth/auth.http.js';
 import type { AuthService } from '../../modules/auth/auth.service.js';
 import { handleCalendarRoutes } from '../../modules/calendar/calendar.http.js';
 import type { CalendarService } from '../../modules/calendar/calendar.service.js';
+import {
+  handleChatAttachmentRequest,
+  type ChatAttachmentHttpDeps,
+} from '../../modules/chat/chat.http.js';
 import { handleWorkspaceRoutes } from '../../modules/workspace/workspace.http.js';
 import type { WorkspaceService } from '../../modules/workspace/workspace.service.js';
 
@@ -13,6 +17,7 @@ export type HttpHandlerOptions = {
   auth: AuthService;
   workspace?: WorkspaceService;
   calendar?: CalendarService;
+  chatAttachments?: ChatAttachmentHttpDeps;
   allowedOrigins: readonly string[];
   trustProxy: boolean;
   onError?: (error: unknown) => void;
@@ -76,6 +81,7 @@ export const createHttpHandler = ({
   auth,
   workspace,
   calendar,
+  chatAttachments,
   allowedOrigins,
   trustProxy,
   onError = (error) => console.error('[erro]', error),
@@ -112,6 +118,17 @@ export const createHttpHandler = ({
     }
 
     try {
+      if (
+        chatAttachments &&
+        (await handleChatAttachmentRequest(
+          chatAttachments,
+          req,
+          res,
+          parsedUrl,
+        ))
+      ) {
+        return;
+      }
       const apiReq = {
         method: req.method ?? 'GET',
         path,

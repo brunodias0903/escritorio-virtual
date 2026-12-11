@@ -357,7 +357,7 @@ export function LocalRegisterForm({
           alignSelf: 'flex-start',
           fontSize: 12.5,
           fontWeight: 600,
-          color: '#a59dff',
+          color: 'var(--text-primary)',
           cursor: 'pointer',
           padding: '2px 0',
         }}
@@ -374,8 +374,8 @@ export function LocalRegisterForm({
             gap: 10,
             padding: 12,
             borderRadius: 12,
-            background: 'rgba(255,255,255,0.04)',
-            border: '1px solid rgba(255,255,255,0.1)',
+            background: 'var(--bg-surface-elevated)',
+            border: '1px solid var(--border-subtle)',
           }}
         >
           <label
@@ -384,7 +384,7 @@ export function LocalRegisterForm({
               flexDirection: 'column',
               gap: 4,
               fontSize: 12,
-              color: 'rgba(255,255,255,0.8)',
+              color: 'var(--text-secondary)',
             }}
           >
             <span>Identidade de gênero (opcional)</span>
@@ -396,9 +396,9 @@ export function LocalRegisterForm({
               style={{
                 padding: '8px 10px',
                 borderRadius: 8,
-                background: 'rgba(18,18,34,0.85)',
-                color: '#fff',
-                border: '1px solid rgba(255,255,255,0.14)',
+                background: 'var(--bg-input)',
+                color: 'var(--text-primary)',
+                border: '1px solid var(--border-subtle)',
                 fontSize: 13,
               }}
             >
@@ -416,7 +416,7 @@ export function LocalRegisterForm({
               flexDirection: 'column',
               gap: 4,
               fontSize: 12,
-              color: 'rgba(255,255,255,0.8)',
+              color: 'var(--text-secondary)',
             }}
           >
             <span>Pronomes (opcional)</span>
@@ -430,9 +430,9 @@ export function LocalRegisterForm({
               style={{
                 padding: '8px 10px',
                 borderRadius: 8,
-                background: 'rgba(18,18,34,0.85)',
-                color: '#fff',
-                border: '1px solid rgba(255,255,255,0.14)',
+                background: 'var(--bg-input)',
+                color: 'var(--text-primary)',
+                border: '1px solid var(--border-subtle)',
                 fontSize: 13,
               }}
             >
@@ -450,7 +450,7 @@ export function LocalRegisterForm({
               flexDirection: 'column',
               gap: 6,
               fontSize: 12,
-              color: 'rgba(255,255,255,0.8)',
+              color: 'var(--text-secondary)',
             }}
           >
             <span>
@@ -473,16 +473,19 @@ export function LocalRegisterForm({
                       )
                     }
                     style={{
-                      padding: '5px 9px',
+                      padding: '5px 10px',
                       borderRadius: 999,
                       fontSize: 11.5,
+                      fontWeight: active ? 600 : 500,
                       border: active
-                        ? '1px solid #a59dff'
-                        : '1px solid rgba(255,255,255,0.16)',
+                        ? '1px solid var(--accent)'
+                        : '1px solid var(--border-subtle)',
                       background: active
-                        ? 'rgba(108,99,255,0.28)'
-                        : 'rgba(255,255,255,0.05)',
-                      color: '#fff',
+                        ? 'var(--accent)'
+                        : 'var(--bg-control)',
+                      color: active
+                        ? 'var(--on-primary)'
+                        : 'var(--text-primary)',
                       cursor: 'pointer',
                     }}
                   >

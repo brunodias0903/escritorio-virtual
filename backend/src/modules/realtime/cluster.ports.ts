@@ -18,6 +18,8 @@ export const BusEventSchema = z.object({
   emails: z.array(z.string()).optional(),
   /** Só entrega a quem está neste servidor. */
   serverId: z.string().optional(),
+  /** Entrega entre servidores para os e-mails alvo. */
+  crossServer: z.boolean().optional(),
 });
 export type BusEvent = z.infer<typeof BusEventSchema>;
 

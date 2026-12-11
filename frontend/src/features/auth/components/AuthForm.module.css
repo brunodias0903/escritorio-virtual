@@ -39,9 +39,9 @@
 .error {
   margin: 0;
   padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 154, 168, 0.28);
-  background-color: rgba(120, 32, 48, 0.35);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--danger-border);
+  background-color: var(--danger-bg);
   color: var(--danger-text);
   font-size: 13px;
   line-height: 1.4;
@@ -50,10 +50,10 @@
 .info {
   margin: 0;
   padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid rgba(154, 245, 230, 0.25);
-  background-color: rgba(20, 88, 79, 0.28);
-  color: var(--info-text);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-control);
+  color: var(--text-primary);
   font-size: 13px;
   line-height: 1.4;
 }
@@ -63,17 +63,17 @@
   flex-direction: column;
   gap: 4px;
   padding: 11px 13px;
-  border-radius: 10px;
-  border: 1px solid rgba(52, 211, 153, 0.35);
-  background: rgba(16, 185, 129, 0.14);
-  color: #d1fae5;
+  border-radius: var(--radius-lg);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.12);
+  color: var(--text-primary);
   font-size: 12.5px;
   line-height: 1.45;
 }
 
 .googleBannerTitle {
   font-weight: 700;
-  color: #6ee7b7;
+  color: var(--status-available);
   font-size: 13px;
 }
 
@@ -92,32 +92,32 @@
 }
 
 .inlineLink {
-  color: #a89eff;
+  color: var(--text-secondary);
   font-size: 13px;
   font-weight: 500;
   padding: 2px 0;
 }
 
 .inlineLink:hover {
-  color: #c8c2ff;
+  color: var(--text-primary);
   text-decoration: underline;
 }
 
 .switchText {
   margin: 0;
-  color: #a9a1cf;
+  color: var(--text-muted);
   font-size: 13px;
   text-align: center;
 }
 
 .switchLink {
-  color: #9aa4ff;
+  color: var(--text-primary);
   font-weight: 600;
   margin-left: 4px;
 }
 
 .switchLink:hover {
-  color: #c2c8ff;
+  color: var(--text-primary);
   text-decoration: underline;
 }
 

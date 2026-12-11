@@ -26,7 +26,9 @@ function SignalBars({ quality }: { quality: SignalQuality }) {
           style={{
             height,
             backgroundColor:
-              index < lit ? SIGNAL_COLORS[quality] : 'rgba(255,255,255,0.25)',
+              index < lit
+                ? SIGNAL_COLORS[quality]
+                : 'rgba(148, 163, 184, 0.55)',
           }}
         />
       ))}
@@ -135,7 +137,7 @@ export function TileButton({
       onClick={onClick}
       className={`${styles.tileButton} ${big ? styles.tileButtonBig : ''}`}
     >
-      <Icon name={icon} size={big ? 18 : 16} color="#ffffff" />
+      <Icon name={icon} size={big ? 18 : 16} color="currentColor" />
       {big ? <span className={styles.tileButtonText}>{label}</span> : null}
     </button>
   );

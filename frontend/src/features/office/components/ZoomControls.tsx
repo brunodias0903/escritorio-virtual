@@ -4,22 +4,20 @@ import { Tip } from '@/shared/ui/Tip';
 
 import styles from './ZoomControls.module.css';
 
-type Props = {
-  canZoomIn: boolean;
-  canZoomOut: boolean;
-  onZoomIn: () => void;
-  onZoomOut: () => void;
-  onOpenHelp?: () => void;
-};
-
-/** Aproximar/afastar a câmera + botão `?` de ajuda e feedback logo abaixo. */
+/** Cápsula vertical flutuante Liquid Glass: aproximar/afastar zoom + botão `?` de ajuda. */
 export function ZoomControls({
   canZoomIn,
   canZoomOut,
   onZoomIn,
   onZoomOut,
   onOpenHelp,
-}: Props) {
+}: {
+  canZoomIn: boolean;
+  canZoomOut: boolean;
+  onZoomIn: () => void;
+  onZoomOut: () => void;
+  onOpenHelp?: () => void;
+}) {
   const { t } = useI18n();
 
   return (
@@ -32,9 +30,8 @@ export function ZoomControls({
           onClick={onZoomIn}
           className={styles.button}
         >
-          <Icon name="plus" size={20} />
+          <Icon name="plus" size={17} color="currentColor" />
         </button>
-        <div className={styles.divider} />
         <button
           type="button"
           aria-label={t('zoom.out')}
@@ -42,21 +39,24 @@ export function ZoomControls({
           onClick={onZoomOut}
           className={styles.button}
         >
-          <Icon name="minus" size={20} />
+          <Icon name="minus" size={17} color="currentColor" />
         </button>
       </div>
 
       {onOpenHelp ? (
-        <Tip label={t('help.button')} placement="top-end">
-          <button
-            type="button"
-            aria-label={t('help.button')}
-            onClick={onOpenHelp}
-            className={styles.helpButton}
-          >
-            ?
-          </button>
-        </Tip>
+        <>
+          <div className={styles.divider} aria-hidden="true" />
+          <Tip label={t('help.button')} placement="top-end">
+            <button
+              type="button"
+              aria-label={t('help.button')}
+              onClick={onOpenHelp}
+              className={styles.helpButton}
+            >
+              ?
+            </button>
+          </Tip>
+        </>
       ) : null}
     </div>
   );

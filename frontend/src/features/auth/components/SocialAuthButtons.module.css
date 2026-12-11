@@ -16,11 +16,11 @@
 .line {
   flex: 1;
   height: 1px;
-  background: rgba(154, 140, 214, 0.2);
+  background: var(--border-subtle);
 }
 
 .label {
-  color: #a9a1cf;
+  color: var(--text-muted);
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
@@ -41,33 +41,33 @@
   width: 100%;
   min-height: 44px;
   padding: 10px 14px;
-  border-radius: 10px;
-  border: 1px solid rgba(139, 114, 218, 0.24);
-  background-color: rgba(45, 29, 86, 0.55);
-  color: #dcd6f7;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-control);
+  color: var(--text-primary);
   font-size: 14px;
   font-weight: 600;
-  opacity: 0.58;
+  opacity: 0.65;
   cursor: not-allowed;
   transition:
-    opacity 0.15s ease,
-    border-color 0.15s ease,
-    background-color 0.15s ease;
+    opacity var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    background-color var(--motion-fast) var(--ease-standard);
 }
 
 .socialBtn:hover {
-  opacity: 0.72;
-  border-color: rgba(139, 114, 218, 0.4);
-  background-color: rgba(54, 35, 102, 0.65);
+  opacity: 0.8;
+  border-color: var(--border-accent);
+  background-color: var(--bg-control-hover);
 }
 
 .notice {
   margin: 0;
   padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid rgba(154, 245, 230, 0.25);
-  background-color: rgba(20, 88, 79, 0.28);
-  color: var(--info-text);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-control);
+  color: var(--text-secondary);
   font-size: 13px;
   line-height: 1.4;
   text-align: center;

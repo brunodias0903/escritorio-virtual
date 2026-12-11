@@ -1,7 +1,6 @@
 import { X } from 'lucide-react';
 
 import {
-  ACCOUNT_TIER_COLORS,
   ACCOUNT_TIER_LABELS,
   PERSON_STATUS_LABELS,
   defaultAppearance,
@@ -38,6 +37,7 @@ function Action({
   icon,
   label,
   text,
+  primary = false,
   disabled = false,
   onClick,
   onMouseEnter,
@@ -46,6 +46,7 @@ function Action({
   icon: IconName;
   label: string;
   text: string;
+  primary?: boolean;
   disabled?: boolean;
   onClick: () => void;
   onMouseEnter?: () => void;
@@ -59,13 +60,9 @@ function Action({
       onClick={onClick}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
-      className={styles.action}
+      className={`${styles.action} ${primary ? styles.actionPrimary : ''}`}
     >
-      <Icon
-        name={icon}
-        size={16}
-        color={disabled ? 'var(--text-disabled)' : 'var(--text-primary)'}
-      />
+      <Icon name={icon} size={13} color="currentColor" />
       <span className={styles.actionText}>{text}</span>
     </button>
   );
@@ -96,7 +93,9 @@ function Row({
     .join(' · ');
 
   return (
-    <div className={`${styles.row} ${offline ? styles.rowOffline : ''}`}>
+    <div
+      className={`${styles.row} ${self ? styles.rowSelf : ''} ${offline ? styles.rowOffline : ''}`}
+    >
       <div className={styles.person}>
         <div className={styles.avatarWrap}>
           <FaceAvatar
@@ -109,30 +108,20 @@ function Row({
           />
         </div>
         <div className={styles.info}>
-          <span className={styles.name}>
-            {self ? `${person.name} (você)` : person.name}
-          </span>
-          {person.tier ? (
-            <div className={styles.roles}>
-              <span
-                className={styles.primaryRole}
-                style={{
-                  borderColor: `${ACCOUNT_TIER_COLORS[person.tier]}66`,
-                  backgroundColor: `${ACCOUNT_TIER_COLORS[person.tier]}22`,
-                }}
-              >
-                <span
-                  className={styles.roleDot}
-                  style={{ backgroundColor: ACCOUNT_TIER_COLORS[person.tier] }}
-                />
+          <div className={styles.nameRow}>
+            <span className={styles.name}>
+              {self ? `${person.name} (você)` : person.name}
+            </span>
+            {person.tier ? (
+              <span className={styles.primaryRole}>
                 {ACCOUNT_TIER_LABELS[person.tier]}
               </span>
+            ) : null}
+          </div>
+          {(person.secondaryTiers?.length ?? 0) > 0 ? (
+            <div className={styles.roles}>
               {(person.secondaryTiers ?? []).map((sec) => (
                 <span key={sec} className={styles.secondaryRole}>
-                  <span
-                    className={styles.roleDot}
-                    style={{ backgroundColor: ACCOUNT_TIER_COLORS[sec] }}
-                  />
                   {ACCOUNT_TIER_LABELS[sec]}
                 </span>
               ))}
@@ -148,6 +137,7 @@ function Row({
       <div className={styles.actions}>
         <Action
           icon="desk"
+          primary={self && Boolean(desk)}
           label={
             desk
               ? self
@@ -177,9 +167,7 @@ function Row({
                 ? `Aguarde ${nudgeCooldownSec}s para cutucar ${person.name} novamente`
                 : `Cutucar ${person.name}`
             }
-            text={
-              nudgeCooldownSec > 0 ? `Aguarde ${nudgeCooldownSec}s` : 'Cutucar'
-            }
+            text={nudgeCooldownSec > 0 ? `${nudgeCooldownSec}s` : 'Cutucar'}
             disabled={nudgeCooldownSec > 0}
             onClick={() => onNudge(person.email)}
           />
@@ -190,8 +178,7 @@ function Row({
 }
 
 /**
- * Pessoas, no mesmo lugar do chat: eu no topo, uma linha, e os outros
- * (online primeiro). A busca acha pelo nome, nickname, e-mail ou cargo.
+ * Pessoas, em superfície limpa e legível dentro do painel flutuante Liquid Glass.
  */
 export function PeoplePanel({
   me,
@@ -223,12 +210,12 @@ export function PeoplePanel({
         </div>
       ) : null}
       <div className={styles.search}>
-        <Icon name="search" size={16} color="#8888aa" />
+        <Icon name="search" size={15} color="var(--text-muted)" />
         <input
           type="search"
           value={query}
           onChange={(event) => onQuery(event.target.value)}
-          placeholder="Buscar por nome, nickname, e-mail ou cargo"
+          placeholder="Buscar por nome, @nickname ou cargo"
           className={styles.searchInput}
           autoCapitalize="none"
           autoCorrect="off"
@@ -255,7 +242,6 @@ export function PeoplePanel({
             onMessage={onMessage}
           />
         ) : null}
-        <div className={styles.divider} />
         {others.length === 0 ? (
           <p className={styles.empty}>
             {query ? 'Ninguém encontrado.' : 'Ninguém mais por aqui ainda.'}

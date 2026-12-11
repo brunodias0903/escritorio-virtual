@@ -1,15 +1,32 @@
 import type {
+  AttendeeRsvpStatus,
   CalendarEvent,
+  CalendarRecurrence,
   GoogleCalendarEvent,
   MapId,
+  MeetingChatMessage,
+  MeetingMode,
 } from '../../shared/domain/index.js';
 
-export type StoredCalendarEvent = Omit<CalendarEvent, 'spaceName'>;
+export type StoredCalendarEvent = Omit<
+  CalendarEvent,
+  'spaceName' | 'occurrenceKey'
+>;
 
 export type CreateEventRecord = Omit<
   StoredCalendarEvent,
-  'status' | 'googleEventId' | 'googleHtmlLink'
+  | 'status'
+  | 'googleEventId'
+  | 'googleHtmlLink'
+  | 'attendeeStatuses'
+  | 'meetingMode'
+  | 'inPersonLocation'
+  | 'recurrence'
 > & {
+  meetingMode?: MeetingMode;
+  inPersonLocation?: string | null;
+  recurrence?: CalendarRecurrence | null;
+  attendeeStatuses?: Record<string, AttendeeRsvpStatus>;
   googleEventId?: string | null;
   googleHtmlLink?: string | null;
 };
@@ -19,6 +36,9 @@ export type UpdateEventRecord = {
   description: string;
   startsAt: number;
   endsAt: number;
+  meetingMode: MeetingMode;
+  inPersonLocation: string | null;
+  recurrence: CalendarRecurrence | null;
   map: MapId | null;
   areaId: string | null;
   attendees: string[];
@@ -88,6 +108,14 @@ export interface CalendarRepository {
     updatedAt: number,
   ): Promise<StoredCalendarEvent | null>;
 
+  /** Registra a resposta (aceito / talvez / recusado) de um convidado no evento. */
+  setAttendeeRsvp(
+    eventId: string,
+    email: string,
+    status: AttendeeRsvpStatus,
+    updatedAt: number,
+  ): Promise<StoredCalendarEvent | null>;
+
   // --- Conexão e cache do Google Agenda por usuário ---
 
   getGoogleConnection(
@@ -118,4 +146,23 @@ export interface CalendarRepository {
     from: number,
     to: number,
   ): Promise<GoogleCalendarEvent[]>;
+
+  // --- Chat persistido da reunião (com expiração automática) ---
+
+  listMeetingMessages(
+    eventId: string,
+    nowMs: number,
+  ): Promise<MeetingChatMessage[]>;
+
+  appendMeetingMessage(message: MeetingChatMessage): Promise<void>;
+
+  toggleMeetingMessageReaction(
+    eventId: string,
+    messageId: string,
+    emoji: string,
+    email: string,
+    nowMs: number,
+  ): Promise<MeetingChatMessage | null>;
+
+  pruneExpiredMeetingMessages(nowMs: number): Promise<number>;
 }

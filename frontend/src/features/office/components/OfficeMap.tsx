@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { Crosshair } from 'lucide-react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type MutableRefObject,
+} from 'react';
 
 import { ReservedSpaceBalloon } from '@/features/calendar/components/ReservedSpaceBalloon';
 import { DeskBalloon } from '@/features/desks/components/DeskBalloon';
@@ -20,12 +28,23 @@ import {
   type DeskInfo,
   type MapDef,
   type Person,
+  type Point,
 } from '@/shared/domain';
 
-import { computeViewBox, type Size } from '../model/camera';
+import {
+  clampCameraCenter,
+  computeViewBox,
+  screenDeltaToWorld,
+  type Size,
+} from '../model/camera';
 import type { RenderPlayer, WorldSnapshot } from '../model/officeWorld';
 import { MapLayer, type ReservedAreaState } from './MapLayer';
-import { PixelAvatar, type SeatedPose } from './PixelAvatar';
+import styles from './OfficeMap.module.css';
+import {
+  AvatarBadgeOverlay,
+  PixelAvatar,
+  type SeatedPose,
+} from './PixelAvatar';
 
 /**
  * Detecta se o jogador está exatamente na cadeira de uma mesa de trabalho ou em
@@ -142,6 +161,10 @@ type Props = {
   inCall?: boolean;
   /** Mesa para focar suavemente com a câmera (ex.: hover no botão "Ir até a mesa"). */
   previewDeskId?: string | null;
+  /** Ref onde o mapa registra seu handler de pan livre (2 dedos no touchpad / 1 dedo no celular). */
+  panHandlerRef?: MutableRefObject<
+    ((screenDx: number, screenDy: number) => void) | null
+  >;
   pendingDeskAction?: {
     deskId: string;
     action: 'adopt' | 'release' | 'lock';
@@ -176,6 +199,7 @@ export function OfficeMap({
   isAdmin,
   inCall = false,
   previewDeskId = null,
+  panHandlerRef,
   pendingDeskAction = null,
   onAdoptDesk,
   onSitDesk,
@@ -224,20 +248,123 @@ export function OfficeMap({
   const me = snapshot.players.find((p) => p.id === snapshot.meId);
   const activeDeskId = me ? callZoneId(map, me) : null;
 
+  const [freePanCenter, setFreePanCenter] = useState<Point | null>(null);
+  const [isMousePanning, setIsMousePanning] = useState(false);
+  const dragStateRef = useRef<{
+    lastX: number;
+    lastY: number;
+    startX: number;
+    startY: number;
+    active: boolean;
+  } | null>(null);
+  const suppressNextClickRef = useRef(false);
+
   const previewTarget = previewDeskId
     ? map.desks.find((d) => d.id === previewDeskId)
     : undefined;
-  const targetCenter = previewTarget
+  const followTarget = previewTarget
     ? {
         x: previewTarget.x + previewTarget.w / 2,
         y: previewTarget.y + previewTarget.h / 2,
       }
     : (me ?? { x: map.width / 2, y: map.height / 2 });
+  const targetCenter =
+    !previewTarget && freePanCenter ? freePanCenter : followTarget;
 
   const [camCenter, setCamCenter] = useState(targetCenter);
   const camCenterRef = useRef(targetCenter);
+  const panCtxRef = useRef({ map, viewport, zoom });
+  useEffect(() => {
+    panCtxRef.current = { map, viewport, zoom };
+  }, [map, viewport, zoom]);
+
+  // Quando o personagem se move (teclado, joystick ou ir até mesa/sala), libera a câmera livre
+  // e a animação suave abaixo volta a centralizar no personagem.
+  const prevMeRef = useRef<{ map: string; x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!me) return;
+    const prev = prevMeRef.current;
+    if (!prev) {
+      prevMeRef.current = { map: snapshot.map, x: me.x, y: me.y };
+      return;
+    }
+    if (prev.map !== snapshot.map) {
+      prevMeRef.current = { map: snapshot.map, x: me.x, y: me.y };
+      setFreePanCenter(null);
+      const snap = { x: me.x, y: me.y };
+      camCenterRef.current = snap;
+      setCamCenter(snap);
+      return;
+    }
+    if (prev.x !== me.x || prev.y !== me.y) {
+      prevMeRef.current = { map: snapshot.map, x: me.x, y: me.y };
+      setFreePanCenter((cur) => (cur ? null : cur));
+    }
+  }, [snapshot.map, me?.x, me?.y, me]);
+
+  const panByScreenDelta = useCallback((screenDx: number, screenDy: number) => {
+    const { map: m, viewport: vp, zoom: z } = panCtxRef.current;
+    if (vp.width <= 0 || vp.height <= 0) return;
+    const cur = camCenterRef.current;
+    const curView = computeViewBox(m, vp, z, cur);
+    const delta = screenDeltaToWorld(screenDx, screenDy, curView, vp);
+    if (delta.x === 0 && delta.y === 0) return;
+    const clamped = clampCameraCenter(m, vp, z, {
+      x: cur.x + delta.x,
+      y: cur.y + delta.y,
+    });
+    camCenterRef.current = clamped;
+    setCamCenter(clamped);
+    setFreePanCenter(clamped);
+  }, []);
 
   useEffect(() => {
+    if (!panHandlerRef) return;
+    panHandlerRef.current = panByScreenDelta;
+    return () => {
+      if (panHandlerRef.current === panByScreenDelta) {
+        panHandlerRef.current = null;
+      }
+    };
+  }, [panHandlerRef, panByScreenDelta]);
+
+  // Suporta arrastar o mapa livremente com o botão esquerdo do mouse (sem mover o personagem).
+  useEffect(() => {
+    const onWindowMouseMove = (event: globalThis.MouseEvent) => {
+      const drag = dragStateRef.current;
+      if (!drag) return;
+      const dx = event.clientX - drag.lastX;
+      const dy = event.clientY - drag.lastY;
+      if (!drag.active) {
+        if (
+          Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) <
+          5
+        ) {
+          return;
+        }
+        drag.active = true;
+        suppressNextClickRef.current = true;
+        setIsMousePanning(true);
+      }
+      drag.lastX = event.clientX;
+      drag.lastY = event.clientY;
+      panByScreenDelta(-dx, -dy);
+    };
+    const onWindowMouseUp = () => {
+      if (!dragStateRef.current) return;
+      dragStateRef.current = null;
+      setIsMousePanning(false);
+    };
+    window.addEventListener('mousemove', onWindowMouseMove);
+    window.addEventListener('mouseup', onWindowMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', onWindowMouseMove);
+      window.removeEventListener('mouseup', onWindowMouseUp);
+    };
+  }, [panByScreenDelta]);
+
+  useEffect(() => {
+    if (freePanCenter && !previewTarget) return;
     const tgt = { x: targetCenter.x, y: targetCenter.y };
     let raf = 0;
     const step = () => {
@@ -251,14 +378,14 @@ export function OfficeMap({
         }
         return;
       }
-      const next = { x: cur.x + dx * 0.2, y: cur.y + dy * 0.2 };
+      const next = { x: cur.x + dx * 0.16, y: cur.y + dy * 0.16 };
       camCenterRef.current = next;
       setCamCenter(next);
       raf = window.requestAnimationFrame(step);
     };
     raf = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(raf);
-  }, [targetCenter.x, targetCenter.y]);
+  }, [targetCenter.x, targetCenter.y, freePanCenter, previewTarget]);
 
   const enterDesk = (deskId: string) => {
     if (leaveTimerRef.current !== null) {
@@ -464,6 +591,23 @@ export function OfficeMap({
   const ghost = movingDeskId ? ghostTile : null;
   const ghostValid = ghost ? isPlacementValid(ghost.col, ghost.row) : false;
 
+  const handleMouseDown = (event: MouseEvent<SVGSVGElement>) => {
+    if (movingDeskId || event.button !== 0) return;
+    if (
+      event.target instanceof Element &&
+      event.target.closest('button, a, [role="button"]')
+    ) {
+      return;
+    }
+    dragStateRef.current = {
+      startX: event.clientX,
+      startY: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
+      active: false,
+    };
+  };
+
   const handleMouseMove = (event: MouseEvent<SVGSVGElement>) => {
     if (!movingDeskId) return;
     const next = tileFromPointer(event);
@@ -473,6 +617,10 @@ export function OfficeMap({
   };
 
   const handleClick = (event: MouseEvent<SVGSVGElement>) => {
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
     if (!movingDeskId) {
       if (hoveredDeskId) collapseDesk(hoveredDeskId);
       if (hoveredAreaId) setHoveredAreaId(null);
@@ -484,6 +632,14 @@ export function OfficeMap({
     onPlaceDesk(target.col, target.row);
     setGhostTile(null);
   };
+
+  const sortedPlayers = [...snapshot.players].sort((a, b) => a.y - b.y);
+  const showRecenterPill = Boolean(
+    freePanCenter &&
+    me &&
+    !previewTarget &&
+    Math.hypot(freePanCenter.x - me.x, freePanCenter.y - me.y) > 40,
+  );
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
@@ -502,8 +658,11 @@ export function OfficeMap({
             ? ghostValid
               ? 'pointer'
               : 'not-allowed'
-            : undefined,
+            : isMousePanning
+              ? 'grabbing'
+              : 'grab',
         }}
+        onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseLeave={movingDeskId ? () => setGhostTile(null) : undefined}
         onClick={handleClick}
@@ -518,18 +677,29 @@ export function OfficeMap({
           onHoverArea={movingDeskId ? undefined : handleMapHoverArea}
           onTapArea={movingDeskId ? undefined : handleMapTapArea}
         />
-        {[...snapshot.players]
-          .sort((a, b) => a.y - b.y)
-          .map((player) => (
-            <PixelAvatar
-              key={player.id}
-              player={player}
-              isMe={player.id === snapshot.meId}
-              speaking={speakingSet.has(player.id)}
-              seated={resolveSeatedPose(map, desks, player)}
-              time={time}
-            />
-          ))}
+        {/* Pass 1: corpos dos avatares ordenados em profundidade Y */}
+        {sortedPlayers.map((player) => (
+          <PixelAvatar
+            key={player.id}
+            player={player}
+            isMe={player.id === snapshot.meId}
+            speaking={speakingSet.has(player.id)}
+            seated={resolveSeatedPose(map, desks, player)}
+            time={time}
+            showOverlay={false}
+          />
+        ))}
+        {/* Pass 2: balões contextuais sutis (nome curto + status + emote) acima dos corpos, mas sempre abaixo dos menus HTML */}
+        {sortedPlayers.map((player) => (
+          <AvatarBadgeOverlay
+            key={`badge-${player.id}`}
+            player={player}
+            isMe={player.id === snapshot.meId}
+            speaking={speakingSet.has(player.id)}
+            seated={resolveSeatedPose(map, desks, player)}
+            time={time}
+          />
+        ))}
         {ghost ? (
           <g style={{ pointerEvents: 'none' }}>
             {/* Prévia do tampo da mesa (3x1) */}
@@ -758,6 +928,18 @@ export function OfficeMap({
               : undefined
           }
         />
+      ) : null}
+
+      {showRecenterPill ? (
+        <button
+          type="button"
+          className={styles.recenterBtn}
+          aria-label="Centralizar câmera no seu personagem"
+          onClick={() => setFreePanCenter(null)}
+        >
+          <Crosshair size={14} aria-hidden="true" />
+          Centralizar em você
+        </button>
       ) : null}
     </div>
   );

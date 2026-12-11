@@ -35,7 +35,7 @@ export function ToggleSwitch({
       flexShrink={0}
     >
       <Switch.Thumb
-        backgroundColor="#ffffff"
+        backgroundColor={checked ? '$onPrimary' : '$textPrimary'}
         width={18}
         height={18}
         borderRadius="$pill"

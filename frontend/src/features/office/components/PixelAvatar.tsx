@@ -1,5 +1,6 @@
 import { STATUS_LABELS, type Status } from '@/shared/domain';
 
+import { formatAvatarShortName } from '../model/avatarName';
 import type { RenderPlayer } from '../model/officeWorld';
 import {
   buildSprite,
@@ -12,12 +13,12 @@ import {
 const SPRITE_SCALE = 2;
 
 const STATUS_COLORS: Record<Status, string> = {
-  available: '#31e0c1',
-  meeting: '#8b5cf6',
-  busy: '#ff6b81',
-  coffee: '#e07a4b',
-  lunch: '#f39c12',
-  away: '#f1c40f',
+  available: '#34d399',
+  meeting: '#a78bfa',
+  busy: '#f87171',
+  coffee: '#fb923c',
+  lunch: '#fbbf24',
+  away: '#94a3b8',
 };
 
 /** Duração de cada pose do passo, em ms: parado, pé esquerdo, parado, pé direito. */
@@ -47,6 +48,8 @@ type Props = {
   seated?: SeatedPose | null;
   /** Relógio do jogo, em ms. Faz as pernas alternarem enquanto anda. */
   time: number;
+  /** Quando false, omite o balão de nome/emote (para renderizar em camada própria acima de todos os corpos). */
+  showOverlay?: boolean;
 };
 
 /** Ícone pequeno de alto-falante (ondas de som) sobre a cabeça do avatar. */
@@ -84,12 +87,101 @@ function SpeakerGlyph({
   );
 }
 
+export function AvatarBadgeOverlay({
+  player,
+  isMe,
+  speaking = false,
+  seated = null,
+  time,
+}: Omit<Props, 'showOverlay'>) {
+  const isSitting = Boolean(
+    seated &&
+    !player.moving &&
+    (seated.chairColor !== undefined ||
+      seated.offsetX !== undefined ||
+      seated.offsetY !== undefined),
+  );
+  const sitDx = isSitting && seated?.offsetX ? seated.offsetX : 0;
+  const sitDy = isSitting && seated?.offsetY ? seated.offsetY : 0;
+  const top = 16 - SPRITE_H * SPRITE_SCALE + sitDy;
+  const pulse = Math.floor(time / 240) % 2 === 0;
+  const displayName = isMe ? 'Você' : formatAvatarShortName(player.name);
+  const extraSpeakerW = speaking ? 13 : 0;
+  const labelWidth = Math.max(
+    38,
+    Math.round(displayName.length * 4.9 + 18 + extraSpeakerW),
+  );
+  const labelHeight = 14;
+  const labelY = -labelHeight + 2;
+
+  return (
+    <g
+      transform={`translate(${player.x + sitDx}, ${player.y})`}
+      style={{ pointerEvents: 'none' }}
+    >
+      {/* Balão sutil com bolinha de status à esquerda + nome curto ("Bruno D." ou "Você"). */}
+      <g transform={`translate(0, ${top - LABEL_GAP + 2})`}>
+        <rect
+          x={-labelWidth / 2}
+          y={labelY}
+          width={labelWidth}
+          height={labelHeight}
+          rx={7}
+          fill="rgba(16, 18, 26, 0.72)"
+          stroke={
+            speaking
+              ? '#34d399'
+              : isMe
+                ? 'rgba(255, 255, 255, 0.28)'
+                : 'rgba(255, 255, 255, 0.14)'
+          }
+          strokeWidth={speaking ? 1.15 : 0.75}
+        />
+        <circle
+          cx={-labelWidth / 2 + 7.5}
+          cy={labelY + labelHeight / 2}
+          r={2.7}
+          fill={STATUS_COLORS[player.status]}
+        />
+        <text
+          x={-labelWidth / 2 + 13}
+          y={labelY + labelHeight / 2 + 2.8}
+          fontSize={8.2}
+          fontWeight={600}
+          fill="rgba(255, 255, 255, 0.94)"
+          textAnchor="start"
+          aria-label={`${isMe ? 'Você' : player.name}: ${STATUS_LABELS[player.status]}`}
+        >
+          {displayName}
+        </text>
+        {speaking ? (
+          <SpeakerGlyph
+            x={labelWidth / 2 - 9}
+            y={labelY + labelHeight / 2}
+            pulse={pulse}
+          />
+        ) : null}
+      </g>
+
+      {player.emote ? (
+        <g transform={`translate(0, ${top - LABEL_GAP - 18})`}>
+          <rect x={-13} y={-15} width={26} height={22} rx={7} fill="#ffffff" />
+          <text x={0} y={1} fontSize={14} textAnchor="middle">
+            {player.emote}
+          </text>
+        </g>
+      ) : null}
+    </g>
+  );
+}
+
 export function PixelAvatar({
   player,
   isMe,
   speaking = false,
   seated = null,
   time,
+  showOverlay = true,
 }: Props) {
   const isSitting = Boolean(
     seated &&
@@ -115,15 +207,6 @@ export function PixelAvatar({
   const sitDy = isSitting && seated?.offsetY ? seated.offsetY : 0;
   // Os pés ficam na base do quadradinho (16 px abaixo do centro); quando sentado, encaixa no assento da cadeira.
   const top = 16 - SPRITE_H * SPRITE_SCALE + sitDy;
-  const pulse = Math.floor(time / 240) % 2 === 0;
-
-  const extraSpeakerW = speaking ? 14 : 0;
-  const labelWidth = Math.max(
-    44,
-    player.name.length * 5.6 + 24 + extraSpeakerW,
-  );
-  const labelHeight = 17;
-  const labelY = -labelHeight + 3;
 
   return (
     <g
@@ -326,81 +409,15 @@ export function PixelAvatar({
         </g>
       ) : null}
 
-      {/* Para o próprio avatar: mostra um selo compacto de alto-falante quando está falando. */}
-      {isMe && speaking ? (
-        <g transform={`translate(0, ${top - LABEL_GAP})`}>
-          <rect
-            x={-13}
-            y={-14}
-            width={26}
-            height={16}
-            rx={8}
-            fill="#0f1430"
-            fillOpacity={0.92}
-            stroke="#31e0c1"
-            strokeWidth={1.2}
+      {showOverlay ? (
+        <g transform={`translate(${-(player.x + sitDx)}, ${-player.y})`}>
+          <AvatarBadgeOverlay
+            player={player}
+            isMe={isMe}
+            speaking={speaking}
+            seated={seated}
+            time={time}
           />
-          <polygon points="-3,2 3,2 0,5.5" fill="#0f1430" fillOpacity={0.92} />
-          <SpeakerGlyph x={-1} y={-6} pulse={pulse} />
-        </g>
-      ) : null}
-
-      {/* Balãozinho moderno com o nome, status e indicador de alto-falante sobre os outros avatares. */}
-      {!isMe ? (
-        <g transform={`translate(0, ${top - LABEL_GAP})`}>
-          <rect
-            x={-labelWidth / 2}
-            y={labelY}
-            width={labelWidth}
-            height={labelHeight}
-            rx={8.5}
-            fill="#0f1430"
-            fillOpacity={0.9}
-            stroke={speaking ? '#31e0c1' : 'rgba(170, 178, 230, 0.35)'}
-            strokeWidth={speaking ? 1.3 : 1}
-          />
-          <polygon
-            points="-3.5,3 3.5,3 0,6.5"
-            fill="#0f1430"
-            fillOpacity={0.9}
-          />
-          <circle
-            cx={-labelWidth / 2 + 9}
-            cy={labelY + labelHeight / 2}
-            r={3.2}
-            fill={STATUS_COLORS[player.status]}
-            stroke="#0f1430"
-            strokeWidth={1}
-          />
-          <text
-            x={speaking ? -2 : 4}
-            y={labelY + labelHeight / 2 + 3.2}
-            fontSize={9}
-            fontWeight={600}
-            fill="#ffffff"
-            textAnchor="middle"
-            aria-label={`${player.name}: ${STATUS_LABELS[player.status]}`}
-          >
-            {player.name}
-          </text>
-          {speaking ? (
-            <SpeakerGlyph
-              x={labelWidth / 2 - 11}
-              y={labelY + labelHeight / 2}
-              pulse={pulse}
-            />
-          ) : null}
-        </g>
-      ) : null}
-
-      {player.emote ? (
-        <g
-          transform={`translate(0, ${top - (isMe ? (speaking ? LABEL_GAP + 22 : LABEL_GAP) : LABEL_GAP + 24)})`}
-        >
-          <rect x={-14} y={-16} width={28} height={24} rx={8} fill="#ffffff" />
-          <text x={0} y={2} fontSize={16} textAnchor="middle">
-            {player.emote}
-          </text>
         </g>
       ) : null}
     </g>

@@ -3,6 +3,7 @@ import {
   ACCOUNT_TIERS,
   CHANNEL_NAME_PATTERN,
   CHAT_HISTORY_LIMIT,
+  CHAT_MAX_ATTACHMENTS,
   CHAT_TEXT_MAX_LENGTH,
   canViewChannel,
   canWriteInChannel,
@@ -14,14 +15,19 @@ import {
   type AccountTier,
   type ChannelAccess,
   type ChannelInfo,
+  type ChatAttachment,
   type ChatMessage,
+  type ChatPoll,
+  type CreateChatPollInput,
 } from '../../shared/domain/index.js';
 import { fail, ok, type Result } from '../../shared/result.js';
 import type {
   Profile,
   ProfileRepository,
 } from '../office/profile.repository.js';
+import { recordToPublicAttachment } from './attachment.service.js';
 import type {
+  AttachmentRepository,
   ChannelRepository,
   ChannelRow,
   ChatRepository,
@@ -45,6 +51,7 @@ type Deps = {
   chat: ChatRepository;
   reads: ReadStateRepository;
   profiles: ProfileRepository;
+  attachments?: AttachmentRepository;
   now?: () => number;
   newId?: () => string;
 };
@@ -136,6 +143,45 @@ export class ChatService {
     );
   }
 
+  /** Resumo de mensagens não lidas e menções de um usuário em um servidor (sem alterar read-state). */
+  async unreadSummary(
+    email: string,
+    serverId = 'default',
+    tiers?: readonly AccountTier[],
+    fallbackSinceByChannel?: Readonly<Record<string, number>>,
+  ): Promise<{ unread: number; mentions: number }> {
+    const [publicRows, directRows, reads] = await Promise.all([
+      this.deps.channels.listPublic(serverId),
+      this.deps.channels.listDirect(email, serverId),
+      this.deps.reads.all(email),
+    ]);
+    const visiblePublic = publicRows.filter(
+      (c) => !c.archived && (!tiers || canViewChannel(c, tiers, email)),
+    );
+    const rows = [...visiblePublic, ...directRows];
+    let unread = 0;
+    let mentions = 0;
+    await Promise.all(
+      rows.map(async (row) => {
+        const readAt = reads.get(row.id);
+        const fallback = fallbackSinceByChannel?.[row.id];
+        const since =
+          readAt !== undefined
+            ? readAt
+            : fallback !== undefined
+              ? fallback
+              : row.kind === 'dm'
+                ? 0
+                : undefined;
+        if (since === undefined) return;
+        const counts = await this.deps.chat.countSince(row.id, since, email);
+        unread += counts.unread;
+        mentions += counts.mentions;
+      }),
+    );
+    return { unread, mentions };
+  }
+
   /** As últimas mensagens de cada canal que a pessoa vê. */
   async history(
     email: string,
@@ -159,6 +205,10 @@ export class ChatService {
     channelId: string,
     rawText: string,
     threadId?: string,
+    options?: {
+      attachmentIds?: readonly string[];
+      poll?: CreateChatPollInput;
+    },
   ): Promise<
     Result<{
       message: ChatMessage;
@@ -171,7 +221,12 @@ export class ChatService {
     }>
   > {
     const text = rawText.trim().slice(0, CHAT_TEXT_MAX_LENGTH);
-    if (!text) return fail('empty');
+    const requestedIds = [...new Set(options?.attachmentIds ?? [])].slice(
+      0,
+      CHAT_MAX_ATTACHMENTS,
+    );
+    const hasRichContent = requestedIds.length > 0 || Boolean(options?.poll);
+    if (!text && !hasRichContent) return fail('empty');
 
     const at = this.now();
     const last = this.lastSentAt.get(sender.email);
@@ -203,19 +258,52 @@ export class ChatService {
       }
     }
 
-    const mod = this.moderator.evaluate(sender.email, text, at);
-    if (!mod.allowed) return fail(mod.code);
-    const cleanText = mod.text;
+    let cleanText = text;
+    let modWarning: string | undefined;
+    if (text) {
+      const mod = this.moderator.evaluate(sender.email, text, at);
+      if (!mod.allowed) return fail(mod.code);
+      cleanText = mod.text;
+      modWarning = mod.warning;
+    }
+
+    let attachments: ChatAttachment[] = [];
+    if (requestedIds.length > 0) {
+      if (!this.deps.attachments) return fail('not_found');
+      const records = await this.deps.attachments.listByIds(requestedIds);
+      const valid = records.filter(
+        (rec) =>
+          rec.channelId === channelId &&
+          rec.uploaderEmail === sender.email &&
+          rec.messageId === null,
+      );
+      if (valid.length === 0 && !cleanText && !options?.poll) {
+        return fail('not_found');
+      }
+      attachments = valid.map(recordToPublicAttachment);
+    }
+
+    const poll: ChatPoll | undefined = options?.poll
+      ? {
+          question: options.poll.question.trim(),
+          multiSelect: Boolean(options.poll.multiSelect),
+          options: options.poll.options.map((label, idx) => ({
+            id: `opt-${idx + 1}`,
+            label: label.trim(),
+            votes: [],
+          })),
+        }
+      : undefined;
+
     this.lastSentAt.set(sender.email, at);
 
     const members = dmMembers(channel.id);
-    const mentions = await this.resolveMentions(
-      cleanText,
-      sender.email,
-      members,
-    );
+    const mentions = cleanText
+      ? await this.resolveMentions(cleanText, sender.email, members)
+      : [];
+    const messageId = this.newId();
     const message: ChatMessage = {
-      id: this.newId(),
+      id: messageId,
       channel: channelId,
       authorId: sender.email,
       author: sender.name,
@@ -225,8 +313,16 @@ export class ChatService {
       ...(threadId ? { threadId } : {}),
       mentions,
       replyCount: 0,
+      ...(attachments.length > 0 ? { attachments } : {}),
+      ...(poll ? { poll } : {}),
     };
     await this.deps.chat.save(message);
+    if (attachments.length > 0 && this.deps.attachments) {
+      await this.deps.attachments.bindToMessage(
+        attachments.map((a) => a.id),
+        messageId,
+      );
+    }
     await this.deps.reads.set(sender.email, channelId, at);
 
     const isRestrictedPublic =
@@ -248,7 +344,7 @@ export class ChatService {
             },
           }
         : {}),
-      ...(mod.warning ? { warning: mod.warning } : {}),
+      ...(modWarning ? { warning: modWarning } : {}),
     });
   }
 
@@ -435,6 +531,10 @@ export class ChatService {
     const updated = await this.deps.chat.updateMessage?.(messageId, {
       text: '',
       mentions: [],
+      attachments: [],
+      poll: null,
+      pinnedAt: null,
+      pinnedBy: null,
       deletedAt: this.now(),
     });
     if (!updated) return fail('not_found');
@@ -447,6 +547,224 @@ export class ChatService {
         !ACCOUNT_TIERS.every((t) => channel.viewTiers!.includes(t))) ||
         (channel.blockedEmails?.length ?? 0) > 0);
 
+    return ok({
+      message: updated,
+      ...(members ? { emails: [...members] } : {}),
+      ...(isRestrictedPublic
+        ? {
+            restrictedAccess: {
+              viewTiers: channel.viewTiers,
+              allowedEmails: channel.allowedEmails,
+              blockedEmails: channel.blockedEmails,
+            },
+          }
+        : {}),
+    });
+  }
+
+  /** Alterna uma reação com emoji do usuário na mensagem. */
+  async toggleReaction(
+    sender: Sender,
+    channelId: string,
+    messageId: string,
+    rawEmoji: string,
+  ): Promise<
+    Result<{
+      message: ChatMessage;
+      emails?: string[];
+      restrictedAccess?: Pick<
+        ChannelAccess,
+        'viewTiers' | 'allowedEmails' | 'blockedEmails'
+      >;
+    }>
+  > {
+    const emoji = rawEmoji.trim().slice(0, 16);
+    if (!emoji) return fail('empty');
+    const existing = await this.deps.chat.byId(messageId);
+    if (!existing || existing.channel !== channelId || existing.deletedAt) {
+      return fail('not_found');
+    }
+    const senderTiers = sender.tiers ?? (sender.tier ? [sender.tier] : null);
+    const access = await this.access(
+      sender.email,
+      channelId,
+      senderTiers ?? undefined,
+    );
+    if (!access.ok) return access;
+    const channel = access.value;
+
+    const current = (existing.reactions ?? []).map((r) => ({
+      emoji: r.emoji,
+      users: [...r.users],
+    }));
+    const idx = current.findIndex((r) => r.emoji === emoji);
+    if (idx >= 0) {
+      const target = current[idx]!;
+      if (target.users.includes(sender.email)) {
+        target.users = target.users.filter((u) => u !== sender.email);
+        if (target.users.length === 0) current.splice(idx, 1);
+      } else {
+        target.users.push(sender.email);
+      }
+    } else if (current.length < 20) {
+      current.push({ emoji, users: [sender.email] });
+    }
+
+    const updated = await this.deps.chat.updateMessage?.(messageId, {
+      reactions: current,
+    });
+    if (!updated) return fail('not_found');
+
+    const members = dmMembers(channel.id);
+    const isRestrictedPublic =
+      channel.kind === 'public' &&
+      ((channel.viewTiers !== undefined &&
+        channel.viewTiers.length > 0 &&
+        !ACCOUNT_TIERS.every((t) => channel.viewTiers!.includes(t))) ||
+        (channel.blockedEmails?.length ?? 0) > 0);
+    return ok({
+      message: updated,
+      ...(members ? { emails: [...members] } : {}),
+      ...(isRestrictedPublic
+        ? {
+            restrictedAccess: {
+              viewTiers: channel.viewTiers,
+              allowedEmails: channel.allowedEmails,
+              blockedEmails: channel.blockedEmails,
+            },
+          }
+        : {}),
+    });
+  }
+
+  /** Registra ou remove o voto de um participante em uma enquete do chat. */
+  async votePoll(
+    sender: Sender,
+    channelId: string,
+    messageId: string,
+    optionId: string,
+  ): Promise<
+    Result<{
+      message: ChatMessage;
+      emails?: string[];
+      restrictedAccess?: Pick<
+        ChannelAccess,
+        'viewTiers' | 'allowedEmails' | 'blockedEmails'
+      >;
+    }>
+  > {
+    const existing = await this.deps.chat.byId(messageId);
+    if (
+      !existing ||
+      existing.channel !== channelId ||
+      existing.deletedAt ||
+      !existing.poll
+    ) {
+      return fail('not_found');
+    }
+    const senderTiers = sender.tiers ?? (sender.tier ? [sender.tier] : null);
+    const access = await this.access(
+      sender.email,
+      channelId,
+      senderTiers ?? undefined,
+    );
+    if (!access.ok) return access;
+    const channel = access.value;
+
+    const targetOpt = existing.poll.options.find((o) => o.id === optionId);
+    if (!targetOpt) return fail('not_found');
+    const alreadyVoted = targetOpt.votes.includes(sender.email);
+
+    const nextPoll: ChatPoll = {
+      ...existing.poll,
+      options: existing.poll.options.map((opt) => {
+        if (opt.id === optionId) {
+          return {
+            ...opt,
+            votes: alreadyVoted
+              ? opt.votes.filter((v) => v !== sender.email)
+              : [...opt.votes, sender.email],
+          };
+        }
+        if (!existing.poll!.multiSelect && !alreadyVoted) {
+          return {
+            ...opt,
+            votes: opt.votes.filter((v) => v !== sender.email),
+          };
+        }
+        return { ...opt, votes: [...opt.votes] };
+      }),
+    };
+
+    const updated = await this.deps.chat.updateMessage?.(messageId, {
+      poll: nextPoll,
+    });
+    if (!updated) return fail('not_found');
+
+    const members = dmMembers(channel.id);
+    const isRestrictedPublic =
+      channel.kind === 'public' &&
+      ((channel.viewTiers !== undefined &&
+        channel.viewTiers.length > 0 &&
+        !ACCOUNT_TIERS.every((t) => channel.viewTiers!.includes(t))) ||
+        (channel.blockedEmails?.length ?? 0) > 0);
+    return ok({
+      message: updated,
+      ...(members ? { emails: [...members] } : {}),
+      ...(isRestrictedPublic
+        ? {
+            restrictedAccess: {
+              viewTiers: channel.viewTiers,
+              allowedEmails: channel.allowedEmails,
+              blockedEmails: channel.blockedEmails,
+            },
+          }
+        : {}),
+    });
+  }
+
+  /** Fixa ou desafixa uma mensagem importante no canal ou DM. */
+  async setPinned(
+    sender: Sender,
+    channelId: string,
+    messageId: string,
+    pinned: boolean,
+  ): Promise<
+    Result<{
+      message: ChatMessage;
+      emails?: string[];
+      restrictedAccess?: Pick<
+        ChannelAccess,
+        'viewTiers' | 'allowedEmails' | 'blockedEmails'
+      >;
+    }>
+  > {
+    const existing = await this.deps.chat.byId(messageId);
+    if (!existing || existing.channel !== channelId || existing.deletedAt) {
+      return fail('not_found');
+    }
+    const senderTiers = sender.tiers ?? (sender.tier ? [sender.tier] : null);
+    const access = await this.access(
+      sender.email,
+      channelId,
+      senderTiers ?? undefined,
+    );
+    if (!access.ok) return access;
+    const channel = access.value;
+
+    const updated = await this.deps.chat.updateMessage?.(messageId, {
+      pinnedAt: pinned ? this.now() : null,
+      pinnedBy: pinned ? sender.email : null,
+    });
+    if (!updated) return fail('not_found');
+
+    const members = dmMembers(channel.id);
+    const isRestrictedPublic =
+      channel.kind === 'public' &&
+      ((channel.viewTiers !== undefined &&
+        channel.viewTiers.length > 0 &&
+        !ACCOUNT_TIERS.every((t) => channel.viewTiers!.includes(t))) ||
+        (channel.blockedEmails?.length ?? 0) > 0);
     return ok({
       message: updated,
       ...(members ? { emails: [...members] } : {}),
