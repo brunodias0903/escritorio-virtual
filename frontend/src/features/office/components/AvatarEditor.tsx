@@ -3,25 +3,16 @@ import { useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Button, Text, XStack, YStack, useMedia } from 'tamagui';
 
 import {
-  AVATAR_ACCESSORIES,
   AVATAR_ACCESSORY_LABELS,
   AVATAR_BEARDS,
   AVATAR_BEARD_LABELS,
   AVATAR_BODY_SHAPES,
   AVATAR_BODY_SHAPE_LABELS,
-  AVATAR_BODY_STYLES,
   AVATAR_BODY_STYLE_LABELS,
-  AVATAR_BOTTOMS,
   AVATAR_BOTTOM_LABELS,
-  AVATAR_FACES,
   AVATAR_FACE_LABELS,
   AVATAR_HAIR_LENGTHS,
   AVATAR_HAIR_LENGTH_LABELS,
-  AVATAR_HEIGHTS,
-  AVATAR_HEIGHT_LABELS,
-  AVATAR_SHOES,
-  AVATAR_SHOE_LABELS,
-  AVATAR_TOPS,
   AVATAR_TOP_LABELS,
   HAIR_COLORS,
   HAIR_STYLE_COUNT,
@@ -31,6 +22,13 @@ import {
   SHOE_COLORS,
   SKIN_TONES,
   type Appearance,
+  type AvatarAccessory,
+  type AvatarBodyStyle,
+  type AvatarBottom,
+  type AvatarFace,
+  type AvatarHeight,
+  type AvatarShoe,
+  type AvatarTop,
 } from '@/shared/domain';
 import { compressProfilePhoto } from '@/shared/lib/photo';
 import { ActionButton, ModalFrame, SurfaceCard } from '@/shared/ui/tamagui';
@@ -40,6 +38,83 @@ import { buildSprite, SPRITE_H, SPRITE_W } from '../model/sprite';
 import { FaceAvatar } from './FaceAvatar';
 
 const PREVIEW_SCALE = 5;
+
+/**
+ * Apenas opções que produzem diferença visual real no pixel art (`sprite.ts`).
+ * Valores legados (`neutral`, `tall`, `chill`, `smirk`, `beard`, `sweater`,
+ * `cargo_shorts`, `skirt`, `running`, `loafers`, `slides`, `high_tops`) seguem
+ * aceitos pelo schema para retrocompatibilidade e são normalizados ao editar.
+ */
+const DISTINCT_BODY_STYLES: readonly AvatarBodyStyle[] = [
+  'masculine',
+  'feminine',
+];
+
+const DISTINCT_HEIGHTS: ReadonlyArray<{ value: AvatarHeight; label: string }> =
+  [
+    { value: 'short', label: 'Baixo' },
+    { value: 'average', label: 'Padrão' },
+  ];
+
+const DISTINCT_FACES: readonly AvatarFace[] = [
+  'happy',
+  'calm',
+  'focused',
+  'wink',
+];
+
+const DISTINCT_ACCESSORIES: readonly AvatarAccessory[] = [
+  'none',
+  'glasses',
+  'sunglasses',
+  'headphones',
+  'cap',
+  'beanie',
+];
+
+const DISTINCT_TOPS: readonly AvatarTop[] = [
+  'tshirt',
+  'polo',
+  'hoodie',
+  'jacket',
+  'shirt_tie',
+  'overalls',
+  'striped',
+];
+
+const DISTINCT_BOTTOMS: readonly AvatarBottom[] = ['pants', 'shorts'];
+
+const DISTINCT_SHOES: ReadonlyArray<{ value: AvatarShoe; label: string }> = [
+  { value: 'sneakers', label: 'Tênis' },
+  { value: 'boots', label: 'Bota / Cano alto' },
+];
+
+const normalizeBodyStyle = (
+  value: AvatarBodyStyle | undefined,
+): AvatarBodyStyle => (value === 'feminine' ? 'feminine' : 'masculine');
+
+const normalizeHeight = (value: AvatarHeight | undefined): AvatarHeight =>
+  value === 'short' ? 'short' : 'average';
+
+const normalizeFace = (value: AvatarFace | undefined): AvatarFace => {
+  if (!value) return 'happy';
+  if (value === 'chill' || value === 'smirk') return 'calm';
+  return DISTINCT_FACES.includes(value) ? value : 'happy';
+};
+
+const normalizeAccessory = (
+  value: AvatarAccessory | undefined,
+): AvatarAccessory =>
+  value && DISTINCT_ACCESSORIES.includes(value) ? value : 'none';
+
+const normalizeTop = (value: AvatarTop | undefined): AvatarTop =>
+  value && DISTINCT_TOPS.includes(value) ? value : 'tshirt';
+
+const normalizeBottom = (value: AvatarBottom | undefined): AvatarBottom =>
+  value === 'pants' ? 'pants' : value ? 'shorts' : 'pants';
+
+const normalizeShoe = (value: AvatarShoe | undefined): AvatarShoe =>
+  value === 'boots' || value === 'high_tops' ? 'boots' : 'sneakers';
 
 type AvatarSectionTab = 'body' | 'hair' | 'outfit';
 
@@ -281,17 +356,17 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
     ...initial,
     pants: initial.pants ?? 0,
     shoes: initial.shoes ?? 0,
-    accessory: initial.accessory ?? 'none',
-    bodyStyle: initial.bodyStyle ?? 'masculine',
+    accessory: normalizeAccessory(initial.accessory),
+    bodyStyle: normalizeBodyStyle(initial.bodyStyle),
     bodyShape: initial.bodyShape ?? 'regular',
-    height: initial.height ?? 'average',
+    height: normalizeHeight(initial.height),
     hairLength: initial.hairLength ?? (initial.style === 1 ? 'long' : 'short'),
-    face: initial.face ?? 'happy',
+    face: normalizeFace(initial.face),
     beard:
       initial.beard ?? (initial.accessory === 'beard' ? 'full_beard' : 'none'),
-    topStyle: initial.topStyle ?? 'tshirt',
-    bottomStyle: initial.bottomStyle ?? 'pants',
-    shoeStyle: initial.shoeStyle ?? 'sneakers',
+    topStyle: normalizeTop(initial.topStyle),
+    bottomStyle: normalizeBottom(initial.bottomStyle),
+    shoeStyle: normalizeShoe(initial.shoeStyle),
     photo: initial.photo ?? null,
   });
   const [facing, setFacing] = useState<Facing>('down');
@@ -311,15 +386,16 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
       shirt: Math.floor(Math.random() * SHIRT_COLORS.length),
       pants: Math.floor(Math.random() * PANTS_COLORS.length),
       shoes: Math.floor(Math.random() * SHOE_COLORS.length),
-      accessory: pick(AVATAR_ACCESSORIES),
+      accessory: pick(DISTINCT_ACCESSORIES),
+      bodyStyle: pick(DISTINCT_BODY_STYLES),
       bodyShape: pick(AVATAR_BODY_SHAPES),
-      height: pick(AVATAR_HEIGHTS),
+      height: pick(DISTINCT_HEIGHTS).value,
       hairLength: pick(AVATAR_HAIR_LENGTHS),
-      face: pick(AVATAR_FACES),
+      face: pick(DISTINCT_FACES),
       beard: Math.random() < 0.55 ? 'none' : pick(AVATAR_BEARDS),
-      topStyle: pick(AVATAR_TOPS),
-      bottomStyle: pick(AVATAR_BOTTOMS),
-      shoeStyle: pick(AVATAR_SHOES),
+      topStyle: pick(DISTINCT_TOPS),
+      bottomStyle: pick(DISTINCT_BOTTOMS),
+      shoeStyle: pick(DISTINCT_SHOES).value,
     }));
   };
 
@@ -583,11 +659,11 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
                   <TraitField label="Silhueta / Gênero">
                     <SegmentedControl
                       ariaLabel="Silhueta ou gênero"
-                      options={AVATAR_BODY_STYLES.map((bodyStyle) => ({
+                      options={DISTINCT_BODY_STYLES.map((bodyStyle) => ({
                         value: bodyStyle,
                         label: AVATAR_BODY_STYLE_LABELS[bodyStyle],
                       }))}
-                      value={draft.bodyStyle ?? 'masculine'}
+                      value={normalizeBodyStyle(draft.bodyStyle)}
                       onChange={(bodyStyle) =>
                         setDraft({ ...draft, bodyStyle })
                       }
@@ -611,11 +687,8 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
                   <TraitField label="Altura">
                     <SegmentedControl
                       ariaLabel="Altura"
-                      options={AVATAR_HEIGHTS.map((height) => ({
-                        value: height,
-                        label: AVATAR_HEIGHT_LABELS[height],
-                      }))}
-                      value={draft.height ?? 'average'}
+                      options={DISTINCT_HEIGHTS}
+                      value={normalizeHeight(draft.height)}
                       onChange={(height) => setDraft({ ...draft, height })}
                     />
                   </TraitField>
@@ -631,11 +704,11 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
 
                   <TraitField label="Expressão do rosto">
                     <XStack flexWrap="wrap" gap="$1.5">
-                      {AVATAR_FACES.map((face) => (
+                      {DISTINCT_FACES.map((face) => (
                         <StyleChip
                           key={face}
                           label={AVATAR_FACE_LABELS[face]}
-                          active={(draft.face ?? 'happy') === face}
+                          active={normalizeFace(draft.face) === face}
                           onPress={() => setDraft({ ...draft, face })}
                         />
                       ))}
@@ -664,7 +737,11 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
                   <TraitField
                     label="Comprimento"
                     hint={
-                      draft.style === 3 ? 'Sem efeito em Careca' : undefined
+                      draft.style === 3 ||
+                      draft.style === 4 ||
+                      draft.style === 7
+                        ? 'Sem efeito em Careca, Moicano ou Coque'
+                        : undefined
                     }
                   >
                     <SegmentedControl
@@ -704,11 +781,13 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
 
                   <TraitField label="Acessório">
                     <XStack flexWrap="wrap" gap="$1.5">
-                      {AVATAR_ACCESSORIES.map((accessory) => (
+                      {DISTINCT_ACCESSORIES.map((accessory) => (
                         <StyleChip
                           key={accessory}
                           label={AVATAR_ACCESSORY_LABELS[accessory]}
-                          active={(draft.accessory ?? 'none') === accessory}
+                          active={
+                            normalizeAccessory(draft.accessory) === accessory
+                          }
                           onPress={() => setDraft({ ...draft, accessory })}
                         />
                       ))}
@@ -723,11 +802,11 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
                 <TraitGroupCard title="Parte superior">
                   <TraitField label="Modelo">
                     <XStack flexWrap="wrap" gap="$1.5">
-                      {AVATAR_TOPS.map((topStyle) => (
+                      {DISTINCT_TOPS.map((topStyle) => (
                         <StyleChip
                           key={topStyle}
                           label={AVATAR_TOP_LABELS[topStyle]}
-                          active={(draft.topStyle ?? 'tshirt') === topStyle}
+                          active={normalizeTop(draft.topStyle) === topStyle}
                           onPress={() => setDraft({ ...draft, topStyle })}
                         />
                       ))}
@@ -743,19 +822,18 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
                 </TraitGroupCard>
 
                 <TraitGroupCard title="Parte inferior">
-                  <TraitField label="Calça, bermuda ou saia">
-                    <XStack flexWrap="wrap" gap="$1.5">
-                      {AVATAR_BOTTOMS.map((bottomStyle) => (
-                        <StyleChip
-                          key={bottomStyle}
-                          label={AVATAR_BOTTOM_LABELS[bottomStyle]}
-                          active={
-                            (draft.bottomStyle ?? 'pants') === bottomStyle
-                          }
-                          onPress={() => setDraft({ ...draft, bottomStyle })}
-                        />
-                      ))}
-                    </XStack>
+                  <TraitField label="Modelo">
+                    <SegmentedControl
+                      ariaLabel="Modelo da parte inferior"
+                      options={DISTINCT_BOTTOMS.map((bottomStyle) => ({
+                        value: bottomStyle,
+                        label: AVATAR_BOTTOM_LABELS[bottomStyle],
+                      }))}
+                      value={normalizeBottom(draft.bottomStyle)}
+                      onChange={(bottomStyle) =>
+                        setDraft({ ...draft, bottomStyle })
+                      }
+                    />
                   </TraitField>
 
                   <Swatches
@@ -768,16 +846,14 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
 
                 <TraitGroupCard title="Calçado">
                   <TraitField label="Modelo">
-                    <XStack flexWrap="wrap" gap="$1.5">
-                      {AVATAR_SHOES.map((shoeStyle) => (
-                        <StyleChip
-                          key={shoeStyle}
-                          label={AVATAR_SHOE_LABELS[shoeStyle]}
-                          active={(draft.shoeStyle ?? 'sneakers') === shoeStyle}
-                          onPress={() => setDraft({ ...draft, shoeStyle })}
-                        />
-                      ))}
-                    </XStack>
+                    <SegmentedControl
+                      ariaLabel="Modelo do calçado"
+                      options={DISTINCT_SHOES}
+                      value={normalizeShoe(draft.shoeStyle)}
+                      onChange={(shoeStyle) =>
+                        setDraft({ ...draft, shoeStyle })
+                      }
+                    />
                   </TraitField>
 
                   <Swatches
