@@ -58,6 +58,7 @@
   justify-content: center;
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
+  color: var(--text-primary);
   box-shadow: var(--glass-specular), var(--glass-shadow);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);

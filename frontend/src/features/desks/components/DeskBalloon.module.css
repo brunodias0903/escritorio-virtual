@@ -284,8 +284,9 @@
   color: var(--on-primary);
 }
 
-.iconBtnPrimary:hover {
+.iconBtnPrimary:hover:not(:disabled) {
   background: var(--accent-hover);
+  color: var(--on-primary);
 }
 
 .iconBtnLocked {

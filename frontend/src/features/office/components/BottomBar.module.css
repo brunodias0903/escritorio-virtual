@@ -25,11 +25,12 @@
 .hint {
   padding: 8px 16px;
   border-radius: var(--radius-pill);
-  background: var(--glass-bg);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: var(--glass-bg-sheet);
+  backdrop-filter: var(--glass-blur-sheet);
+  -webkit-backdrop-filter: var(--glass-blur-sheet);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-specular), var(--glass-shadow);
+  color: var(--text-primary);
   pointer-events: auto;
 }
 
@@ -250,7 +251,7 @@
 .splitGroupIdle {
   background-color: var(--bg-surface-subtle);
   border-color: var(--border-subtle);
-  color: var(--text-secondary);
+  color: var(--text-icon);
 }
 
 .splitGroupNeutralOn {
@@ -343,7 +344,7 @@
 .circleGhost {
   background-color: transparent;
   border-color: transparent;
-  color: var(--text-muted);
+  color: var(--text-icon);
 }
 
 .circleGhost:hover:not(:disabled) {
@@ -378,7 +379,7 @@
 }
 
 .deskPillBtn:disabled {
-  opacity: 0.62;
+  opacity: 0.65;
   color: var(--text-secondary);
 }
 

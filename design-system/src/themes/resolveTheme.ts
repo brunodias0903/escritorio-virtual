@@ -200,10 +200,10 @@ export const resolveThemeTokens = (
         blurSheet: 'blur(32px) saturate(170%)',
       },
       border: {
-        bar: '#CBD5E1',
-        subtle: '#CBD5E1',
-        accent: '#94A3B8',
-        glass: 'rgba(15, 23, 42, 0.14)',
+        bar: '#B8C4D4',
+        subtle: '#B8C4D4',
+        accent: '#64748B',
+        glass: 'rgba(15, 23, 42, 0.16)',
       },
       text: {
         primary: '#090A0D',

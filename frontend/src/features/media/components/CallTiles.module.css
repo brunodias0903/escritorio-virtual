@@ -22,14 +22,25 @@
   gap: 6px;
   padding: 7px;
   border-radius: 10px;
-  background-color: var(--bg-pill-dark);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  color: var(--text-primary);
-  transition: background-color var(--motion-fast) var(--ease-standard);
+  background-color: rgba(16, 18, 24, 0.84);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.36);
+  color: #fafafa;
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    transform var(--motion-instant) var(--ease-standard);
 }
 
 .tileButton:hover {
-  background-color: rgba(8, 10, 28, 0.92);
+  background-color: rgba(16, 18, 24, 0.96);
+  border-color: rgba(255, 255, 255, 0.48);
+}
+
+.tileButton:active {
+  transform: scale(0.94);
 }
 
 .tileButtonBig {
@@ -37,7 +48,7 @@
 }
 
 .tileButtonText {
-  color: var(--text-primary);
+  color: #fafafa;
   font-size: 13px;
   font-weight: 700;
 }
@@ -152,7 +163,10 @@
   align-items: center;
   justify-content: center;
   background-color: var(--bg-bar-glass);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid var(--border-glass);
+  color: var(--text-primary);
   box-shadow: var(--shadow-sm);
   flex-shrink: 0;
   pointer-events: auto;
@@ -303,9 +317,10 @@
 }
 
 .discText {
-  color: var(--text-primary);
+  color: #ffffff;
   font-size: 24px;
   font-weight: 700;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 
 .namePill {

@@ -135,7 +135,13 @@ function ModeToggle({
                 fontFamily="$body"
                 fontSize="$2"
                 fontWeight="600"
-                color={active ? '#ffffff' : '$textSecondary'}
+                color={
+                  active
+                    ? opt.danger
+                      ? '#ffffff'
+                      : '$onPrimary'
+                    : '$textSecondary'
+                }
               >
                 {opt.label}
               </Text>

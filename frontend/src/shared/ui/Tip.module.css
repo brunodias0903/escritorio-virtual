@@ -70,8 +70,8 @@
   height: 10px;
   margin-bottom: -6px;
   background-color: var(--bg-tooltip);
-  border-left: 1px solid var(--border-accent);
-  border-top: 1px solid var(--border-accent);
+  border-left: 1px solid rgba(255, 255, 255, 0.18);
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
   transform: rotate(45deg);
 }
 
@@ -90,13 +90,13 @@
   padding: 6px 10px;
   border-radius: var(--radius-md);
   background-color: var(--bg-tooltip);
-  border: 1px solid var(--border-accent);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   white-space: nowrap;
-  box-shadow: var(--shadow-md), var(--shadow-inner);
+  box-shadow: var(--shadow-md);
 }
 
 .text {
-  color: var(--text-primary);
+  color: #fafafa;
   font-size: var(--text-sm);
   font-weight: var(--font-semibold);
   letter-spacing: 0.005em;
@@ -107,8 +107,8 @@
   height: 10px;
   margin-top: -6px;
   background-color: var(--bg-tooltip);
-  border-right: 1px solid var(--border-accent);
-  border-bottom: 1px solid var(--border-accent);
+  border-right: 1px solid rgba(255, 255, 255, 0.18);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
   transform: rotate(45deg);
 }
 
@@ -117,8 +117,8 @@
   height: 10px;
   margin-right: -6px;
   background-color: var(--bg-tooltip);
-  border-left: 1px solid var(--border-accent);
-  border-bottom: 1px solid var(--border-accent);
+  border-left: 1px solid rgba(255, 255, 255, 0.18);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
   transform: rotate(45deg);
   flex-shrink: 0;
 }

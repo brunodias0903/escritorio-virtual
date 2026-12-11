@@ -27,7 +27,7 @@
   width: 34px;
   height: 34px;
   border-radius: var(--radius-pill);
-  color: var(--text-muted);
+  color: var(--text-icon);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -47,7 +47,7 @@
 }
 
 .button:disabled {
-  opacity: 0.35;
+  opacity: 0.5;
 }
 
 .divider {
@@ -61,7 +61,7 @@
   width: 34px;
   height: 34px;
   border-radius: var(--radius-pill);
-  color: var(--text-muted);
+  color: var(--text-icon);
   font-family: var(--font-sans);
   font-size: var(--text-base);
   font-weight: var(--font-semibold);

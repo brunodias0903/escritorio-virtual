@@ -156,8 +156,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background-color: rgba(8, 10, 28, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  background-color: rgba(16, 18, 24, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #fafafa;
 }
 
 /* --- Pílula de ações acima da Bottom Navigation --- */
@@ -290,11 +291,11 @@
 }
 
 .circleBusy {
-  opacity: 0.5;
+  opacity: 0.6;
 }
 
 .circleDisabled {
-  opacity: 0.4;
+  opacity: 0.56;
 }
 
 .emoteTray {

@@ -207,10 +207,11 @@ select:focus-visible {
 }
 
 :root[data-theme='light'][data-high-contrast='true'] {
-  --border-subtle: rgba(15, 23, 42, 0.42);
-  --border-bar: rgba(15, 23, 42, 0.58);
-  --text-secondary: #0f172a;
-  --text-muted: #1e293b;
+  --glass-border: #090a0d;
+  --border-subtle: rgba(15, 23, 42, 0.48);
+  --border-bar: rgba(15, 23, 42, 0.64);
+  --text-secondary: #090a0d;
+  --text-muted: #141821;
 }
 
 @media (prefers-reduced-transparency: reduce) {

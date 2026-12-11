@@ -179,7 +179,7 @@ export function AccessibilityModal({ initialNeeds, onSave, onClose }: Props) {
                       fontFamily="$body"
                       fontSize="$2"
                       fontWeight="600"
-                      color={active ? '#ffffff' : '$textSecondary'}
+                      color={active ? '$onPrimary' : '$textSecondary'}
                     >
                       {COLORBLIND_LABELS[mode]}
                     </Text>
