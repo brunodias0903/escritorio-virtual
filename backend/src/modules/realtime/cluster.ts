@@ -42,6 +42,7 @@ export class Cluster {
         ...(event.map ? { map: event.map } : {}),
         ...(event.emails ? { emails: event.emails } : {}),
         ...(event.serverId ? { serverId: event.serverId } : {}),
+        ...(event.crossServer ? { crossServer: event.crossServer } : {}),
       });
     });
   }
@@ -59,6 +60,7 @@ export class Cluster {
         ...(item.map ? { map: item.map } : {}),
         ...(item.emails ? { emails: item.emails } : {}),
         ...(item.serverId ? { serverId: item.serverId } : {}),
+        ...(item.crossServer ? { crossServer: item.crossServer } : {}),
       });
     }
   }

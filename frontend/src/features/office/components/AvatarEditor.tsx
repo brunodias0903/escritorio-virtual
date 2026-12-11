@@ -473,10 +473,15 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
       >
         <XStack
           flexDirection={isMobile ? 'row' : 'column'}
-          width={isMobile ? '100%' : 240}
+          width={isMobile ? '100%' : 256}
           flexGrow={0}
           flexShrink={0}
           minHeight={0}
+          padding={isMobile ? '$2.5' : '$3.5'}
+          borderRadius="$lg"
+          backgroundColor="$bgSurface"
+          borderWidth={1}
+          borderColor="$borderSubtle"
           gap={isMobile ? '$2.5' : '$3'}
           alignItems="stretch"
           style={
@@ -597,49 +602,57 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
           borderColor="$borderSubtle"
           overflow="hidden"
         >
-          {/* Barra fixa de categorias (visualmente distinta das opções internas) */}
-          <XStack
-            role="tablist"
-            aria-label="Categorias do avatar"
+          {/* Seletor segmentado em cápsula monocromática (Stitch 10) */}
+          <YStack
             flexShrink={0}
-            paddingHorizontal={isMobile ? '$3' : '$4'}
-            paddingTop="$2.5"
+            padding={isMobile ? '$3' : '$3.5'}
+            paddingBottom="$2.5"
             borderBottomWidth={1}
             borderBottomColor="$borderSubtle"
-            gap="$1"
-            style={{ overflowX: 'auto', overflowY: 'hidden' }}
           >
-            {SECTION_TABS.map((tab) => {
-              const active = activeTab === tab.id;
-              return (
-                <Button
-                  key={tab.id}
-                  role="tab"
-                  aria-selected={active}
-                  flexShrink={0}
-                  backgroundColor="transparent"
-                  borderWidth={0}
-                  borderBottomWidth={2}
-                  borderBottomColor={active ? '$accent' : 'transparent'}
-                  borderRadius={0}
-                  paddingHorizontal="$3"
-                  paddingVertical="$2"
-                  cursor="pointer"
-                  onPress={() => setActiveTab(tab.id)}
-                >
-                  <Text
-                    fontFamily="$heading"
-                    fontSize="$3"
-                    fontWeight={active ? '700' : '500'}
-                    color={active ? '$textPrimary' : '$textMuted'}
-                    whiteSpace="nowrap"
+            <XStack
+              role="tablist"
+              aria-label="Categorias do avatar"
+              padding={4}
+              borderRadius="$pill"
+              backgroundColor="$bgSurfaceSubtle"
+              borderWidth={1}
+              borderColor="$borderSubtle"
+              gap="$1"
+              style={{ overflowX: 'auto', overflowY: 'hidden' }}
+            >
+              {SECTION_TABS.map((tab) => {
+                const active = activeTab === tab.id;
+                return (
+                  <Button
+                    key={tab.id}
+                    role="tab"
+                    aria-selected={active}
+                    flex={1}
+                    flexShrink={0}
+                    minHeight={34}
+                    backgroundColor={active ? '$accent' : 'transparent'}
+                    borderWidth={0}
+                    borderRadius="$pill"
+                    paddingHorizontal="$3"
+                    paddingVertical="$1.5"
+                    cursor="pointer"
+                    onPress={() => setActiveTab(tab.id)}
                   >
-                    {tab.label}
-                  </Text>
-                </Button>
-              );
-            })}
-          </XStack>
+                    <Text
+                      fontFamily="$body"
+                      fontSize="$3"
+                      fontWeight="600"
+                      color={active ? '$onPrimary' : '$textMuted'}
+                      whiteSpace="nowrap"
+                    >
+                      {tab.label}
+                    </Text>
+                  </Button>
+                );
+              })}
+            </XStack>
+          </YStack>
 
           {/* Conteúdo rolável exclusivo da categoria selecionada */}
           <YStack

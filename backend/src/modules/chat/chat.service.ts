@@ -136,6 +136,45 @@ export class ChatService {
     );
   }
 
+  /** Resumo de mensagens não lidas e menções de um usuário em um servidor (sem alterar read-state). */
+  async unreadSummary(
+    email: string,
+    serverId = 'default',
+    tiers?: readonly AccountTier[],
+    fallbackSinceByChannel?: Readonly<Record<string, number>>,
+  ): Promise<{ unread: number; mentions: number }> {
+    const [publicRows, directRows, reads] = await Promise.all([
+      this.deps.channels.listPublic(serverId),
+      this.deps.channels.listDirect(email, serverId),
+      this.deps.reads.all(email),
+    ]);
+    const visiblePublic = publicRows.filter(
+      (c) => !c.archived && (!tiers || canViewChannel(c, tiers, email)),
+    );
+    const rows = [...visiblePublic, ...directRows];
+    let unread = 0;
+    let mentions = 0;
+    await Promise.all(
+      rows.map(async (row) => {
+        const readAt = reads.get(row.id);
+        const fallback = fallbackSinceByChannel?.[row.id];
+        const since =
+          readAt !== undefined
+            ? readAt
+            : fallback !== undefined
+              ? fallback
+              : row.kind === 'dm'
+                ? 0
+                : undefined;
+        if (since === undefined) return;
+        const counts = await this.deps.chat.countSince(row.id, since, email);
+        unread += counts.unread;
+        mentions += counts.mentions;
+      }),
+    );
+    return { unread, mentions };
+  }
+
   /** As últimas mensagens de cada canal que a pessoa vê. */
   async history(
     email: string,

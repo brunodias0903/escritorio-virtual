@@ -11,7 +11,7 @@ import {
   type CSSProperties,
 } from 'react';
 
-import { authApi, workspaceApi } from '@/app/api';
+import { authApi, calendarApi, workspaceApi } from '@/app/api';
 import { API_URL, WS_URL } from '@/app/config';
 import { endSession, patchSessionUser } from '@/app/session';
 import { useAccessibilityStore } from '@/features/accessibility/accessibilityStore';
@@ -19,6 +19,7 @@ import { AccountModal } from '@/features/auth/components/AccountModal';
 import { EmailPrefsPrompt } from '@/features/auth/components/EmailPrefsPrompt';
 import { VerifyEmailPrompt } from '@/features/auth/components/VerifyEmailPrompt';
 import { CalendarModal } from '@/features/calendar/components/CalendarModal';
+import { MeetingInvitePopup } from '@/features/calendar/components/MeetingInvitePopup';
 import { MeetingReminderPopup } from '@/features/calendar/components/MeetingReminderPopup';
 import { useMeetingAutoStatus } from '@/features/calendar/hooks/useMeetingAutoStatus';
 import { formatTimeLabel } from '@/features/calendar/model/calendarGrid';
@@ -92,6 +93,7 @@ import {
   canManageServer,
   deskKey,
   effectiveTiersOf,
+  errorMessage,
   isNearCall,
   isUnavailableStatus,
   onlineCount,
@@ -272,6 +274,7 @@ export function OfficePage({ session }: { session: Session }) {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const reminderMinutes = useCalendarStore((s) => s.reminderMinutes);
   const hasUnseenCalendarUpdate = useCalendarStore((s) => s.hasUnseenUpdate);
+  const pendingInvites = useCalendarStore((s) => s.pendingInvites);
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpInitialScope, setHelpInitialScope] = useState<'server' | 'all'>(
     'server',
@@ -289,6 +292,8 @@ export function OfficePage({ session }: { session: Session }) {
   const addServer = useServerStore((s) => s.addServer);
   const selectServer = useServerStore((s) => s.selectServer);
   const reorderServers = useServerStore((s) => s.reorderServers);
+  const unreadByServer = useServerStore((s) => s.unreadByServer);
+  const setServerUnread = useServerStore((s) => s.setServerUnread);
   const [createServerOpen, setCreateServerOpen] = useState(false);
   const [switchingServer, setSwitchingServer] = useState(false);
   const [serversReady, setServersReady] = useState(false);
@@ -473,6 +478,19 @@ export function OfficePage({ session }: { session: Session }) {
   const activeServer = servers.find((s) => s.id === activeServerId);
   const activeServerName =
     activeServer?.name.trim() || serverSettings.name.trim() || APP_NAME;
+  useEffect(() => {
+    setServerUnread(
+      activeServerId,
+      notifyCounts.totalUnread,
+      notifyCounts.totalMentions,
+    );
+  }, [
+    activeServerId,
+    notifyCounts.totalUnread,
+    notifyCounts.totalMentions,
+    setServerUnread,
+  ]);
+
   useEffect(() => {
     const effectiveTotal = notifyCounts.totalUnread;
     const effectiveMentions = notifyCounts.totalMentions;
@@ -802,6 +820,7 @@ export function OfficePage({ session }: { session: Session }) {
   };
   const selectSidebarTab = (next: SidebarTab) => {
     if (panelOpen && sidebarTab === next) {
+      persistSidebarOpen(false);
       return;
     }
     persistSidebarTab(next);
@@ -1023,7 +1042,13 @@ export function OfficePage({ session }: { session: Session }) {
   const zoomIn = () => setZoom((z) => clampZoom(z * ZOOM_STEP));
   const zoomOut = () => setZoom((z) => clampZoom(z / ZOOM_STEP));
   useZoomKeys(zoomIn, zoomOut);
-  const mapTouch = useZoomGestures(gameNode, zoom, setZoom);
+  const mapPanHandlerRef = useRef<
+    ((screenDx: number, screenDy: number) => void) | null
+  >(null);
+  const handleMapPan = useCallback((screenDx: number, screenDy: number) => {
+    mapPanHandlerRef.current?.(screenDx, screenDy);
+  }, []);
+  const mapTouch = useZoomGestures(gameNode, zoom, setZoom, handleMapPan);
 
   const sendConnected = (
     message: Parameters<typeof send>[0],
@@ -1100,6 +1125,7 @@ export function OfficePage({ session }: { session: Session }) {
           }
           servers={servers}
           activeServerId={activeServerId}
+          unreadByServer={unreadByServer}
           onSelectServer={handleSelectServer}
           onCreateOrJoinServer={() => setCreateServerOpen(true)}
           session={session}
@@ -1142,6 +1168,7 @@ export function OfficePage({ session }: { session: Session }) {
           serverIcon={serverSettings.icon}
           servers={servers}
           activeServerId={activeServerId}
+          unreadByServer={unreadByServer}
           onSelectServer={handleSelectServer}
           onReorderServers={reorderServers}
           session={session}
@@ -1179,7 +1206,6 @@ export function OfficePage({ session }: { session: Session }) {
           hasActiveMeeting={meetingAuto.hasActiveMeeting}
           hasUnseenCalendarUpdate={hasUnseenCalendarUpdate}
           onOpenCalendar={() => setCalendarOpen(true)}
-          onExit={() => void endSession(session.token)}
           onNotify={setNotice}
           send={send}
         />
@@ -1219,6 +1245,7 @@ export function OfficePage({ session }: { session: Session }) {
               ? previewDesk.deskId
               : null
           }
+          panHandlerRef={mapPanHandlerRef}
           pendingDeskAction={pendingDeskAction}
           onAdoptDesk={(deskId) => {
             if (pendingDeskAction) return;
@@ -1557,6 +1584,42 @@ export function OfficePage({ session }: { session: Session }) {
             if (meetingAuto.activeReminder) {
               meetingAuto.dismissReminder(meetingAuto.activeReminder.key);
             }
+          }}
+        />
+      ) : null}
+
+      {pendingInvites[0] && !displaced ? (
+        <MeetingInvitePopup
+          invite={pendingInvites[0]}
+          desks={desks}
+          stackedBelowReminder={Boolean(meetingAuto.activeReminder)}
+          onRespond={async (eventId, choice) => {
+            const res = await calendarApi.respondEvent(
+              session.token,
+              activeServerId,
+              eventId,
+              choice,
+            );
+            if (!res.ok) {
+              setNotice(errorMessage(res.error), 'danger');
+              return;
+            }
+            const store = useCalendarStore.getState();
+            store.upsertEvent(res.data.event);
+            store.dismissInvite(eventId);
+            setNotice(
+              choice === 'accepted'
+                ? 'Presença confirmada na reunião!'
+                : choice === 'maybe'
+                  ? 'Resposta salva como "Talvez".'
+                  : 'Convite de reunião recusado.',
+              choice === 'declined' ? 'info' : 'success',
+            );
+          }}
+          onOpenCalendar={() => setCalendarOpen(true)}
+          onDismiss={() => {
+            const first = pendingInvites[0];
+            if (first) useCalendarStore.getState().dismissInvite(first.eventId);
           }}
         />
       ) : null}

@@ -1,4 +1,5 @@
 import type {
+  AttendeeRsvpStatus,
   CalendarEvent,
   GoogleCalendarEvent,
   MapId,
@@ -8,8 +9,9 @@ export type StoredCalendarEvent = Omit<CalendarEvent, 'spaceName'>;
 
 export type CreateEventRecord = Omit<
   StoredCalendarEvent,
-  'status' | 'googleEventId' | 'googleHtmlLink'
+  'status' | 'googleEventId' | 'googleHtmlLink' | 'attendeeStatuses'
 > & {
+  attendeeStatuses?: Record<string, AttendeeRsvpStatus>;
   googleEventId?: string | null;
   googleHtmlLink?: string | null;
 };
@@ -85,6 +87,14 @@ export interface CalendarRepository {
   /** Cancela (soft-delete) um evento nativo. */
   cancelEvent(
     id: string,
+    updatedAt: number,
+  ): Promise<StoredCalendarEvent | null>;
+
+  /** Registra a resposta (aceito / talvez / recusado) de um convidado no evento. */
+  setAttendeeRsvp(
+    eventId: string,
+    email: string,
+    status: AttendeeRsvpStatus,
     updatedAt: number,
   ): Promise<StoredCalendarEvent | null>;
 

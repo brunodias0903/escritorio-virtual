@@ -76,6 +76,11 @@ type Deps = {
   appUrl?: string;
   adminEmails?: string[];
   getOnlinePlayers?: () => readonly OnlinePlayerSummary[];
+  getServerUnread?: (
+    email: string,
+    serverId: string,
+    tiers: readonly AccountTier[],
+  ) => Promise<{ unread: number; mentions: number }>;
   onChannelsChanged?: (serverId?: string) => void;
   onDeskChanged?: (desk: DeskInfo) => Promise<void> | void;
   onAccountRolesChanged?: (
@@ -938,7 +943,20 @@ export class WorkspaceService {
 
   async listServers(claims: SessionClaims): Promise<WorkspaceServer[]> {
     if (!this.deps.servers) return [];
-    return this.deps.servers.listForUser(claims.email);
+    const list = await this.deps.servers.listForUser(claims.email);
+    const getServerUnread = this.deps.getServerUnread;
+    if (!getServerUnread) return list;
+    return Promise.all(
+      list.map(async (srv) => {
+        const tiers = await this.tiersOf(claims, srv.id);
+        const counts = await getServerUnread(claims.email, srv.id, tiers);
+        return {
+          ...srv,
+          unread: counts.unread,
+          mentions: counts.mentions,
+        };
+      }),
+    );
   }
 
   async createServer(

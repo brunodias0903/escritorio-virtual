@@ -94,10 +94,12 @@ export const findDueMeetingReminder = ({
 
   for (const event of events) {
     if (event.status !== 'active') continue;
-    const isParticipant =
-      normalizeEmail(event.organizerEmail) === me ||
-      event.attendees.some((email) => normalizeEmail(email) === me);
-    if (!isParticipant) continue;
+    const isOrganizer = normalizeEmail(event.organizerEmail) === me;
+    const isAttendee = event.attendees.some(
+      (email) => normalizeEmail(email) === me,
+    );
+    if (!isOrganizer && !isAttendee) continue;
+    if (!isOrganizer && event.attendeeStatuses?.[me] === 'declined') continue;
 
     const key = `sys:${event.id}`;
     if (dismissedKeys.has(key)) continue;

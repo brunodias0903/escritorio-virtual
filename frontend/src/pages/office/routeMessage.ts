@@ -5,6 +5,7 @@ import { useDeskStore } from '@/features/desks/model/deskStore';
 import type { MediaAccess } from '@/features/media/model/callTypes';
 import type { OfficeWorld } from '@/features/office/model/officeWorld';
 import { usePeopleStore } from '@/features/office/model/peopleStore';
+import { useServerStore } from '@/features/workspace/model/serverStore';
 import {
   errorMessage,
   type AccountTier,
@@ -96,6 +97,11 @@ export function routeServerMessage(
     case 'channelsChanged':
       send({ type: 'channels' });
       break;
+    case 'serverUnread':
+      useServerStore
+        .getState()
+        .setServerUnread(message.serverId, message.unread, message.mentions);
+      break;
     case 'calendarChanged': {
       const action = message.action ?? 'synced';
       const myEmail = chat.me ?? '';
@@ -112,6 +118,29 @@ export function routeServerMessage(
       const isAffected =
         !message.affectedEmails ||
         message.affectedEmails.some((e) => e.trim().toLowerCase() === meLower);
+      const isNewlyInvited =
+        Boolean(meLower) &&
+        fromOther &&
+        (action === 'created' || action === 'updated') &&
+        Boolean(message.eventId) &&
+        Boolean(
+          message.newInvitees?.some((e) => e.trim().toLowerCase() === meLower),
+        );
+      if (isNewlyInvited && message.eventId) {
+        useCalendarStore.getState().pushInvite({
+          eventId: message.eventId,
+          title: message.title ?? 'Nova reunião',
+          organizerEmail: message.organizerEmail ?? message.actorEmail ?? '',
+          ...(message.startsAt !== undefined
+            ? { startsAt: message.startsAt }
+            : {}),
+          ...(message.endsAt !== undefined ? { endsAt: message.endsAt } : {}),
+          map: message.map ?? null,
+          areaId: message.areaId ?? null,
+          spaceName: message.spaceName ?? null,
+          receivedAt: Date.now(),
+        });
+      }
       if (fromOther && isAffected && action !== 'synced') {
         const titleLabel = message.title ? `"${message.title}"` : 'uma reunião';
         if (action === 'created') {
@@ -121,6 +150,8 @@ export function routeServerMessage(
           notify(`Reunião atualizada na agenda: ${titleLabel}.`);
         } else if (action === 'cancelled') {
           notify(`Reunião cancelada na agenda: ${titleLabel}.`);
+        } else if (action === 'rsvp') {
+          notify(`Resposta de convite atualizada em ${titleLabel}.`);
         }
       }
       break;

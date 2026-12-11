@@ -148,12 +148,28 @@
 .serverBadgeOpen {
   background-color: var(--accent);
   color: var(--on-primary);
-  box-shadow: var(--shadow-xs);
+  border: 2px solid var(--status-available);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--status-available) 24%, transparent),
+    var(--shadow-xs);
+}
+
+.serverBadgeOpen::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  background-color: var(--status-available);
+  pointer-events: none;
 }
 
 .serverBadgeOpen:hover {
   color: var(--on-primary);
-  border-color: transparent;
+  border-color: var(--status-available);
 }
 
 .serverBadgeDragging {
@@ -249,11 +265,6 @@
   border-color: var(--border-subtle);
 }
 
-.railBtnDanger:hover {
-  background-color: var(--danger-bg);
-  color: var(--danger-text);
-}
-
 .railBtnCompact {
   width: 36px;
   height: 36px;
@@ -263,11 +274,6 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: transform var(--motion-smooth) var(--ease-emphasized);
-}
-
-.railIconRotated {
-  transform: rotate(180deg);
 }
 
 .avatarRailBtn {

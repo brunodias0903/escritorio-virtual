@@ -63,6 +63,7 @@ type Props = {
   serverIcon?: string | null;
   servers?: WorkspaceServer[];
   activeServerId?: string;
+  unreadByServer?: Record<string, { unread: number; mentions: number }>;
   onSelectServer?: (id: string) => void;
   onReorderServers?: (orderedIds: string[]) => void;
   session: Session;
@@ -100,7 +101,6 @@ type Props = {
   hasActiveMeeting?: boolean;
   hasUnseenCalendarUpdate?: boolean;
   onOpenCalendar?: () => void;
-  onExit: () => void;
   onNotify: (text: string) => void;
   send: OfficeSend;
 };
@@ -109,23 +109,19 @@ function RailButton({
   icon,
   label,
   active,
-  danger = false,
   compact = false,
   badge,
   badgeAlert = false,
   meetingDot = false,
-  rotated = false,
   onClick,
 }: {
   icon: IconName;
   label: string;
   active: boolean;
-  danger?: boolean;
   compact?: boolean;
   badge?: string;
   badgeAlert?: boolean;
   meetingDot?: boolean;
-  rotated?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -135,11 +131,9 @@ function RailButton({
         aria-label={label}
         aria-pressed={active}
         onClick={onClick}
-        className={`${styles.railBtn} ${compact ? styles.railBtnCompact : ''} ${active ? styles.railBtnActive : ''} ${danger ? styles.railBtnDanger : ''}`}
+        className={`${styles.railBtn} ${compact ? styles.railBtnCompact : ''} ${active ? styles.railBtnActive : ''}`}
       >
-        <span
-          className={`${styles.railIconWrap} ${rotated ? styles.railIconRotated : ''}`}
-        >
+        <span className={styles.railIconWrap}>
           <Icon
             name={icon}
             size={compact ? 16 : 19}
@@ -162,8 +156,9 @@ function RailButton({
 
 /**
  * Shell lateral flutuante estilo Apple iOS 27 Liquid Glass + Gather Town:
- * - Trilho esquerdo em cápsula flutuante (56px) com servidores monocromáticos,
- *   Chat, Pessoas, Calendário, alternador Claro/Escuro, Perfil e Sair;
+ * - Trilho esquerdo em cápsula flutuante (56px) com servidores, indicador verde no servidor ativo,
+ *   Chat, Pessoas, Calendário, alternador Claro/Escuro e Perfil;
+ * - Clicar novamente no servidor selecionado ou na aba ativa expande/recolhe o painel;
  * - Painel flutuante concêntrico (340px, raio 26px) deixando >70% do mapa livre.
  */
 export function WorkspaceSidebar({
@@ -171,6 +166,7 @@ export function WorkspaceSidebar({
   serverIcon,
   servers = [],
   activeServerId = 'default',
+  unreadByServer = {},
   onSelectServer,
   onReorderServers,
   session,
@@ -206,7 +202,6 @@ export function WorkspaceSidebar({
   hasActiveMeeting = false,
   hasUnseenCalendarUpdate = false,
   onOpenCalendar,
-  onExit,
   onNotify,
   send,
 }: Props) {
@@ -340,11 +335,26 @@ export function WorkspaceSidebar({
           const srvIcon = isSelected ? (serverIcon ?? srv.icon) : srv.icon;
           const isDragging = dragServerId === srv.id;
           const isDropTarget = dropServerId === srv.id;
+          const otherCounts = !isSelected ? unreadByServer[srv.id] : undefined;
+          const otherMentions = otherCounts?.mentions ?? 0;
+          const otherUnread = otherCounts?.unread ?? 0;
+          const otherBadge =
+            otherMentions > 0
+              ? `@${otherMentions}`
+              : otherUnread > 0
+                ? String(otherUnread)
+                : undefined;
+          const tipLabel = isSelected
+            ? `${srv.name} (ativo — clique para ${open ? 'recolher' : 'expandir'})`
+            : otherBadge
+              ? `${srv.name} (${otherMentions > 0 ? `${otherMentions} menções` : `${otherUnread} não lidas`})`
+              : srv.name;
           return (
-            <Tip key={srv.id} label={srv.name} placement="right">
+            <Tip key={srv.id} label={tipLabel} placement="right">
               <button
                 type="button"
                 aria-label={`Servidor ${srv.name}`}
+                aria-current={isSelected ? 'page' : undefined}
                 aria-pressed={isSelected}
                 draggable={canReorderServers}
                 onDragStart={(e) => handleServerDragStart(e, srv.id)}
@@ -359,10 +369,14 @@ export function WorkspaceSidebar({
                 }}
                 className={`${styles.serverBadge} ${isSelected ? styles.serverBadgeOpen : ''} ${isDragging ? styles.serverBadgeDragging : ''} ${isDropTarget ? styles.serverBadgeDropTarget : ''}`}
                 onClick={() => {
-                  if (!isSelected || srv.id !== 'default') {
-                    onSelectServer?.(srv.id);
+                  if (isSelected) {
+                    onToggleOpen();
+                    return;
                   }
-                  onSelectTab('channels');
+                  onSelectServer?.(srv.id);
+                  if (!open || tab !== 'channels') {
+                    onSelectTab('channels');
+                  }
                 }}
               >
                 {srvIcon ? (
@@ -381,6 +395,13 @@ export function WorkspaceSidebar({
                     className={`${styles.badge} ${totalMentions > 0 ? styles.badgeAlert : ''}`}
                   >
                     {serverBadge}
+                  </span>
+                ) : !isSelected && otherBadge ? (
+                  <span
+                    className={`${styles.badge} ${styles.badgeAlert}`}
+                    aria-label={`${otherUnread} mensagens não lidas em ${srv.name}`}
+                  >
+                    {otherBadge}
                   </span>
                 ) : null}
               </button>
@@ -482,15 +503,6 @@ export function WorkspaceSidebar({
           </button>
         </Tip>
 
-        <RailButton
-          icon="chevronsRight"
-          label={open ? 'Recolher barra lateral' : 'Expandir barra lateral'}
-          active={false}
-          compact
-          rotated={open}
-          onClick={onToggleOpen}
-        />
-
         <Tip label="Perfil e conta" placement="right">
           <button
             type="button"
@@ -506,15 +518,6 @@ export function WorkspaceSidebar({
             />
           </button>
         </Tip>
-
-        <RailButton
-          icon="exit"
-          label="Sair"
-          active={false}
-          compact
-          danger
-          onClick={onExit}
-        />
       </div>
     </nav>
   );

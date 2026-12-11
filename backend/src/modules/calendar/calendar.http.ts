@@ -1,5 +1,6 @@
 import {
   CreateCalendarEventInputSchema,
+  RsvpCalendarEventInputSchema,
   UpdateCalendarEventInputSchema,
 } from '../../shared/domain/index.js';
 import type { HttpResult } from '../../shared/result.js';
@@ -116,6 +117,25 @@ export const handleCalendarRoutes = async (
       );
     }
     return error(405, 'method_not_allowed');
+  }
+
+  const rsvpMatch = /^\/api\/calendar\/events\/([^/]+)\/rsvp$/.exec(path);
+  if (rsvpMatch) {
+    if (method !== 'POST' && method !== 'PUT') {
+      return error(405, 'method_not_allowed');
+    }
+    const eventId = decodeURIComponent(rsvpMatch[1]!);
+    const parsed = RsvpCalendarEventInputSchema.safeParse(body);
+    if (!parsed.success) return error(400, 'invalid_request');
+    return respond(
+      await calendar.respondToEvent(
+        claims,
+        serverId,
+        eventId,
+        parsed.data.status,
+      ),
+      (data) => json(200, data),
+    );
   }
 
   const eventMatch = /^\/api\/calendar\/events\/([^/]+)$/.exec(path);

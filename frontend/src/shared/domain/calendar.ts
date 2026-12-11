@@ -20,6 +20,21 @@ export const intervalsOverlap = (
 export const CalendarEventStatusSchema = z.enum(['active', 'cancelled']);
 export type CalendarEventStatus = z.infer<typeof CalendarEventStatusSchema>;
 
+export const AttendeeRsvpStatusSchema = z.enum([
+  'pending',
+  'accepted',
+  'maybe',
+  'declined',
+]);
+export type AttendeeRsvpStatus = z.infer<typeof AttendeeRsvpStatusSchema>;
+
+export const RsvpCalendarEventInputSchema = z.object({
+  status: z.enum(['accepted', 'maybe', 'declined']),
+});
+export type RsvpCalendarEventInput = z.infer<
+  typeof RsvpCalendarEventInputSchema
+>;
+
 export const CalendarEventSchema = z.object({
   id: z.string(),
   serverId: z.string(),
@@ -32,6 +47,7 @@ export const CalendarEventSchema = z.object({
   spaceName: z.string().nullable(),
   organizerEmail: z.string(),
   attendees: z.array(z.string()),
+  attendeeStatuses: z.record(z.string(), AttendeeRsvpStatusSchema).optional(),
   googleEventId: z.string().nullable(),
   googleHtmlLink: z.string().nullable(),
   status: CalendarEventStatusSchema,
@@ -44,6 +60,7 @@ export const GoogleCalendarEventSchema = z.object({
   googleEventId: z.string(),
   title: z.string(),
   description: z.string(),
+  location: z.string().optional(),
   startsAt: z.number().int(),
   endsAt: z.number().int(),
   allDay: z.boolean(),

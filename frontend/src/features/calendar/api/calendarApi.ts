@@ -8,6 +8,7 @@ import {
   CalendarSpacesResponseSchema,
   GoogleAuthUrlResponseSchema,
   GoogleSyncResponseSchema,
+  type AttendeeRsvpStatus,
   type CalendarAvailabilityResponse,
   type CalendarEventsResponse,
   type CalendarMutationResponse,
@@ -150,6 +151,21 @@ export function createCalendarApi({ baseUrl }: { baseUrl: string }) {
         }),
         CalendarMutationResponseSchema,
         { method: 'DELETE', token },
+      ),
+
+    respondEvent: (
+      token: string,
+      serverId: string,
+      eventId: string,
+      status: Exclude<AttendeeRsvpStatus, 'pending'>,
+    ): Promise<CalendarApiResult<CalendarMutationResponse>> =>
+      request(
+        baseUrl,
+        withQuery(`/api/calendar/events/${encodeURIComponent(eventId)}/rsvp`, {
+          serverId,
+        }),
+        CalendarMutationResponseSchema,
+        { method: 'POST', token, body: { status } },
       ),
 
     getGoogleAuthUrl: (

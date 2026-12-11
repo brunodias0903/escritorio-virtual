@@ -63,6 +63,7 @@ type Props = {
   serverName: string;
   servers?: WorkspaceServer[];
   activeServerId?: string;
+  unreadByServer?: Record<string, { unread: number; mentions: number }>;
   onSelectServer?: (serverId: string) => void;
   onCreateOrJoinServer?: () => void;
   session: Session;
@@ -107,6 +108,7 @@ export function MobileBottomNav({
   serverName,
   servers = [],
   activeServerId = 'default',
+  unreadByServer = {},
   onSelectServer,
   onCreateOrJoinServer,
   session,
@@ -156,6 +158,11 @@ export function MobileBottomNav({
 
   const showOverlayPage = activeTab === 'chat' || activeTab === 'people';
   const activeServer = servers.find((s) => s.id === activeServerId);
+  const otherServersUnread = Object.entries(unreadByServer).reduce(
+    (acc, [srvId, counts]) =>
+      srvId === activeServerId ? acc : acc + counts.unread + counts.mentions,
+    0,
+  );
 
   const handleEnableNotifications = async () => {
     await requestNotificationPermission();
@@ -179,6 +186,14 @@ export function MobileBottomNav({
               }}
             />
             <span className={styles.serverPillName}>{serverName}</span>
+            {otherServersUnread > 0 ? (
+              <span
+                className={styles.otherServerBadge}
+                aria-label={`${otherServersUnread} notificações em outros servidores`}
+              >
+                {otherServersUnread > 99 ? '99+' : otherServersUnread}
+              </span>
+            ) : null}
             <ChevronDown size={14} className={styles.serverChevron} />
           </button>
 
@@ -411,6 +426,13 @@ export function MobileBottomNav({
                   ]
               ).map((srv) => {
                 const selected = srv.id === activeServerId;
+                const counts = !selected ? unreadByServer[srv.id] : undefined;
+                const srvBadge =
+                  counts && counts.mentions > 0
+                    ? `@${counts.mentions}`
+                    : counts && counts.unread > 0
+                      ? String(counts.unread)
+                      : undefined;
                 return (
                   <button
                     key={srv.id}
@@ -425,6 +447,11 @@ export function MobileBottomNav({
                       {srv.name.trim().slice(0, 2).toUpperCase() || 'EV'}
                     </span>
                     <span className={styles.serverRowName}>{srv.name}</span>
+                    {srvBadge ? (
+                      <span className={styles.otherServerBadge}>
+                        {srvBadge}
+                      </span>
+                    ) : null}
                     {selected ? (
                       <Check size={16} className={styles.serverCheck} />
                     ) : null}

@@ -223,14 +223,29 @@ export const ServerMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('mediaUnavailable') }),
   /** A lista de canais mudou: peça de novo com `channels`. */
   z.object({ type: z.literal('channelsChanged') }),
+  /** Atualização de mensagens não lidas em outro servidor onde o usuário é membro. */
+  z.object({
+    type: z.literal('serverUnread'),
+    serverId: z.string(),
+    unread: z.number().int().min(0),
+    mentions: z.number().int().min(0),
+  }),
   /** Eventos do calendário deste servidor mudaram: atualize a janela ativa. */
   z.object({
     type: z.literal('calendarChanged'),
-    action: z.enum(['created', 'updated', 'cancelled', 'synced']).optional(),
+    action: z
+      .enum(['created', 'updated', 'cancelled', 'synced', 'rsvp'])
+      .optional(),
     eventId: z.string().optional(),
     title: z.string().optional(),
+    startsAt: z.number().int().optional(),
+    endsAt: z.number().int().optional(),
+    map: MapIdSchema.nullable().optional(),
+    areaId: z.string().nullable().optional(),
+    organizerEmail: z.string().optional(),
     actorEmail: z.string().optional(),
     affectedEmails: z.array(z.string()).optional(),
+    newInvitees: z.array(z.string()).optional(),
     spaceName: z.string().nullable().optional(),
   }),
   z.object({ type: z.literal('channelOpened'), channel: ChannelInfoSchema }),

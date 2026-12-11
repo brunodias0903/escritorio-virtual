@@ -1,8 +1,11 @@
 import {
+  Calendar,
+  Check,
   ChevronLeft,
   ChevronRight,
   Clock,
   ExternalLink,
+  HelpCircle,
   MapPin,
   Plus,
   RefreshCw,
@@ -14,9 +17,12 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { calendarApi } from '@/app/api';
+import { useDeskStore } from '@/features/desks/model/deskStore';
 import {
   errorMessage,
   listBookableSpaces,
+  normalizeEmail,
+  type AttendeeRsvpStatus,
   type BookableSpaceAvailability,
   type CalendarEvent,
   type MapId,
@@ -47,6 +53,14 @@ import {
   isReminderOption,
 } from '../model/meetingReminder';
 import styles from './CalendarModal.module.css';
+import { SpacePreviewThumb } from './SpacePreviewThumb';
+
+const RSVP_LABELS: Record<AttendeeRsvpStatus, string> = {
+  accepted: 'Aceitou',
+  maybe: 'Talvez',
+  declined: 'Recusou',
+  pending: 'Pendente',
+};
 
 type Props = {
   session: Session;
@@ -131,7 +145,10 @@ export function CalendarModal({
   const setAutoMeetingStatus = useCalendarStore((s) => s.setAutoMeetingStatus);
   const reminderMinutes = useCalendarStore((s) => s.reminderMinutes);
   const setReminderMinutes = useCalendarStore((s) => s.setReminderMinutes);
+  const desks = useDeskStore((s) => s.desks);
   const requestIdRef = useRef(0);
+  const myEmailLower = normalizeEmail(session.user.email);
+  const [rsvpBusyId, setRsvpBusyId] = useState<string | null>(null);
 
   const [view, setView] = useState<CalendarViewMode>('week');
   const [todayMs] = useState(() => startOfLocalDay(Date.now()));
@@ -440,6 +457,35 @@ export function CalendarModal({
     onNotify(res.data.googleSyncWarning ?? 'Reunião cancelada.');
     setMode({ kind: 'browse' });
     void fetchRange();
+  };
+
+  const handleRsvp = async (
+    eventId: string,
+    status: Exclude<AttendeeRsvpStatus, 'pending'>,
+  ) => {
+    setRsvpBusyId(eventId);
+    setError('');
+    const res = await calendarApi.respondEvent(
+      session.token,
+      serverId,
+      eventId,
+      status,
+    );
+    setRsvpBusyId(null);
+    if (!res.ok) {
+      setError(errorMessage(res.error));
+      return;
+    }
+    const store = useCalendarStore.getState();
+    store.upsertEvent(res.data.event);
+    store.dismissInvite(eventId);
+    const label =
+      status === 'accepted'
+        ? 'Presença confirmada!'
+        : status === 'maybe'
+          ? 'Marcado como "Talvez".'
+          : 'Convite recusado.';
+    onNotify(label);
   };
 
   const handleConnectGoogle = async () => {
@@ -935,16 +981,105 @@ export function CalendarModal({
                       </div>
                     ) : null}
 
-                    {liveItem.source === 'system' ? (
+                    {liveItem.source === 'google' &&
+                    liveItem.googleEvent.location ? (
                       <div className={styles.detailMetaRow}>
-                        <Users size={15} />
-                        <span>
-                          Organizador:{' '}
-                          <strong>{liveItem.event.organizerEmail}</strong>
-                          {liveItem.event.attendees.length > 0
-                            ? ` · Convidados: ${liveItem.event.attendees.join(', ')}`
-                            : ''}
+                        <MapPin size={15} />
+                        <span>Local: {liveItem.googleEvent.location}</span>
+                      </div>
+                    ) : null}
+
+                    {liveItem.source === 'system' &&
+                    liveItem.map &&
+                    liveItem.areaId ? (
+                      <SpacePreviewThumb
+                        map={liveItem.map}
+                        areaId={liveItem.areaId}
+                        desks={desks}
+                        height={138}
+                      />
+                    ) : null}
+
+                    {liveItem.source === 'system' ? (
+                      <div className={styles.detailAttendeesBlock}>
+                        <div className={styles.detailMetaRow}>
+                          <Users size={15} />
+                          <span>
+                            Organizador:{' '}
+                            <strong>{liveItem.event.organizerEmail}</strong>
+                          </span>
+                        </div>
+                        {liveItem.event.attendees.length > 0 ? (
+                          <div className={styles.attendeeStatusList}>
+                            {liveItem.event.attendees.map((email) => {
+                              const rsvp: AttendeeRsvpStatus =
+                                liveItem.event.attendeeStatuses?.[
+                                  normalizeEmail(email)
+                                ] ?? 'pending';
+                              return (
+                                <span
+                                  key={email}
+                                  className={`${styles.attendeeStatusPill} ${
+                                    rsvp === 'accepted'
+                                      ? styles.rsvpAccepted
+                                      : rsvp === 'declined'
+                                        ? styles.rsvpDeclined
+                                        : rsvp === 'maybe'
+                                          ? styles.rsvpMaybe
+                                          : styles.rsvpPending
+                                  }`}
+                                >
+                                  <span>{email}</span>
+                                  <span className={styles.rsvpTag}>
+                                    {RSVP_LABELS[rsvp]}
+                                  </span>
+                                </span>
+                              );
+                            })}
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
+
+                    {liveItem.source === 'system' &&
+                    normalizeEmail(liveItem.event.organizerEmail) !==
+                      myEmailLower &&
+                    liveItem.event.attendees.some(
+                      (email) => normalizeEmail(email) === myEmailLower,
+                    ) ? (
+                      <div className={styles.rsvpBar}>
+                        <span className={styles.rsvpBarLabel}>
+                          Você vai participar?
                         </span>
+                        <div className={styles.rsvpBarBtns}>
+                          {(
+                            [
+                              ['accepted', 'Sim', Check],
+                              ['maybe', 'Talvez', HelpCircle],
+                              ['declined', 'Não', X],
+                            ] as const
+                          ).map(([choice, label, ChoiceIcon]) => {
+                            const currentChoice =
+                              liveItem.event.attendeeStatuses?.[myEmailLower] ??
+                              'pending';
+                            const active = currentChoice === choice;
+                            return (
+                              <button
+                                key={choice}
+                                type="button"
+                                disabled={rsvpBusyId === liveItem.event.id}
+                                aria-pressed={active}
+                                className={`${styles.rsvpBtn} ${active ? styles.rsvpBtnActive : ''} ${choice === 'declined' && active ? styles.rsvpBtnDeclinedActive : ''}`}
+                                onClick={() =>
+                                  void handleRsvp(liveItem.event.id, choice)
+                                }
+                              >
+                                <ChoiceIcon size={13} />
+                                {label}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     ) : null}
 
@@ -1125,6 +1260,13 @@ export function CalendarModal({
                     className={`${styles.spaceCard} ${selectedSpace === null ? styles.spaceCardSelected : ''}`}
                     onClick={() => setSelectedSpace(null)}
                   >
+                    <div
+                      className={styles.spaceThumbPlaceholder}
+                      aria-hidden="true"
+                    >
+                      <Calendar size={22} />
+                      <span>Somente agenda</span>
+                    </div>
                     <div className={styles.spaceCardTop}>
                       <span className={styles.spaceName}>
                         Sem sala vinculada
@@ -1154,6 +1296,12 @@ export function CalendarModal({
                           })
                         }
                       >
+                        <SpacePreviewThumb
+                          map={space.map}
+                          areaId={space.areaId}
+                          desks={desks}
+                          height={84}
+                        />
                         <div className={styles.spaceCardTop}>
                           <span className={styles.spaceName}>{space.name}</span>
                           <span

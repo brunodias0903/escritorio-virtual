@@ -491,50 +491,75 @@ export function DeskEditor({ initial, onSave, onClose }: Props) {
         overflow="hidden"
       >
         <YStack
-          width={isMobile ? '100%' : 272}
+          width={isMobile ? '100%' : 276}
           flexGrow={0}
           flexShrink={0}
           minHeight={0}
+          padding={isMobile ? '$2.5' : '$3.5'}
+          borderRadius="$lg"
+          backgroundColor="$bgSurface"
+          borderWidth={1}
+          borderColor="$borderSubtle"
           gap={isMobile ? '$2.5' : '$3.5'}
-          justifyContent="flex-start"
+          justifyContent="space-between"
           style={
             isMobile ? undefined : { overflowY: 'auto', overflowX: 'hidden' }
           }
         >
-          <SurfaceCard
-            flexShrink={0}
-            alignItems="center"
-            justifyContent="center"
-            padding={isMobile ? '$2.5' : '$4'}
-            style={{ backgroundColor: 'var(--bg-desk-preview)' }}
-          >
-            <svg
-              width={viewW * PREVIEW_SCALE}
-              height={viewH * PREVIEW_SCALE}
-              viewBox={`${-PREVIEW_PADDING} -34 ${viewW} ${viewH}`}
-              shapeRendering="crispEdges"
-              aria-hidden="true"
-              style={{
-                display: 'block',
-                maxWidth: '100%',
-                maxHeight: isMobile ? 104 : undefined,
-                width: isMobile ? 'auto' : '100%',
-                height: 'auto',
-              }}
+          <YStack gap={isMobile ? '$2.5' : '$3.5'}>
+            <SurfaceCard
+              flexShrink={0}
+              alignItems="center"
+              justifyContent="center"
+              padding={isMobile ? '$2.5' : '$4'}
+              style={{ backgroundColor: 'var(--bg-desk-preview)' }}
             >
-              <DeskArt desk={desk} config={draft} freeHint={false} />
-            </svg>
-          </SurfaceCard>
+              <svg
+                width={viewW * PREVIEW_SCALE}
+                height={viewH * PREVIEW_SCALE}
+                viewBox={`${-PREVIEW_PADDING} -34 ${viewW} ${viewH}`}
+                shapeRendering="crispEdges"
+                aria-hidden="true"
+                style={{
+                  display: 'block',
+                  maxWidth: '100%',
+                  maxHeight: isMobile ? 104 : undefined,
+                  width: isMobile ? 'auto' : '100%',
+                  height: 'auto',
+                }}
+              >
+                <DeskArt desk={desk} config={draft} freeHint={false} />
+              </svg>
+            </SurfaceCard>
 
-          <TextField
-            id={labelInputId}
-            compact
-            label="Plaquinha (aparece no balão da mesa)"
-            value={draft.label}
-            onChangeText={(label) => setDraft({ ...draft, label })}
-            maxLength={DESK_LABEL_MAX_LENGTH}
-            placeholder="Ex.: Mesa do time de produto"
-          />
+            <TextField
+              id={labelInputId}
+              compact
+              label="Plaquinha (aparece no balão da mesa)"
+              value={draft.label}
+              onChangeText={(label) => setDraft({ ...draft, label })}
+              maxLength={DESK_LABEL_MAX_LENGTH}
+              placeholder="Ex.: Mesa do time de produto"
+            />
+          </YStack>
+
+          {!isMobile ? (
+            <YStack
+              padding="$2.5"
+              borderRadius="$md"
+              backgroundColor="$bgSurfaceElevated"
+              borderWidth={1}
+              borderColor="$borderSubtle"
+            >
+              <Text fontFamily="$body" fontSize="$2" color="$textMuted">
+                {activeTab === 'setup'
+                  ? `${DESK_MACHINE_LABELS[setup.machine]} · ${DESK_MONITOR_LABELS[setup.monitor]}.`
+                  : activeTab === 'decor'
+                    ? `Até ${DESK_ITEM_LIMIT} enfeites visíveis sobre a sua mesa.`
+                    : 'As alterações aparecem ao vivo para todo o escritório.'}
+              </Text>
+            </YStack>
+          ) : null}
         </YStack>
 
         <YStack
@@ -547,68 +572,82 @@ export function DeskEditor({ initial, onSave, onClose }: Props) {
           borderColor="$borderSubtle"
           overflow="hidden"
         >
-          {/* Barra fixa de categorias da mesa */}
-          <XStack
-            role="tablist"
-            aria-label="Categorias da mesa"
+          {/* Seletor segmentado em cápsula monocromática (Stitch 9A/9B/9C) */}
+          <YStack
             flexShrink={0}
-            paddingHorizontal={isMobile ? '$3' : '$4'}
-            paddingTop="$2.5"
+            padding={isMobile ? '$3' : '$3.5'}
+            paddingBottom="$2.5"
             borderBottomWidth={1}
             borderBottomColor="$borderSubtle"
-            gap="$1"
-            style={{ overflowX: 'auto', overflowY: 'hidden' }}
           >
-            {sectionTabs.map((tab) => {
-              const active = activeTab === tab.id;
-              return (
-                <Button
-                  key={tab.id}
-                  role="tab"
-                  aria-selected={active}
-                  flexShrink={0}
-                  backgroundColor="transparent"
-                  borderWidth={0}
-                  borderBottomWidth={2}
-                  borderBottomColor={active ? '$accent' : 'transparent'}
-                  borderRadius={0}
-                  paddingHorizontal="$3"
-                  paddingVertical="$2"
-                  cursor="pointer"
-                  onPress={() => setActiveTab(tab.id)}
-                >
-                  <XStack alignItems="center" gap="$1.5">
-                    <Text
-                      fontFamily="$heading"
-                      fontSize="$3"
-                      fontWeight={active ? '700' : '500'}
-                      color={active ? '$textPrimary' : '$textMuted'}
-                      whiteSpace="nowrap"
+            <XStack
+              role="tablist"
+              aria-label="Categorias da mesa"
+              padding={4}
+              borderRadius="$pill"
+              backgroundColor="$bgSurfaceSubtle"
+              borderWidth={1}
+              borderColor="$borderSubtle"
+              gap="$1"
+              style={{ overflowX: 'auto', overflowY: 'hidden' }}
+            >
+              {sectionTabs.map((tab) => {
+                const active = activeTab === tab.id;
+                return (
+                  <Button
+                    key={tab.id}
+                    role="tab"
+                    aria-selected={active}
+                    flex={1}
+                    flexShrink={0}
+                    minHeight={34}
+                    backgroundColor={active ? '$accent' : 'transparent'}
+                    borderWidth={0}
+                    borderRadius="$pill"
+                    paddingHorizontal="$3"
+                    paddingVertical="$1.5"
+                    cursor="pointer"
+                    onPress={() => setActiveTab(tab.id)}
+                  >
+                    <XStack
+                      alignItems="center"
+                      justifyContent="center"
+                      gap="$1.5"
                     >
-                      {tab.label}
-                    </Text>
-                    {tab.badge ? (
-                      <YStack
-                        paddingHorizontal="$1.5"
-                        paddingVertical={1}
-                        borderRadius="$pill"
-                        backgroundColor={active ? '$accent' : '$bgControl'}
+                      <Text
+                        fontFamily="$body"
+                        fontSize="$3"
+                        fontWeight="600"
+                        color={active ? '$onPrimary' : '$textMuted'}
+                        whiteSpace="nowrap"
                       >
-                        <Text
-                          fontFamily="$mono"
-                          fontSize="$1"
-                          fontWeight="600"
-                          color={active ? '$onPrimary' : '$textSecondary'}
+                        {tab.label}
+                      </Text>
+                      {tab.badge ? (
+                        <YStack
+                          paddingHorizontal="$1.5"
+                          paddingVertical={1}
+                          borderRadius="$pill"
+                          backgroundColor={active ? '$onPrimary' : '$bgSurface'}
+                          borderWidth={active ? 0 : 1}
+                          borderColor="$borderSubtle"
                         >
-                          {tab.badge}
-                        </Text>
-                      </YStack>
-                    ) : null}
-                  </XStack>
-                </Button>
-              );
-            })}
-          </XStack>
+                          <Text
+                            fontFamily="$mono"
+                            fontSize="$1"
+                            fontWeight="600"
+                            color={active ? '$accent' : '$textPrimary'}
+                          >
+                            {tab.badge}
+                          </Text>
+                        </YStack>
+                      ) : null}
+                    </XStack>
+                  </Button>
+                );
+              })}
+            </XStack>
+          </YStack>
 
           {/* Área rolável das opções da categoria selecionada */}
           <YStack

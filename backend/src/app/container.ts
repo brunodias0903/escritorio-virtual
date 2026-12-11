@@ -345,6 +345,8 @@ export const createContainer = async (
     appUrl,
     adminEmails: config.adminEmails,
     getOnlinePlayers: () => office.everyone(),
+    getServerUnread: (email, serverId, tiers) =>
+      chat.unreadSummary(email, serverId, tiers),
     onChannelsChanged: (serverId) => {
       void cluster.dispatch(instanceId, [
         {
@@ -378,6 +380,7 @@ export const createContainer = async (
     repo: calendarRepo,
     servers: serverRepo,
     accounts,
+    mailer,
     googleClient,
     tokenSecret: googleTokenSecret,
     appUrl,
@@ -392,8 +395,18 @@ export const createContainer = async (
             action: notice.action,
             eventId: notice.eventId,
             title: notice.title,
+            ...(notice.startsAt !== undefined
+              ? { startsAt: notice.startsAt }
+              : {}),
+            ...(notice.endsAt !== undefined ? { endsAt: notice.endsAt } : {}),
+            ...(notice.map !== undefined ? { map: notice.map } : {}),
+            ...(notice.areaId !== undefined ? { areaId: notice.areaId } : {}),
+            ...(notice.organizerEmail
+              ? { organizerEmail: notice.organizerEmail }
+              : {}),
             actorEmail: notice.actorEmail,
             affectedEmails: notice.affectedEmails,
+            ...(notice.newInvitees ? { newInvitees: notice.newInvitees } : {}),
             spaceName: notice.spaceName,
           },
         },

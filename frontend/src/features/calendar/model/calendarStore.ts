@@ -8,6 +8,7 @@ import {
   type CalendarEvent,
   type GoogleCalendarConnectionStatus,
   type GoogleCalendarEvent,
+  type MapId,
 } from '@/shared/domain';
 import { z } from 'zod';
 
@@ -103,11 +104,23 @@ export type MergeSnapshotInput = {
 };
 
 export type CalendarLiveChange = {
-  action: 'created' | 'updated' | 'cancelled' | 'synced';
+  action: 'created' | 'updated' | 'cancelled' | 'synced' | 'rsvp';
   eventId?: string;
   title?: string;
   actorEmail?: string;
   at: number;
+};
+
+export type IncomingMeetingInvite = {
+  eventId: string;
+  title: string;
+  organizerEmail: string;
+  startsAt?: number;
+  endsAt?: number;
+  map: MapId | null;
+  areaId: string | null;
+  spaceName: string | null;
+  receivedAt: number;
 };
 
 type RemoteChangeInput = Omit<CalendarLiveChange, 'at'> & {
@@ -126,6 +139,8 @@ type CalendarState = {
   lastChange: CalendarLiveChange | null;
   /** Indica se houve alteração na agenda feita por outra pessoa desde a última abertura. */
   hasUnseenUpdate: boolean;
+  /** Convites de reunião recém-recebidos aguardando resposta imediata em popup. */
+  pendingInvites: IncomingMeetingInvite[];
   autoMeetingStatus: boolean;
   reminderMinutes: MeetingReminderMinutes;
   /** Restaura instantaneamente o cache salvo no navegador ao abrir/trocar de servidor. */
@@ -142,6 +157,8 @@ type CalendarState = {
   setGoogleConnection: (conn: GoogleCalendarConnectionStatus) => void;
   bumpRevision: () => void;
   applyRemoteChange: (change: RemoteChangeInput) => void;
+  pushInvite: (invite: IncomingMeetingInvite) => void;
+  dismissInvite: (eventId: string) => void;
   clearUnseenUpdate: () => void;
   setAutoMeetingStatus: (enabled: boolean) => void;
   setReminderMinutes: (minutes: MeetingReminderMinutes) => void;
@@ -157,6 +174,7 @@ export const useCalendarStore = create<CalendarState>((set) => ({
   revision: 0,
   lastChange: null,
   hasUnseenUpdate: false,
+  pendingInvites: [],
   autoMeetingStatus: readAutoMeetingStatusPref(),
   reminderMinutes: readReminderMinutesPref(),
 
@@ -294,6 +312,10 @@ export const useCalendarStore = create<CalendarState>((set) => ({
           change.actorEmail.toLowerCase() !== change.myEmail.toLowerCase());
       return {
         events: nextEvents,
+        pendingInvites:
+          change.action === 'cancelled' && change.eventId
+            ? state.pendingInvites.filter((i) => i.eventId !== change.eventId)
+            : state.pendingInvites,
         revision: state.revision + 1,
         lastChange:
           change.action === 'synced'
@@ -308,6 +330,19 @@ export const useCalendarStore = create<CalendarState>((set) => ({
         hasUnseenUpdate: state.hasUnseenUpdate || isFromOther,
       };
     }),
+
+  pushInvite: (invite) =>
+    set((state) => ({
+      pendingInvites: [
+        ...state.pendingInvites.filter((i) => i.eventId !== invite.eventId),
+        invite,
+      ],
+    })),
+
+  dismissInvite: (eventId) =>
+    set((state) => ({
+      pendingInvites: state.pendingInvites.filter((i) => i.eventId !== eventId),
+    })),
 
   clearUnseenUpdate: () => set({ hasUnseenUpdate: false }),
 
@@ -330,5 +365,6 @@ export const useCalendarStore = create<CalendarState>((set) => ({
       googleConnection: DEFAULT_GOOGLE_CONNECTION,
       lastChange: null,
       hasUnseenUpdate: false,
+      pendingInvites: [],
     }),
 }));

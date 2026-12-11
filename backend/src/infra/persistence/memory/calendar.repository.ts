@@ -8,6 +8,7 @@ import type {
 } from '../../../modules/calendar/calendar.repository.js';
 import {
   intervalsOverlap,
+  type AttendeeRsvpStatus,
   type GoogleCalendarEvent,
   type MapId,
 } from '../../../shared/domain/index.js';
@@ -15,6 +16,7 @@ import {
 const cloneEvent = (event: StoredCalendarEvent): StoredCalendarEvent => ({
   ...event,
   attendees: [...event.attendees],
+  attendeeStatuses: { ...(event.attendeeStatuses ?? {}) },
 });
 
 export class MemoryCalendarRepository implements CalendarRepository {
@@ -83,9 +85,14 @@ export class MemoryCalendarRepository implements CalendarRepository {
         return { ok: false, reason: 'conflict', conflicts };
       }
     }
+    const initialStatuses: Record<string, AttendeeRsvpStatus> = {};
+    for (const email of record.attendees) {
+      initialStatuses[email] = record.attendeeStatuses?.[email] ?? 'pending';
+    }
     const created: StoredCalendarEvent = {
       ...record,
       attendees: [...record.attendees],
+      attendeeStatuses: initialStatuses,
       googleEventId: record.googleEventId ?? null,
       googleHtmlLink: record.googleHtmlLink ?? null,
       status: 'active',
@@ -115,6 +122,10 @@ export class MemoryCalendarRepository implements CalendarRepository {
         return { ok: false, reason: 'conflict', conflicts };
       }
     }
+    const nextStatuses: Record<string, AttendeeRsvpStatus> = {};
+    for (const email of patch.attendees) {
+      nextStatuses[email] = existing.attendeeStatuses?.[email] ?? 'pending';
+    }
     const updated: StoredCalendarEvent = {
       ...existing,
       title: patch.title,
@@ -124,6 +135,7 @@ export class MemoryCalendarRepository implements CalendarRepository {
       map: patch.map,
       areaId: patch.areaId,
       attendees: [...patch.attendees],
+      attendeeStatuses: nextStatuses,
       updatedAt: patch.updatedAt,
     };
     this.events.set(id, updated);
@@ -159,6 +171,27 @@ export class MemoryCalendarRepository implements CalendarRepository {
     };
     this.events.set(id, cancelled);
     return cloneEvent(cancelled);
+  }
+
+  async setAttendeeRsvp(
+    eventId: string,
+    email: string,
+    status: AttendeeRsvpStatus,
+    updatedAt: number,
+  ): Promise<StoredCalendarEvent | null> {
+    const existing = this.events.get(eventId);
+    if (!existing || existing.status !== 'active') return null;
+    if (!existing.attendees.includes(email)) return null;
+    const updated: StoredCalendarEvent = {
+      ...existing,
+      attendeeStatuses: {
+        ...(existing.attendeeStatuses ?? {}),
+        [email]: status,
+      },
+      updatedAt,
+    };
+    this.events.set(eventId, updated);
+    return cloneEvent(updated);
   }
 
   async getGoogleConnection(

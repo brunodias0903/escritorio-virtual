@@ -81,6 +81,7 @@ type RawGoogleEvent = {
   status?: string;
   summary?: string;
   description?: string;
+  location?: string;
   htmlLink?: string;
   hangoutLink?: string;
   conferenceData?: {
@@ -122,10 +123,12 @@ export const mapRawGoogleEvent = (
   const end = parseGoogleTimestamp(raw.end);
   if (!start || !end || end.ts <= start.ts) return null;
   const selfAttendee = raw.attendees?.find((a) => a.self);
+  const location = (raw.location ?? '').trim().slice(0, 300);
   return {
     googleEventId: raw.id,
     title: raw.summary?.trim() || '(Sem título)',
     description: (raw.description ?? '').slice(0, 2000),
+    ...(location ? { location } : {}),
     startsAt: start.ts,
     endsAt: end.ts,
     allDay: start.allDay,
@@ -307,7 +310,7 @@ export class HttpGoogleCalendarClient implements GoogleCalendarClient {
     accessToken: string,
     payload: GoogleMirrorPayload,
   ): Promise<GoogleCreatedEvent> {
-    const res = await this.request(GOOGLE_CALENDAR_BASE, {
+    const res = await this.request(`${GOOGLE_CALENDAR_BASE}?sendUpdates=all`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${accessToken}`,
@@ -336,7 +339,7 @@ export class HttpGoogleCalendarClient implements GoogleCalendarClient {
     payload: GoogleMirrorPayload,
   ): Promise<GoogleCreatedEvent> {
     const res = await this.request(
-      `${GOOGLE_CALENDAR_BASE}/${encodeURIComponent(googleEventId)}`,
+      `${GOOGLE_CALENDAR_BASE}/${encodeURIComponent(googleEventId)}?sendUpdates=all`,
       {
         method: 'PATCH',
         headers: {
@@ -362,7 +365,7 @@ export class HttpGoogleCalendarClient implements GoogleCalendarClient {
 
   async deleteEvent(accessToken: string, googleEventId: string): Promise<void> {
     const res = await this.request(
-      `${GOOGLE_CALENDAR_BASE}/${encodeURIComponent(googleEventId)}`,
+      `${GOOGLE_CALENDAR_BASE}/${encodeURIComponent(googleEventId)}?sendUpdates=all`,
       {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${accessToken}` },

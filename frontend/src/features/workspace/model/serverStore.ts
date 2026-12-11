@@ -68,12 +68,16 @@ const saveActiveServerId = (id: string): void => {
   }
 };
 
+type ServerUnreadCounts = { unread: number; mentions: number };
+
 type ServerState = {
   settings: ServerSettings;
   servers: WorkspaceServer[];
   activeServerId: string;
+  unreadByServer: Record<string, ServerUnreadCounts>;
   setSettings: (settings: ServerSettings) => void;
   setServers: (servers: WorkspaceServer[]) => void;
+  setServerUnread: (serverId: string, unread: number, mentions: number) => void;
   addServer: (server: WorkspaceServer) => void;
   updateServer: (
     id: string,
@@ -89,19 +93,44 @@ export const useServerStore = create<ServerState>((set) => ({
   settings: DEFAULT_SERVER_SETTINGS,
   servers: [],
   activeServerId: readSavedActiveServerId(),
+  unreadByServer: {},
   setSettings: (settings) => set({ settings }),
   setServers: (rawServers) =>
     set((state) => {
       const servers = applyServerOrder(rawServers, readSavedServerOrder());
+      const unreadByServer: Record<string, ServerUnreadCounts> = {
+        ...state.unreadByServer,
+      };
+      for (const srv of servers) {
+        if (srv.unread !== undefined || srv.mentions !== undefined) {
+          unreadByServer[srv.id] = {
+            unread: srv.unread ?? 0,
+            mentions: srv.mentions ?? 0,
+          };
+        }
+      }
       if (
         servers.length > 0 &&
         !servers.some((s) => s.id === state.activeServerId)
       ) {
         const fallback = servers[0]!.id;
         saveActiveServerId(fallback);
-        return { servers, activeServerId: fallback };
+        return { servers, activeServerId: fallback, unreadByServer };
       }
-      return { servers };
+      return { servers, unreadByServer };
+    }),
+  setServerUnread: (serverId, unread, mentions) =>
+    set((state) => {
+      const prev = state.unreadByServer[serverId];
+      if (prev && prev.unread === unread && prev.mentions === mentions) {
+        return state;
+      }
+      return {
+        unreadByServer: {
+          ...state.unreadByServer,
+          [serverId]: { unread, mentions },
+        },
+      };
     }),
   addServer: (server) => {
     saveActiveServerId(server.id);

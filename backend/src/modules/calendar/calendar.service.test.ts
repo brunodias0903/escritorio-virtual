@@ -750,4 +750,86 @@ describe('CalendarService — validações de acesso e membro de servidor', () =
     );
     expect(skipped).toBe(false);
   });
+
+  it('envia convite por e-mail com anexo .ics e permite convidado responder e alterar RSVP', async () => {
+    const repo = new MemoryCalendarRepository();
+    const sentMails: Array<{
+      to: string;
+      subject: string;
+      icalEvent?: { method: string; content: string };
+    }> = [];
+    const onCalendarChanged = vi.fn();
+    const service = new CalendarService({
+      repo,
+      mailer: {
+        send: async (mail) => {
+          sentMails.push(mail);
+        },
+      },
+      googleClient: null,
+      tokenSecret: SECRET,
+      appUrl: 'https://escritorio.test',
+      onCalendarChanged,
+    });
+
+    const ana = claimsOf('ana@empresa.com');
+    const bruno = claimsOf('bruno@empresa.com');
+    const start = Date.now() + 3_600_000;
+    const end = start + 1_800_000;
+
+    const firstSpace = service.listSpaces()[0]!;
+    const created = await service.createEvent(ana, 'default', {
+      title: 'Revisão de Design',
+      description: 'Validar protótipo Liquid Glass',
+      startsAt: start,
+      endsAt: end,
+      map: firstSpace.map,
+      areaId: firstSpace.areaId,
+      attendees: ['bruno@empresa.com'],
+      syncToGoogle: false,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    await vi.waitFor(() => {
+      expect(sentMails).toHaveLength(1);
+    });
+    expect(sentMails[0]?.to).toBe('bruno@empresa.com');
+    expect(sentMails[0]?.icalEvent?.method).toBe('REQUEST');
+    expect(sentMails[0]?.icalEvent?.content).toContain(
+      'LOCATION:Escritório Virtual —',
+    );
+    expect(onCalendarChanged).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'created',
+        newInvitees: ['bruno@empresa.com'],
+      }),
+    );
+
+    const accepted = await service.respondToEvent(
+      bruno,
+      'default',
+      created.value.event.id,
+      'accepted',
+    );
+    expect(accepted.ok).toBe(true);
+    if (accepted.ok) {
+      expect(accepted.value.event.attendeeStatuses?.['bruno@empresa.com']).toBe(
+        'accepted',
+      );
+    }
+
+    const declined = await service.respondToEvent(
+      bruno,
+      'default',
+      created.value.event.id,
+      'declined',
+    );
+    expect(declined.ok).toBe(true);
+    if (declined.ok) {
+      expect(declined.value.event.attendeeStatuses?.['bruno@empresa.com']).toBe(
+        'declined',
+      );
+    }
+  });
 });

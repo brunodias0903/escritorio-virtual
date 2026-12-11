@@ -7,6 +7,7 @@ import type {
   UpdateEventRecord,
 } from '../../../modules/calendar/calendar.repository.js';
 import type {
+  AttendeeRsvpStatus,
   GoogleCalendarEvent,
   MapId,
 } from '../../../shared/domain/index.js';
@@ -31,9 +32,17 @@ const hashLockKey = (raw: string): number => {
   return h | 0;
 };
 
+const toRsvpStatus = (value: unknown): AttendeeRsvpStatus => {
+  if (value === 'accepted' || value === 'maybe' || value === 'declined') {
+    return value;
+  }
+  return 'pending';
+};
+
 const rowToEvent = (
   row: Record<string, unknown>,
   attendees: string[],
+  attendeeStatuses: Record<string, AttendeeRsvpStatus> = {},
 ): StoredCalendarEvent => ({
   id: String(row.id),
   serverId: String(row.server_id),
@@ -45,6 +54,7 @@ const rowToEvent = (
   areaId: row.area_id ? String(row.area_id) : null,
   organizerEmail: String(row.organizer_email),
   attendees,
+  attendeeStatuses,
   googleEventId: row.google_event_id ? String(row.google_event_id) : null,
   googleHtmlLink: row.google_html_link ? String(row.google_html_link) : null,
   status: row.status === 'cancelled' ? 'cancelled' : 'active',
@@ -114,12 +124,20 @@ export class PgCalendarRepository implements CalendarRepository {
   private async loadAttendeesMap(
     client: SqlClient,
     eventIds: string[],
-  ): Promise<Map<string, string[]>> {
-    const map = new Map<string, string[]>();
+  ): Promise<
+    Map<
+      string,
+      { emails: string[]; statuses: Record<string, AttendeeRsvpStatus> }
+    >
+  > {
+    const map = new Map<
+      string,
+      { emails: string[]; statuses: Record<string, AttendeeRsvpStatus> }
+    >();
     if (eventIds.length === 0) return map;
     const placeholders = eventIds.map((_, i) => `$${i + 1}`).join(', ');
     const { rows } = await client.query(
-      `SELECT event_id, email
+      `SELECT event_id, email, rsvp_status
        FROM calendar_event_attendees
        WHERE event_id IN (${placeholders})
        ORDER BY email ASC`,
@@ -127,9 +145,11 @@ export class PgCalendarRepository implements CalendarRepository {
     );
     for (const row of rows) {
       const id = String(row.event_id);
-      const list = map.get(id) ?? [];
-      list.push(String(row.email));
-      map.set(id, list);
+      const email = String(row.email);
+      const entry = map.get(id) ?? { emails: [], statuses: {} };
+      entry.emails.push(email);
+      entry.statuses[email] = toRsvpStatus(row.rsvp_status);
+      map.set(id, entry);
     }
     return map;
   }
@@ -140,9 +160,10 @@ export class PgCalendarRepository implements CalendarRepository {
   ): Promise<StoredCalendarEvent[]> {
     const ids = rows.map((r) => String(r.id));
     const attendeesMap = await this.loadAttendeesMap(client, ids);
-    return rows.map((row) =>
-      rowToEvent(row, attendeesMap.get(String(row.id)) ?? []),
-    );
+    return rows.map((row) => {
+      const entry = attendeesMap.get(String(row.id));
+      return rowToEvent(row, entry?.emails ?? [], entry?.statuses ?? {});
+    });
   }
 
   private async querySpaceConflicts(
@@ -265,12 +286,15 @@ export class PgCalendarRepository implements CalendarRepository {
           record.updatedAt,
         ],
       );
+      const initialStatuses: Record<string, AttendeeRsvpStatus> = {};
       for (const email of record.attendees) {
+        const status = record.attendeeStatuses?.[email] ?? 'pending';
+        initialStatuses[email] = status;
         await client.query(
-          `INSERT INTO calendar_event_attendees (event_id, email)
-           VALUES ($1, $2)
+          `INSERT INTO calendar_event_attendees (event_id, email, rsvp_status)
+           VALUES ($1, $2, $3)
            ON CONFLICT (event_id, email) DO NOTHING`,
-          [record.id, email],
+          [record.id, email, status],
         );
       }
       return {
@@ -278,6 +302,7 @@ export class PgCalendarRepository implements CalendarRepository {
         event: {
           ...record,
           attendees: [...record.attendees],
+          attendeeStatuses: initialStatuses,
           googleEventId: record.googleEventId ?? null,
           googleHtmlLink: record.googleHtmlLink ?? null,
           status: 'active',
@@ -341,22 +366,32 @@ export class PgCalendarRepository implements CalendarRepository {
           patch.updatedAt,
         ],
       );
-      await client.query(
-        'DELETE FROM calendar_event_attendees WHERE event_id = $1',
-        [id],
-      );
+      const existingAttendees = await this.loadAttendeesMap(client, [id]);
+      const prevStatuses = existingAttendees.get(id)?.statuses ?? {};
+      const nextSet = new Set(patch.attendees);
+      for (const oldEmail of Object.keys(prevStatuses)) {
+        if (!nextSet.has(oldEmail)) {
+          await client.query(
+            'DELETE FROM calendar_event_attendees WHERE event_id = $1 AND email = $2',
+            [id, oldEmail],
+          );
+        }
+      }
+      const nextStatuses: Record<string, AttendeeRsvpStatus> = {};
       for (const email of patch.attendees) {
+        const status = prevStatuses[email] ?? 'pending';
+        nextStatuses[email] = status;
         await client.query(
-          `INSERT INTO calendar_event_attendees (event_id, email)
-           VALUES ($1, $2)
+          `INSERT INTO calendar_event_attendees (event_id, email, rsvp_status)
+           VALUES ($1, $2, $3)
            ON CONFLICT (event_id, email) DO NOTHING`,
-          [id, email],
+          [id, email, status],
         );
       }
       return {
         ok: true,
         event: {
-          ...rowToEvent(existingRow, [...patch.attendees]),
+          ...rowToEvent(existingRow, [...patch.attendees], nextStatuses),
           title: patch.title,
           description: patch.description,
           startsAt: patch.startsAt,
@@ -396,6 +431,35 @@ export class PgCalendarRepository implements CalendarRepository {
       [id, updatedAt],
     );
     return { ...existing, status: 'cancelled', updatedAt };
+  }
+
+  async setAttendeeRsvp(
+    eventId: string,
+    email: string,
+    status: AttendeeRsvpStatus,
+    updatedAt: number,
+  ): Promise<StoredCalendarEvent | null> {
+    const existing = await this.getEvent(eventId);
+    if (!existing || existing.status !== 'active') return null;
+    if (!existing.attendees.includes(email)) return null;
+    await this.db.query(
+      `UPDATE calendar_event_attendees
+       SET rsvp_status = $3, responded_at = $4
+       WHERE event_id = $1 AND email = $2`,
+      [eventId, email, status, updatedAt],
+    );
+    await this.db.query(
+      `UPDATE calendar_events SET updated_at = $2 WHERE id = $1`,
+      [eventId, updatedAt],
+    );
+    return {
+      ...existing,
+      attendeeStatuses: {
+        ...(existing.attendeeStatuses ?? {}),
+        [email]: status,
+      },
+      updatedAt,
+    };
   }
 
   async getGoogleConnection(
@@ -500,14 +564,15 @@ export class PgCalendarRepository implements CalendarRepository {
       for (const event of events) {
         await client.query(
           `INSERT INTO google_calendar_events_cache (
-             email, google_event_id, title, description, starts_at, ends_at,
+             email, google_event_id, title, description, location, starts_at, ends_at,
              all_day, meet_link, html_link, response_status, updated_at
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
           [
             email,
             event.googleEventId,
             event.title,
             event.description,
+            event.location ?? '',
             event.startsAt,
             event.endsAt,
             event.allDay,
@@ -539,6 +604,7 @@ export class PgCalendarRepository implements CalendarRepository {
       googleEventId: String(row.google_event_id),
       title: String(row.title),
       description: String(row.description ?? ''),
+      location: String(row.location ?? ''),
       startsAt: toInt(row.starts_at),
       endsAt: toInt(row.ends_at),
       allDay: Boolean(row.all_day),
