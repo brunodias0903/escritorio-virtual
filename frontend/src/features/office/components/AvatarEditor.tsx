@@ -1,5 +1,5 @@
 import { Check, Dices, Save, Trash2, Upload, UserRound } from 'lucide-react';
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Button, Text, XStack, YStack, useMedia } from 'tamagui';
 
 import {
@@ -41,6 +41,14 @@ import { FaceAvatar } from './FaceAvatar';
 
 const PREVIEW_SCALE = 5;
 
+type AvatarSectionTab = 'body' | 'hair' | 'outfit';
+
+const SECTION_TABS: Array<{ id: AvatarSectionTab; label: string }> = [
+  { id: 'body', label: 'Corpo e rosto' },
+  { id: 'hair', label: 'Cabelo e estilo' },
+  { id: 'outfit', label: 'Roupas e calçados' },
+];
+
 const DIRECTIONS: Array<{ value: Facing; label: string }> = [
   { value: 'down', label: 'Frente' },
   { value: 'left', label: 'Lado' },
@@ -52,6 +60,124 @@ type Props = {
   onSave: (appearance: Appearance) => void;
   onClose: () => void;
 };
+
+/** Grupo visual com título para diferenciar claramente blocos de características. */
+function TraitGroupCard({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <YStack
+      padding="$3.5"
+      borderRadius="$md"
+      backgroundColor="$bgSurfaceElevated"
+      borderWidth={1}
+      borderColor="$borderSubtle"
+      gap="$3.5"
+    >
+      <Text
+        fontFamily="$heading"
+        fontSize="$2"
+        fontWeight="700"
+        color="$textMuted"
+        textTransform="uppercase"
+        letterSpacing={0.6}
+      >
+        {title}
+      </Text>
+      {children}
+    </YStack>
+  );
+}
+
+/** Campo com rótulo claro para cada característica individual. */
+function TraitField({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <YStack gap="$1.5">
+      <XStack alignItems="baseline" justifyContent="space-between" gap="$2">
+        <Text
+          fontFamily="$body"
+          fontSize="$3"
+          fontWeight="600"
+          color="$textPrimary"
+        >
+          {label}
+        </Text>
+        {hint ? (
+          <Text fontFamily="$body" fontSize="$1" color="$textMuted">
+            {hint}
+          </Text>
+        ) : null}
+      </XStack>
+      {children}
+    </YStack>
+  );
+}
+
+/** Controle segmentado exclusivo para atributos de 2–3 valores (ex.: Altura, Porte, Silhueta). */
+function SegmentedControl<T extends string>({
+  ariaLabel,
+  options,
+  value,
+  onChange,
+}: {
+  ariaLabel: string;
+  options: ReadonlyArray<{ value: T; label: string }>;
+  value: T;
+  onChange: (next: T) => void;
+}) {
+  return (
+    <XStack
+      role="group"
+      aria-label={ariaLabel}
+      padding={3}
+      borderRadius="$pill"
+      backgroundColor="$bgApp"
+      borderWidth={1}
+      borderColor="$borderSubtle"
+      gap="$1"
+    >
+      {options.map((opt) => {
+        const active = opt.value === value;
+        return (
+          <Button
+            key={opt.value}
+            flex={1}
+            minHeight={30}
+            paddingHorizontal="$2.5"
+            paddingVertical="$1"
+            borderRadius="$pill"
+            borderWidth={0}
+            aria-pressed={active}
+            backgroundColor={active ? '$accent' : 'transparent'}
+            cursor="pointer"
+            onPress={() => onChange(opt.value)}
+          >
+            <Text
+              fontFamily="$body"
+              fontSize="$2"
+              fontWeight={active ? '600' : '500'}
+              color={active ? '$onPrimary' : '$textSecondary'}
+            >
+              {opt.label}
+            </Text>
+          </Button>
+        );
+      })}
+    </XStack>
+  );
+}
 
 function Swatches({
   label,
@@ -65,16 +191,8 @@ function Swatches({
   onSelect: (index: number) => void;
 }) {
   return (
-    <YStack gap="$1.5">
-      <Text
-        fontFamily="$body"
-        fontSize="$2"
-        fontWeight="700"
-        color="$textSecondary"
-      >
-        {label}
-      </Text>
-      <XStack flexWrap="wrap" gap="$1.5">
+    <TraitField label={label}>
+      <XStack flexWrap="wrap" gap="$2">
         {colors.map((color, index) => {
           const isSelected = index === selected;
           return (
@@ -96,7 +214,7 @@ function Swatches({
                 isSelected
                   ? {
                       boxShadow:
-                        '0 0 0 2px var(--bg-surface), 0 0 0 3.5px var(--accent)',
+                        '0 0 0 2px var(--bg-surface-elevated), 0 0 0 3.5px var(--accent)',
                     }
                   : undefined
               }
@@ -115,7 +233,7 @@ function Swatches({
           );
         })}
       </XStack>
-    </YStack>
+    </TraitField>
   );
 }
 
@@ -131,10 +249,10 @@ function StyleChip({
   return (
     <Button
       aria-pressed={active}
-      paddingHorizontal="$2.5"
+      paddingHorizontal="$3"
       paddingVertical="$1.5"
-      minHeight={30}
-      borderRadius="$pill"
+      minHeight={32}
+      borderRadius="$md"
       backgroundColor={active ? '$accent' : '$bgControl'}
       borderColor={active ? '$accent' : '$borderSubtle'}
       borderWidth={1}
@@ -145,7 +263,7 @@ function StyleChip({
         fontFamily="$body"
         fontSize="$2"
         fontWeight={active ? '600' : '500'}
-        color={active ? '$onPrimary' : '$textSecondary'}
+        color={active ? '$onPrimary' : '$textBody'}
       >
         {label}
       </Text>
@@ -158,6 +276,7 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
   const media = useMedia();
   const isMobile = Boolean((media as Record<string, boolean>).mobile);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const [activeTab, setActiveTab] = useState<AvatarSectionTab>('body');
   const [draft, setDraft] = useState<Appearance>({
     ...initial,
     pants: initial.pants ?? 0,
@@ -236,7 +355,7 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
           aria-hidden={true}
         />
       }
-      maxWidth={900}
+      maxWidth={920}
       height="min(700px, 88dvh)"
       noPadding
       bodyScroll={false}
@@ -314,22 +433,12 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
                 />
               ))}
             </svg>
-            <XStack
-              gap="$1"
-              flexWrap="wrap"
-              justifyContent="center"
-              role="group"
-              aria-label="Ângulo"
-            >
-              {DIRECTIONS.map((dir) => (
-                <StyleChip
-                  key={dir.value}
-                  label={dir.label}
-                  active={facing === dir.value}
-                  onPress={() => setFacing(dir.value)}
-                />
-              ))}
-            </XStack>
+            <SegmentedControl
+              ariaLabel="Ângulo"
+              options={DIRECTIONS}
+              value={facing}
+              onChange={setFacing}
+            />
           </SurfaceCard>
 
           <SurfaceCard
@@ -410,240 +519,277 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
           borderRadius="$lg"
           borderWidth={1}
           borderColor="$borderSubtle"
-          padding={isMobile ? '$3.5' : '$4'}
-          gap="$4"
-          style={{
-            overflowY: 'auto',
-            overflowX: 'hidden',
-            overscrollBehavior: 'contain',
-          }}
+          overflow="hidden"
         >
-          <YStack gap="$1.5">
-            <Text
-              fontFamily="$body"
-              fontSize="$2"
-              fontWeight="700"
-              color="$textSecondary"
-            >
-              Biotipo e altura
-            </Text>
-            <XStack flexWrap="wrap" gap="$1.5">
-              {AVATAR_BODY_SHAPES.map((shape) => (
-                <StyleChip
-                  key={shape}
-                  label={AVATAR_BODY_SHAPE_LABELS[shape]}
-                  active={(draft.bodyShape ?? 'regular') === shape}
-                  onPress={() => setDraft({ ...draft, bodyShape: shape })}
-                />
-              ))}
-              {AVATAR_HEIGHTS.map((height) => (
-                <StyleChip
-                  key={height}
-                  label={AVATAR_HEIGHT_LABELS[height]}
-                  active={(draft.height ?? 'average') === height}
-                  onPress={() => setDraft({ ...draft, height })}
-                />
-              ))}
-              {AVATAR_BODY_STYLES.map((bodyStyle) => (
-                <StyleChip
-                  key={bodyStyle}
-                  label={AVATAR_BODY_STYLE_LABELS[bodyStyle]}
-                  active={(draft.bodyStyle ?? 'masculine') === bodyStyle}
-                  onPress={() => setDraft({ ...draft, bodyStyle })}
-                />
-              ))}
-            </XStack>
+          {/* Barra fixa de categorias (visualmente distinta das opções internas) */}
+          <XStack
+            role="tablist"
+            aria-label="Categorias do avatar"
+            flexShrink={0}
+            paddingHorizontal={isMobile ? '$3' : '$4'}
+            paddingTop="$2.5"
+            borderBottomWidth={1}
+            borderBottomColor="$borderSubtle"
+            gap="$1"
+            style={{ overflowX: 'auto', overflowY: 'hidden' }}
+          >
+            {SECTION_TABS.map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <Button
+                  key={tab.id}
+                  role="tab"
+                  aria-selected={active}
+                  flexShrink={0}
+                  backgroundColor="transparent"
+                  borderWidth={0}
+                  borderBottomWidth={2}
+                  borderBottomColor={active ? '$accent' : 'transparent'}
+                  borderRadius={0}
+                  paddingHorizontal="$3"
+                  paddingVertical="$2"
+                  cursor="pointer"
+                  onPress={() => setActiveTab(tab.id)}
+                >
+                  <Text
+                    fontFamily="$heading"
+                    fontSize="$3"
+                    fontWeight={active ? '700' : '500'}
+                    color={active ? '$textPrimary' : '$textMuted'}
+                    whiteSpace="nowrap"
+                  >
+                    {tab.label}
+                  </Text>
+                </Button>
+              );
+            })}
+          </XStack>
+
+          {/* Conteúdo rolável exclusivo da categoria selecionada */}
+          <YStack
+            flex={1}
+            minHeight={0}
+            padding={isMobile ? '$3' : '$4'}
+            gap="$3.5"
+            style={{
+              overflowY: 'auto',
+              overflowX: 'hidden',
+              overscrollBehavior: 'contain',
+            }}
+          >
+            {activeTab === 'body' ? (
+              <>
+                <TraitGroupCard title="Estrutura corporal">
+                  <TraitField label="Silhueta / Gênero">
+                    <SegmentedControl
+                      ariaLabel="Silhueta ou gênero"
+                      options={AVATAR_BODY_STYLES.map((bodyStyle) => ({
+                        value: bodyStyle,
+                        label: AVATAR_BODY_STYLE_LABELS[bodyStyle],
+                      }))}
+                      value={draft.bodyStyle ?? 'masculine'}
+                      onChange={(bodyStyle) =>
+                        setDraft({ ...draft, bodyStyle })
+                      }
+                    />
+                  </TraitField>
+
+                  <TraitField label="Porte físico">
+                    <SegmentedControl
+                      ariaLabel="Porte físico"
+                      options={AVATAR_BODY_SHAPES.map((shape) => ({
+                        value: shape,
+                        label: AVATAR_BODY_SHAPE_LABELS[shape],
+                      }))}
+                      value={draft.bodyShape ?? 'regular'}
+                      onChange={(bodyShape) =>
+                        setDraft({ ...draft, bodyShape })
+                      }
+                    />
+                  </TraitField>
+
+                  <TraitField label="Altura">
+                    <SegmentedControl
+                      ariaLabel="Altura"
+                      options={AVATAR_HEIGHTS.map((height) => ({
+                        value: height,
+                        label: AVATAR_HEIGHT_LABELS[height],
+                      }))}
+                      value={draft.height ?? 'average'}
+                      onChange={(height) => setDraft({ ...draft, height })}
+                    />
+                  </TraitField>
+                </TraitGroupCard>
+
+                <TraitGroupCard title="Pele e expressão">
+                  <Swatches
+                    label="Tom de pele"
+                    colors={SKIN_TONES}
+                    selected={draft.skin}
+                    onSelect={(skin) => setDraft({ ...draft, skin })}
+                  />
+
+                  <TraitField label="Expressão do rosto">
+                    <XStack flexWrap="wrap" gap="$1.5">
+                      {AVATAR_FACES.map((face) => (
+                        <StyleChip
+                          key={face}
+                          label={AVATAR_FACE_LABELS[face]}
+                          active={(draft.face ?? 'happy') === face}
+                          onPress={() => setDraft({ ...draft, face })}
+                        />
+                      ))}
+                    </XStack>
+                  </TraitField>
+                </TraitGroupCard>
+              </>
+            ) : null}
+
+            {activeTab === 'hair' ? (
+              <>
+                <TraitGroupCard title="Cabelo">
+                  <TraitField label="Estilo do corte">
+                    <XStack flexWrap="wrap" gap="$1.5">
+                      {Array.from({ length: HAIR_STYLE_COUNT }, (_, style) => (
+                        <StyleChip
+                          key={style}
+                          label={HAIR_STYLE_LABELS[style]!}
+                          active={style === draft.style}
+                          onPress={() => setDraft({ ...draft, style })}
+                        />
+                      ))}
+                    </XStack>
+                  </TraitField>
+
+                  <TraitField
+                    label="Comprimento"
+                    hint={
+                      draft.style === 3 ? 'Sem efeito em Careca' : undefined
+                    }
+                  >
+                    <SegmentedControl
+                      ariaLabel="Comprimento do cabelo"
+                      options={AVATAR_HAIR_LENGTHS.map((hairLength) => ({
+                        value: hairLength,
+                        label: AVATAR_HAIR_LENGTH_LABELS[hairLength],
+                      }))}
+                      value={draft.hairLength ?? 'short'}
+                      onChange={(hairLength) =>
+                        setDraft({ ...draft, hairLength })
+                      }
+                    />
+                  </TraitField>
+
+                  <Swatches
+                    label="Cor do cabelo e barba"
+                    colors={HAIR_COLORS}
+                    selected={draft.hair}
+                    onSelect={(hair) => setDraft({ ...draft, hair })}
+                  />
+                </TraitGroupCard>
+
+                <TraitGroupCard title="Barba e acessórios">
+                  <TraitField label="Barba e bigode">
+                    <XStack flexWrap="wrap" gap="$1.5">
+                      {AVATAR_BEARDS.map((beard) => (
+                        <StyleChip
+                          key={beard}
+                          label={AVATAR_BEARD_LABELS[beard]}
+                          active={(draft.beard ?? 'none') === beard}
+                          onPress={() => setDraft({ ...draft, beard })}
+                        />
+                      ))}
+                    </XStack>
+                  </TraitField>
+
+                  <TraitField label="Acessório">
+                    <XStack flexWrap="wrap" gap="$1.5">
+                      {AVATAR_ACCESSORIES.map((accessory) => (
+                        <StyleChip
+                          key={accessory}
+                          label={AVATAR_ACCESSORY_LABELS[accessory]}
+                          active={(draft.accessory ?? 'none') === accessory}
+                          onPress={() => setDraft({ ...draft, accessory })}
+                        />
+                      ))}
+                    </XStack>
+                  </TraitField>
+                </TraitGroupCard>
+              </>
+            ) : null}
+
+            {activeTab === 'outfit' ? (
+              <>
+                <TraitGroupCard title="Parte superior">
+                  <TraitField label="Modelo">
+                    <XStack flexWrap="wrap" gap="$1.5">
+                      {AVATAR_TOPS.map((topStyle) => (
+                        <StyleChip
+                          key={topStyle}
+                          label={AVATAR_TOP_LABELS[topStyle]}
+                          active={(draft.topStyle ?? 'tshirt') === topStyle}
+                          onPress={() => setDraft({ ...draft, topStyle })}
+                        />
+                      ))}
+                    </XStack>
+                  </TraitField>
+
+                  <Swatches
+                    label="Cor da roupa superior"
+                    colors={SHIRT_COLORS}
+                    selected={draft.shirt}
+                    onSelect={(shirt) => setDraft({ ...draft, shirt })}
+                  />
+                </TraitGroupCard>
+
+                <TraitGroupCard title="Parte inferior">
+                  <TraitField label="Calça, bermuda ou saia">
+                    <XStack flexWrap="wrap" gap="$1.5">
+                      {AVATAR_BOTTOMS.map((bottomStyle) => (
+                        <StyleChip
+                          key={bottomStyle}
+                          label={AVATAR_BOTTOM_LABELS[bottomStyle]}
+                          active={
+                            (draft.bottomStyle ?? 'pants') === bottomStyle
+                          }
+                          onPress={() => setDraft({ ...draft, bottomStyle })}
+                        />
+                      ))}
+                    </XStack>
+                  </TraitField>
+
+                  <Swatches
+                    label="Cor da parte inferior"
+                    colors={PANTS_COLORS}
+                    selected={draft.pants ?? 0}
+                    onSelect={(pants) => setDraft({ ...draft, pants })}
+                  />
+                </TraitGroupCard>
+
+                <TraitGroupCard title="Calçado">
+                  <TraitField label="Modelo">
+                    <XStack flexWrap="wrap" gap="$1.5">
+                      {AVATAR_SHOES.map((shoeStyle) => (
+                        <StyleChip
+                          key={shoeStyle}
+                          label={AVATAR_SHOE_LABELS[shoeStyle]}
+                          active={(draft.shoeStyle ?? 'sneakers') === shoeStyle}
+                          onPress={() => setDraft({ ...draft, shoeStyle })}
+                        />
+                      ))}
+                    </XStack>
+                  </TraitField>
+
+                  <Swatches
+                    label="Cor do calçado"
+                    colors={SHOE_COLORS}
+                    selected={draft.shoes ?? 0}
+                    onSelect={(shoes) => setDraft({ ...draft, shoes })}
+                  />
+                </TraitGroupCard>
+              </>
+            ) : null}
           </YStack>
-
-          <Swatches
-            label="Pele"
-            colors={SKIN_TONES}
-            selected={draft.skin}
-            onSelect={(skin) => setDraft({ ...draft, skin })}
-          />
-
-          <YStack gap="$1.5">
-            <Text
-              fontFamily="$body"
-              fontSize="$2"
-              fontWeight="700"
-              color="$textSecondary"
-            >
-              Expressão do rosto
-            </Text>
-            <XStack flexWrap="wrap" gap="$1.5">
-              {AVATAR_FACES.map((face) => (
-                <StyleChip
-                  key={face}
-                  label={AVATAR_FACE_LABELS[face]}
-                  active={(draft.face ?? 'happy') === face}
-                  onPress={() => setDraft({ ...draft, face })}
-                />
-              ))}
-            </XStack>
-          </YStack>
-
-          <Swatches
-            label="Cor do cabelo e barba"
-            colors={HAIR_COLORS}
-            selected={draft.hair}
-            onSelect={(hair) => setDraft({ ...draft, hair })}
-          />
-
-          <YStack gap="$1.5">
-            <Text
-              fontFamily="$body"
-              fontSize="$2"
-              fontWeight="700"
-              color="$textSecondary"
-            >
-              Estilo e tamanho do cabelo
-            </Text>
-            <XStack flexWrap="wrap" gap="$1.5">
-              {Array.from({ length: HAIR_STYLE_COUNT }, (_, style) => (
-                <StyleChip
-                  key={style}
-                  label={HAIR_STYLE_LABELS[style]!}
-                  active={style === draft.style}
-                  onPress={() => setDraft({ ...draft, style })}
-                />
-              ))}
-              {AVATAR_HAIR_LENGTHS.map((hairLength) => (
-                <StyleChip
-                  key={hairLength}
-                  label={AVATAR_HAIR_LENGTH_LABELS[hairLength]}
-                  active={(draft.hairLength ?? 'short') === hairLength}
-                  onPress={() => setDraft({ ...draft, hairLength })}
-                />
-              ))}
-            </XStack>
-          </YStack>
-
-          <YStack gap="$1.5">
-            <Text
-              fontFamily="$body"
-              fontSize="$2"
-              fontWeight="700"
-              color="$textSecondary"
-            >
-              Barba e bigode
-            </Text>
-            <XStack flexWrap="wrap" gap="$1.5">
-              {AVATAR_BEARDS.map((beard) => (
-                <StyleChip
-                  key={beard}
-                  label={AVATAR_BEARD_LABELS[beard]}
-                  active={(draft.beard ?? 'none') === beard}
-                  onPress={() => setDraft({ ...draft, beard })}
-                />
-              ))}
-            </XStack>
-          </YStack>
-
-          <YStack gap="$1.5">
-            <Text
-              fontFamily="$body"
-              fontSize="$2"
-              fontWeight="700"
-              color="$textSecondary"
-            >
-              Acessório
-            </Text>
-            <XStack flexWrap="wrap" gap="$1.5">
-              {AVATAR_ACCESSORIES.map((accessory) => (
-                <StyleChip
-                  key={accessory}
-                  label={AVATAR_ACCESSORY_LABELS[accessory]}
-                  active={(draft.accessory ?? 'none') === accessory}
-                  onPress={() => setDraft({ ...draft, accessory })}
-                />
-              ))}
-            </XStack>
-          </YStack>
-
-          <YStack gap="$1.5">
-            <Text
-              fontFamily="$body"
-              fontSize="$2"
-              fontWeight="700"
-              color="$textSecondary"
-            >
-              Roupa superior
-            </Text>
-            <XStack flexWrap="wrap" gap="$1.5">
-              {AVATAR_TOPS.map((topStyle) => (
-                <StyleChip
-                  key={topStyle}
-                  label={AVATAR_TOP_LABELS[topStyle]}
-                  active={(draft.topStyle ?? 'tshirt') === topStyle}
-                  onPress={() => setDraft({ ...draft, topStyle })}
-                />
-              ))}
-            </XStack>
-          </YStack>
-
-          <Swatches
-            label="Cor da roupa superior"
-            colors={SHIRT_COLORS}
-            selected={draft.shirt}
-            onSelect={(shirt) => setDraft({ ...draft, shirt })}
-          />
-
-          <YStack gap="$1.5">
-            <Text
-              fontFamily="$body"
-              fontSize="$2"
-              fontWeight="700"
-              color="$textSecondary"
-            >
-              Calça, bermuda ou saia
-            </Text>
-            <XStack flexWrap="wrap" gap="$1.5">
-              {AVATAR_BOTTOMS.map((bottomStyle) => (
-                <StyleChip
-                  key={bottomStyle}
-                  label={AVATAR_BOTTOM_LABELS[bottomStyle]}
-                  active={(draft.bottomStyle ?? 'pants') === bottomStyle}
-                  onPress={() => setDraft({ ...draft, bottomStyle })}
-                />
-              ))}
-            </XStack>
-          </YStack>
-
-          <Swatches
-            label="Cor da calça / bermuda"
-            colors={PANTS_COLORS}
-            selected={draft.pants ?? 0}
-            onSelect={(pants) => setDraft({ ...draft, pants })}
-          />
-
-          <YStack gap="$1.5">
-            <Text
-              fontFamily="$body"
-              fontSize="$2"
-              fontWeight="700"
-              color="$textSecondary"
-            >
-              Tênis e calçado
-            </Text>
-            <XStack flexWrap="wrap" gap="$1.5">
-              {AVATAR_SHOES.map((shoeStyle) => (
-                <StyleChip
-                  key={shoeStyle}
-                  label={AVATAR_SHOE_LABELS[shoeStyle]}
-                  active={(draft.shoeStyle ?? 'sneakers') === shoeStyle}
-                  onPress={() => setDraft({ ...draft, shoeStyle })}
-                />
-              ))}
-            </XStack>
-          </YStack>
-
-          <Swatches
-            label="Cor do tênis"
-            colors={SHOE_COLORS}
-            selected={draft.shoes ?? 0}
-            onSelect={(shoes) => setDraft({ ...draft, shoes })}
-          />
         </YStack>
       </XStack>
     </ModalFrame>
