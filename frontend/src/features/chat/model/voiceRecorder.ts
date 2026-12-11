@@ -63,6 +63,52 @@ export type VoiceRecorderHandle = {
   cancel: () => void;
 };
 
+const createSafeMediaRecorder = (
+  stream: MediaStream,
+  mimeType: string,
+): MediaRecorder => {
+  const supported =
+    typeof MediaRecorder.isTypeSupported === 'function' &&
+    MediaRecorder.isTypeSupported(mimeType);
+  if (supported) {
+    try {
+      return new MediaRecorder(stream, {
+        mimeType,
+        audioBitsPerSecond: VOICE_BITRATE_BPS,
+      });
+    } catch {
+      try {
+        return new MediaRecorder(stream, { mimeType });
+      } catch {
+        // Fallback final sem opções (Safari/WebKit mais restrito)
+      }
+    }
+  }
+  return new MediaRecorder(stream);
+};
+
+const normalizeRecordedAudioMime = (
+  raw: string,
+  fallback: string,
+): { mimeType: string; extension: string } => {
+  const base = ((raw || fallback).split(';')[0] ?? '').trim().toLowerCase();
+  const normalized =
+    base === 'video/mp4'
+      ? 'audio/mp4'
+      : base === 'video/webm'
+        ? 'audio/webm'
+        : base === 'audio/x-m4a'
+          ? 'audio/mp4'
+          : base || 'audio/webm';
+  const extension =
+    normalized === 'audio/mp4'
+      ? 'm4a'
+      : normalized === 'audio/ogg'
+        ? 'ogg'
+        : 'webm';
+  return { mimeType: normalized, extension };
+};
+
 /**
  * Inicia a gravação de áudio de voz comprimido em Opus (ou AAC/MP4 no Safari),
  * coletando picos em tempo real para animar a barra de onda estilo WhatsApp/Slack.
@@ -86,11 +132,8 @@ export async function startVoiceRecording(
     },
   });
 
-  const { mimeType, extension } = pickVoiceMimeType();
-  const recorder = new MediaRecorder(stream, {
-    ...(MediaRecorder.isTypeSupported(mimeType) ? { mimeType } : {}),
-    audioBitsPerSecond: VOICE_BITRATE_BPS,
-  });
+  const picked = pickVoiceMimeType();
+  const recorder = createSafeMediaRecorder(stream, picked.mimeType);
 
   const chunks: Blob[] = [];
   const samples: number[] = [];
@@ -111,6 +154,9 @@ export async function startVoiceRecording(
         .webkitAudioContext;
     if (AudioCtx) {
       audioCtx = new AudioCtx();
+      if (audioCtx.state === 'suspended') {
+        void audioCtx.resume().catch(() => {});
+      }
       const source = audioCtx.createMediaStreamSource(stream);
       analyser = audioCtx.createAnalyser();
       analyser.fftSize = 256;
@@ -146,7 +192,12 @@ export async function startVoiceRecording(
     }
   };
 
-  recorder.start(250);
+  // No Safari (audio/mp4), iniciar sem timeslice curto gera container MP4 único e íntegro
+  if (picked.extension === 'm4a') {
+    recorder.start();
+  } else {
+    recorder.start(500);
+  }
 
   return {
     stop: () =>
@@ -163,12 +214,15 @@ export async function startVoiceRecording(
             resolve(null);
             return;
           }
-          const cleanMime = (recorder.mimeType || mimeType).split(';')[0]!;
-          const blob = new Blob(chunks, { type: cleanMime });
+          const resolved = normalizeRecordedAudioMime(
+            recorder.mimeType,
+            picked.mimeType,
+          );
+          const blob = new Blob(chunks, { type: resolved.mimeType });
           resolve({
             blob,
-            mimeType: cleanMime,
-            extension,
+            mimeType: resolved.mimeType,
+            extension: resolved.extension,
             durationMs,
             waveform: normalizeWaveform(samples),
           });

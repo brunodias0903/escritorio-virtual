@@ -131,4 +131,75 @@ describe('voiceRecorder', () => {
     handle2.cancel();
     expect(await handle2.stop()).toBeNull();
   });
+
+  it('faz fallback seguro no Safari (audio/mp4, video/mp4 normalizado e AudioContext suspenso)', async () => {
+    vi.useFakeTimers();
+    const stopTrack = vi.fn();
+    const fakeStream = {
+      getTracks: () => [{ stop: stopTrack }],
+    } as unknown as MediaStream;
+
+    vi.stubGlobal('navigator', {
+      mediaDevices: {
+        getUserMedia: vi.fn().mockResolvedValue(fakeStream),
+      },
+    });
+
+    const resumeAudio = vi.fn().mockResolvedValue(undefined);
+    class SuspendedAudioContext {
+      state = 'suspended';
+      resume = resumeAudio;
+      createMediaStreamSource() {
+        return { connect: vi.fn() };
+      }
+      createAnalyser() {
+        return {
+          fftSize: 256,
+          frequencyBinCount: 4,
+          getByteTimeDomainData: (arr: Uint8Array) => arr.fill(140),
+        };
+      }
+      close = vi.fn().mockResolvedValue(undefined);
+    }
+    vi.stubGlobal('window', {
+      AudioContext: SuspendedAudioContext,
+      setInterval: globalThis.setInterval.bind(globalThis),
+      clearInterval: globalThis.clearInterval.bind(globalThis),
+    });
+
+    let startedWithTimeslice: number | undefined = 999;
+    class SafariMediaRecorder {
+      static isTypeSupported = (t: string) => t === 'audio/mp4';
+      state: 'inactive' | 'recording' = 'inactive';
+      mimeType = 'video/mp4';
+      ondataavailable: ((e: { data: Blob }) => void) | null = null;
+      onstop: (() => void) | null = null;
+      constructor(_stream: MediaStream, opts?: MediaRecorderOptions) {
+        if (opts?.audioBitsPerSecond) {
+          throw new Error('NotSupportedError');
+        }
+      }
+      start(timeslice?: number) {
+        startedWithTimeslice = timeslice;
+        this.state = 'recording';
+      }
+      stop() {
+        this.ondataavailable?.({
+          data: new Blob([new Uint8Array(32)], { type: 'video/mp4' }),
+        });
+        this.state = 'inactive';
+        this.onstop?.();
+      }
+    }
+    vi.stubGlobal('MediaRecorder', SafariMediaRecorder);
+
+    const handle = await startVoiceRecording();
+    expect(startedWithTimeslice).toBeUndefined();
+    expect(resumeAudio).toHaveBeenCalled();
+
+    const note = await handle.stop();
+    expect(note).not.toBeNull();
+    expect(note?.mimeType).toBe('audio/mp4');
+    expect(note?.extension).toBe('m4a');
+  });
 });

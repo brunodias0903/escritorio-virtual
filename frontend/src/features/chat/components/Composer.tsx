@@ -122,10 +122,13 @@ export function Composer({
   const [pollMulti, setPollMulti] = useState(false);
 
   // Estado da gravação de áudio estilo WhatsApp/Slack
+  const [startingVoice, setStartingVoice] = useState(false);
   const [recording, setRecording] = useState(false);
   const [recordMs, setRecordMs] = useState(0);
   const [recordLevels, setRecordLevels] = useState<number[]>([]);
   const recorderRef = useRef<VoiceRecorderHandle | null>(null);
+  const mountedRef = useRef(true);
+  const onTypingRef = useRef(onTyping);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -134,14 +137,22 @@ export function Composer({
   const people = usePeopleStore((s) => s.people);
 
   useEffect(() => {
+    onTypingRef.current = onTyping;
+  }, [onTyping]);
+
+  // Limpa timers e gravação somente no unmount real (nunca em re-renders quando onTyping muda)
+  useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (stopTypingRef.current !== null) {
         window.clearTimeout(stopTypingRef.current);
       }
       recorderRef.current?.cancel();
-      onTyping?.(false);
+      recorderRef.current = null;
+      onTypingRef.current?.(false);
     };
-  }, [onTyping]);
+  }, []);
 
   // Limpa anexos pendentes se o usuário trocar de canal
   const [prevChannelId, setPrevChannelId] = useState(channelId);
@@ -296,21 +307,29 @@ export function Composer({
   };
 
   const handleStartVoice = async () => {
-    if (!canUpload || recording || uploading) return;
+    if (!canUpload || startingVoice || recording || uploading) return;
     setPanel('none');
+    setStartingVoice(true);
     setRecordMs(0);
     setRecordLevels([]);
     try {
       const handle = await startVoiceRecording(({ durationMs, level }) => {
+        if (!mountedRef.current) return;
         setRecordMs(durationMs);
         setRecordLevels((prev) => [...prev.slice(-27), level]);
       });
+      if (!mountedRef.current) {
+        handle.cancel();
+        return;
+      }
       recorderRef.current = handle;
       setRecording(true);
     } catch {
       onNotify?.(
         'Não foi possível acessar o microfone para gravar o áudio. Verifique as permissões do navegador.',
       );
+    } finally {
+      if (mountedRef.current) setStartingVoice(false);
     }
   };
 
@@ -330,7 +349,12 @@ export function Composer({
     setUploading(true);
     try {
       const note = await handle.stop();
-      if (!note) return;
+      if (!note) {
+        onNotify?.(
+          'Nenhum áudio capturado. Grave por pelo menos 1 segundo antes de enviar.',
+        );
+        return;
+      }
       const fileName = `audio-${new Date().toISOString().slice(11, 19).replace(/:/g, '-')}.${note.extension}`;
       const res = await chatApi.uploadAttachment(token, {
         channel: channelId,
@@ -349,9 +373,11 @@ export function Composer({
       }
       onSend({ text: '', attachmentIds: [res.data.id] });
     } finally {
-      setUploading(false);
-      setRecordMs(0);
-      setRecordLevels([]);
+      if (mountedRef.current) {
+        setUploading(false);
+        setRecordMs(0);
+        setRecordLevels([]);
+      }
     }
   };
 
@@ -795,7 +821,7 @@ export function Composer({
                 <button
                   type="button"
                   className={styles.toolBtn}
-                  disabled={uploading}
+                  disabled={uploading || startingVoice}
                   aria-label="Gravar mensagem de voz"
                   title="Gravar áudio (estilo WhatsApp)"
                   onClick={() => void handleStartVoice()}
