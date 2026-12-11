@@ -15,6 +15,7 @@ import {
   errorMessage,
   type AccessibilityNeed,
   type GenderIdentity,
+  type GoogleAuthPrefillResponse,
 } from '@/shared/domain';
 import { Button } from '@/shared/ui/Button';
 import { Field } from '@/shared/ui/Field';
@@ -25,11 +26,19 @@ import { BriefcaseIcon, LockIcon, MailIcon, UserIcon } from './AuthIcons';
 import { CodeField } from './CodeField';
 import { SocialAuthButtons } from './SocialAuthButtons';
 
+export type GoogleRegisterPrefill = {
+  token: string;
+  data: GoogleAuthPrefillResponse;
+};
+
 type Props = {
   /** Pede o código do e-mail antes de criar a conta. */
   emailCodes: boolean;
   /** Domínios aceitos, só para a dica (ex.: "gmail.com", "outlook.com"). */
   domains: string[];
+  /** Dados já pré-preenchidos a partir do fluxo "Continuar com Google". */
+  googlePrefill?: GoogleRegisterPrefill | null;
+  onClearGooglePrefill?: () => void;
   onBack: () => void;
 };
 
@@ -50,11 +59,21 @@ const formatDomainsHint = (
 };
 
 /** Cadastro: nome completo, nickname, e-mail liberado no servidor, e senha (duas vezes). */
-export function LocalRegisterForm({ emailCodes, domains, onBack }: Props) {
+export function LocalRegisterForm({
+  emailCodes,
+  domains,
+  googlePrefill = null,
+  onClearGooglePrefill,
+  onBack,
+}: Props) {
   const domainsHint = formatDomainsHint(domains);
-  const [fullName, setFullName] = useState('');
-  const [nickname, setNickname] = useState('');
-  const [email, setEmail] = useState('');
+  const [fullName, setFullName] = useState(
+    () => googlePrefill?.data.fullName ?? '',
+  );
+  const [nickname, setNickname] = useState(
+    () => googlePrefill?.data.suggestedNickname ?? '',
+  );
+  const [email, setEmail] = useState(() => googlePrefill?.data.email ?? '');
   const [role, setRole] = useState('');
   const [code, setCode] = useState('');
   const [info, setInfo] = useState('');
@@ -71,7 +90,9 @@ export function LocalRegisterForm({ emailCodes, domains, onBack }: Props) {
   >([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [emailEligible, setEmailEligible] = useState(false);
+  const [emailEligible, setEmailEligible] = useState(() =>
+    Boolean(googlePrefill),
+  );
 
   const checkEligibility = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -121,6 +142,7 @@ export function LocalRegisterForm({ emailCodes, domains, onBack }: Props) {
       ...validation.data,
       emailMarketingOptIn,
       acceptedTerms: true,
+      ...(googlePrefill ? { googleAuthToken: googlePrefill.token } : {}),
       ...(genderIdentity !== 'prefer_not_to_say' ? { genderIdentity } : {}),
       ...(pronouns.trim() ? { pronouns: pronouns.trim() } : {}),
       ...(accessibilityNeeds.length > 0 ? { accessibilityNeeds } : {}),
@@ -182,6 +204,11 @@ export function LocalRegisterForm({ emailCodes, domains, onBack }: Props) {
             fullWidth
           />
         </div>
+
+        <SocialAuthButtons
+          label="Cadastrar com Google"
+          loginHint={email.includes('@') ? email : undefined}
+        />
       </form>
     );
   }
@@ -191,11 +218,14 @@ export function LocalRegisterForm({ emailCodes, domains, onBack }: Props) {
       <div className={styles.header}>
         <h2 className={styles.title}>Criar conta</h2>
         <p className={styles.subtitle}>
-          Preencha seus dados para entrar no escritório ·{' '}
+          {googlePrefill
+            ? 'Dados preenchidos pela sua conta Google · '
+            : 'Preencha seus dados para entrar no escritório · '}
           <button
             type="button"
             className={styles.inlineLink}
             onClick={() => {
+              onClearGooglePrefill?.();
               setEmailEligible(false);
               setError('');
             }}
@@ -204,6 +234,27 @@ export function LocalRegisterForm({ emailCodes, domains, onBack }: Props) {
           </button>
         </p>
       </div>
+
+      {googlePrefill ? (
+        <div className={styles.googleBanner} role="status">
+          <span className={styles.googleBannerTitle}>
+            ✓ Conta Google verificada
+            {googlePrefill.data.googleWorkspaceDomain
+              ? ` (${googlePrefill.data.googleWorkspaceDomain})`
+              : ''}
+          </span>
+          <span>
+            {googlePrefill.data.calendarAuthorized
+              ? 'Google Agenda já autorizado — será conectado automaticamente ao concluir o cadastro.'
+              : 'Nome, usuário e e-mail preenchidos automaticamente.'}
+          </span>
+          <span>
+            {emailCodes
+              ? 'Informe o código de confirmação enviado por e-mail e defina sua senha para concluir.'
+              : 'Defina sua senha abaixo para concluir o cadastro.'}
+          </span>
+        </div>
+      ) : null}
 
       <div className={styles.row}>
         <Field
@@ -236,10 +287,15 @@ export function LocalRegisterForm({ emailCodes, domains, onBack }: Props) {
         onChange={setEmail}
         type="email"
         autoComplete="email"
-        placeholder="seu.nome@gmail.com"
+        placeholder="seu.nome@executive.com.br"
         leadingIcon={<MailIcon />}
-        hint={domainsHint?.text}
-        hintTitle={domainsHint?.title}
+        hint={
+          googlePrefill
+            ? 'E-mail vinculado à sua conta Google'
+            : domainsHint?.text
+        }
+        hintTitle={googlePrefill ? undefined : domainsHint?.title}
+        readOnly={Boolean(googlePrefill)}
         variant="auth"
         fullWidth
       />
@@ -485,7 +541,12 @@ export function LocalRegisterForm({ emailCodes, domains, onBack }: Props) {
         fullWidth
       />
 
-      <SocialAuthButtons />
+      {!googlePrefill ? (
+        <SocialAuthButtons
+          label="Cadastrar com Google"
+          loginHint={email.includes('@') ? email : undefined}
+        />
+      ) : null}
 
       <div className={styles.links}>
         <p className={styles.switchText}>

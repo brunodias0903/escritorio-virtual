@@ -17,6 +17,7 @@ type Props = {
   leadingIcon?: ReactNode;
   hint?: string;
   hintTitle?: string;
+  readOnly?: boolean;
 };
 
 /** Campo com rótulo. Campo de senha ganha o botão de olho para mostrar ou esconder. */
@@ -34,6 +35,7 @@ export function Field({
   leadingIcon,
   hint,
   hintTitle,
+  readOnly = false,
 }: Props) {
   const id = useId();
   const [visible, setVisible] = useState(false);
@@ -83,6 +85,9 @@ export function Field({
             spellCheck={false}
             maxLength={maxLength}
             placeholder={placeholder}
+            readOnly={readOnly}
+            aria-readonly={readOnly || undefined}
+            style={readOnly ? { opacity: 0.82, cursor: 'default' } : undefined}
             className={inputClasses}
           />
         )}

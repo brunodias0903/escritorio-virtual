@@ -3,17 +3,42 @@ import { useEffect, useState } from 'react';
 import { Button, Text, XStack, YStack } from 'tamagui';
 
 import { authApi } from '@/app/api';
-import { LocalLoginForm } from '@/features/auth/components/LocalLoginForm';
-import { LocalRegisterForm } from '@/features/auth/components/LocalRegisterForm';
+import { beginSession } from '@/app/session';
+import {
+  LocalLoginForm,
+  type PendingGoogleMfa,
+} from '@/features/auth/components/LocalLoginForm';
+import {
+  LocalRegisterForm,
+  type GoogleRegisterPrefill,
+} from '@/features/auth/components/LocalRegisterForm';
 import { ResetPasswordForm } from '@/features/auth/components/ResetPasswordForm';
 import { LegalModal } from '@/features/legal/LegalModal';
 import { useSessionStore } from '@/features/session/model/sessionStore';
-import { APP_NAME, type AuthOptions } from '@/shared/domain';
+import { APP_NAME, errorMessage, type AuthOptions } from '@/shared/domain';
 import { SurfaceCard } from '@/shared/ui/tamagui';
 
 import styles from './LoginPage.module.css';
 
 type View = 'login' | 'register' | 'reset';
+
+type GoogleHashAction =
+  | { type: 'login'; token: string }
+  | { type: 'register'; token: string }
+  | { type: 'error'; code: string };
+
+const parseGoogleHashAction = (hash: string): GoogleHashAction | null => {
+  const cleaned = hash.replace(/^#/, '');
+  if (!cleaned) return null;
+  const params = new URLSearchParams(cleaned);
+  const googleError = params.get('googleAuthError');
+  if (googleError) return { type: 'error', code: googleError };
+  const googleLogin = params.get('googleLogin');
+  if (googleLogin) return { type: 'login', token: googleLogin };
+  const googleRegister = params.get('googleRegister');
+  if (googleRegister) return { type: 'register', token: googleRegister };
+  return null;
+};
 
 const HERO_COPY: Record<View, { line1: string; accent: string }> = {
   login: { line1: 'ENTRE NO SEU', accent: 'ESCRITÓRIO!' },
@@ -219,8 +244,25 @@ function CosmicArtwork() {
 
 /** Entrar (nickname ou e-mail, e senha) ou criar conta. */
 export function LoginPage() {
+  const [initialGoogleAction] = useState<GoogleHashAction | null>(() =>
+    parseGoogleHashAction(window.location.hash),
+  );
   const [view, setView] = useState<View>('login');
   const [legalOpen, setLegalOpen] = useState(false);
+  const [googleNotice, setGoogleNotice] = useState(() =>
+    initialGoogleAction?.type === 'error'
+      ? errorMessage(initialGoogleAction.code)
+      : '',
+  );
+  const [googleBusy, setGoogleBusy] = useState(
+    () =>
+      initialGoogleAction?.type === 'login' ||
+      initialGoogleAction?.type === 'register',
+  );
+  const [googlePrefill, setGooglePrefill] =
+    useState<GoogleRegisterPrefill | null>(null);
+  const [pendingGoogleMfa, setPendingGoogleMfa] =
+    useState<PendingGoogleMfa | null>(null);
   const sessionNotice = useSessionStore((s) => s.notice);
   const clearNotice = useSessionStore((s) => s.clearNotice);
   // O servidor diz o que está ligado. Até responder: sem código e sem dica de domínio.
@@ -232,6 +274,7 @@ export function LoginPage() {
   const { emailCodes } = options;
   const allowRegistration = options.allowRegistration !== false;
   const hero = HERO_COPY[view];
+  const activeNotice = sessionNotice || googleNotice;
 
   useEffect(() => {
     let active = true;
@@ -242,6 +285,58 @@ export function LoginPage() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!initialGoogleAction) return;
+    if (window.location.hash) {
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${window.location.search}`,
+      );
+    }
+    if (initialGoogleAction.type === 'error') return;
+
+    let active = true;
+    if (initialGoogleAction.type === 'login') {
+      void authApi.googleLogin(initialGoogleAction.token).then((res) => {
+        if (!active) return;
+        setGoogleBusy(false);
+        if (res.ok) {
+          beginSession(res.data);
+          return;
+        }
+        if (
+          res.error === 'mfa_required' ||
+          res.error === 'mfa_required_email'
+        ) {
+          setPendingGoogleMfa({
+            token: initialGoogleAction.token,
+            mode: res.error === 'mfa_required_email' ? 'email' : 'totp',
+          });
+          return;
+        }
+        setGoogleNotice(errorMessage(res.error));
+      });
+    } else if (initialGoogleAction.type === 'register') {
+      void authApi.googlePrefill(initialGoogleAction.token).then((res) => {
+        if (!active) return;
+        setGoogleBusy(false);
+        if (res.ok) {
+          setGooglePrefill({
+            token: initialGoogleAction.token,
+            data: res.data,
+          });
+          setView('register');
+          return;
+        }
+        setGoogleNotice(errorMessage(res.error));
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, [initialGoogleAction]);
 
   return (
     <main className={styles.page}>
@@ -272,7 +367,7 @@ export function LoginPage() {
           marginTop="auto"
           marginBottom="auto"
         >
-          {sessionNotice ? (
+          {activeNotice ? (
             <XStack
               role="alert"
               alignItems="center"
@@ -290,7 +385,7 @@ export function LoginPage() {
                 color="$dangerText"
                 flex={1}
               >
-                {sessionNotice}
+                {activeNotice}
               </Text>
               <Button
                 padding="$1.5"
@@ -298,22 +393,49 @@ export function LoginPage() {
                 borderWidth={0}
                 aria-label="Fechar aviso"
                 color="$dangerText"
-                onPress={clearNotice}
+                onPress={() => {
+                  clearNotice();
+                  setGoogleNotice('');
+                }}
               >
                 <X size={15} aria-hidden={true} />
               </Button>
             </XStack>
           ) : null}
-          {view === 'register' && allowRegistration ? (
+          {googleBusy ? (
+            <YStack padding="$4" alignItems="center" gap="$2">
+              <Text fontFamily="$body" fontSize="$4" color="$textPrimary">
+                Conectando com sua conta Google…
+              </Text>
+              <Text
+                fontFamily="$body"
+                fontSize="$2"
+                color="$textMuted"
+                textAlign="center"
+              >
+                Validando convite e preparando seu acesso ao escritório.
+              </Text>
+            </YStack>
+          ) : view === 'register' && allowRegistration ? (
             <LocalRegisterForm
+              key={
+                googlePrefill ? `google:${googlePrefill.data.email}` : 'manual'
+              }
               emailCodes={emailCodes}
               domains={options.domains}
-              onBack={() => setView('login')}
+              googlePrefill={googlePrefill}
+              onClearGooglePrefill={() => setGooglePrefill(null)}
+              onBack={() => {
+                setGooglePrefill(null);
+                setView('login');
+              }}
             />
           ) : view === 'reset' && emailCodes ? (
             <ResetPasswordForm onBack={() => setView('login')} />
           ) : (
             <LocalLoginForm
+              pendingGoogleMfa={pendingGoogleMfa}
+              onCancelGoogleMfa={() => setPendingGoogleMfa(null)}
               onRegister={
                 allowRegistration ? () => setView('register') : undefined
               }

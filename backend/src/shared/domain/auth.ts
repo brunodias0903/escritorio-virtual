@@ -395,8 +395,34 @@ export const RegisterSchema = z.object({
   pronouns: z.string().trim().max(30).optional(),
   accessibilityNeeds: z.array(z.enum(ACCESSIBILITY_NEEDS)).optional(),
   accessibilityPrefs: AccessibilityPrefsSchema.optional(),
+  /** Token criptografado do fluxo "Continuar com Google" para vincular o Google Agenda no cadastro. */
+  googleAuthToken: z.string().min(1).max(4096).optional(),
 });
 export type Register = z.infer<typeof RegisterSchema>;
+
+export const GoogleAuthPrefillRequestSchema = z.object({
+  token: z.string().min(1).max(4096),
+});
+export type GoogleAuthPrefillRequest = z.infer<
+  typeof GoogleAuthPrefillRequestSchema
+>;
+
+export const GoogleAuthPrefillResponseSchema = z.object({
+  email: z.string(),
+  fullName: z.string(),
+  suggestedNickname: z.string(),
+  googleWorkspaceDomain: z.string().nullable(),
+  calendarAuthorized: z.boolean(),
+});
+export type GoogleAuthPrefillResponse = z.infer<
+  typeof GoogleAuthPrefillResponseSchema
+>;
+
+export const GoogleAuthLoginSchema = z.object({
+  token: z.string().min(1).max(4096),
+  mfaCode: z.string().trim().max(20).optional(),
+});
+export type GoogleAuthLogin = z.infer<typeof GoogleAuthLoginSchema>;
 
 export const DeleteAccountSchema = z.object({
   password: z.string().min(1, 'Informe a senha.').max(PASSWORD_MAX_LENGTH),
@@ -431,6 +457,8 @@ export const AuthOptionsSchema = z.object({
   /** Domínios aceitos no cadastro, para a dica da tela. Os e-mails soltos não aparecem. */
   domains: z.array(z.string()).default([]),
   allowRegistration: z.boolean().optional(),
+  /** Quando true, exibe "Continuar com Google" (login rápido + pré-cadastro com Google Agenda). */
+  googleAuth: z.boolean().optional(),
 });
 export type AuthOptions = z.infer<typeof AuthOptionsSchema>;
 
@@ -568,6 +596,14 @@ export const ERROR_MESSAGES: Record<string, string> = {
     'Aguarde alguns segundos antes de sincronizar novamente.',
   google_oauth_failed:
     'Não foi possível concluir a conexão com o Google Agenda.',
+  google_auth_expired:
+    'A autorização do Google expirou. Clique em "Continuar com Google" novamente.',
+  google_auth_failed:
+    'Não foi possível concluir o acesso com o Google. Tente novamente.',
+  google_auth_email_mismatch:
+    'O e-mail informado não corresponde à conta Google autorizada.',
+  invite_required:
+    'Este e-mail não está na lista de convidados nem possui assinatura ativa.',
   network: 'Não foi possível falar com o servidor.',
 };
 

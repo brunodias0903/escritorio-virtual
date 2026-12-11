@@ -173,4 +173,48 @@ describe('authApi', () => {
       Authorization: 'Bearer tok',
     });
   });
+
+  it('integra fluxo de acesso e pré-cadastro com Google', async () => {
+    const authUrl = fakeFetch(200, {
+      url: 'https://accounts.google.com/o/oauth2/v2/auth?state=abc',
+    });
+    expect(
+      await authUrl.api.getGoogleAuthUrl('bruno.dias@executive.com.br'),
+    ).toEqual({
+      ok: true,
+      data: { url: 'https://accounts.google.com/o/oauth2/v2/auth?state=abc' },
+    });
+    expect(authUrl.calls[0]?.url).toBe(
+      'http://x/api/auth/google/url?loginHint=bruno.dias%40executive.com.br',
+    );
+    expect(authUrl.calls[0]?.init.method).toBe('GET');
+
+    const prefillPayload = {
+      email: 'bruno.dias@executive.com.br',
+      fullName: 'Bruno Dias',
+      suggestedNickname: 'bruno.dias',
+      googleWorkspaceDomain: 'executive.com.br',
+      calendarAuthorized: true,
+    };
+    const prefill = fakeFetch(200, prefillPayload);
+    expect(await prefill.api.googlePrefill('handoff-token')).toEqual({
+      ok: true,
+      data: prefillPayload,
+    });
+    expect(prefill.calls[0]?.url).toBe('http://x/api/auth/google/prefill');
+    expect(JSON.parse(prefill.calls[0]!.init.body as string)).toEqual({
+      token: 'handoff-token',
+    });
+
+    const login = fakeFetch(200, session);
+    expect(await login.api.googleLogin('login-token', '123456')).toEqual({
+      ok: true,
+      data: session,
+    });
+    expect(login.calls[0]?.url).toBe('http://x/api/auth/google/login');
+    expect(JSON.parse(login.calls[0]!.init.body as string)).toEqual({
+      token: 'login-token',
+      mfaCode: '123456',
+    });
+  });
 });

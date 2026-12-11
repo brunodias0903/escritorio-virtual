@@ -2,6 +2,7 @@ import {
   AccountSchema,
   ApiErrorSchema,
   AuthOptionsSchema,
+  GoogleAuthPrefillResponseSchema,
   MfaEnableResponseSchema,
   MfaSetupResponseSchema,
   SessionSchema,
@@ -9,6 +10,7 @@ import {
   type AuthOptions,
   type EmailChangeConfirm,
   type EmailChangeStart,
+  type GoogleAuthPrefillResponse,
   type Login,
   type Register,
   type RequestCode,
@@ -84,6 +86,35 @@ export const createAuthApi = ({ baseUrl, fetchImpl = fetch }: Options) => {
     /** O que o servidor liga ou desliga (ex.: código por e-mail). */
     options: (): Promise<ApiResult<AuthOptions>> =>
       call('/api/auth/options', AuthOptionsSchema, { method: 'GET' }),
+
+    /** URL do OAuth Google (já solicita autorização do Google Agenda junto com o cadastro/login). */
+    getGoogleAuthUrl: (
+      loginHint?: string,
+    ): Promise<ApiResult<{ url: string }>> => {
+      const qs = loginHint?.trim()
+        ? `?loginHint=${encodeURIComponent(loginHint.trim())}`
+        : '';
+      return call(`/api/auth/google/url${qs}`, z.object({ url: z.string() }), {
+        method: 'GET',
+      });
+    },
+
+    /** Recupera os dados pré-preenchidos (nome, usuário sugerido e e-mail) do retorno do Google. */
+    googlePrefill: (
+      token: string,
+    ): Promise<ApiResult<GoogleAuthPrefillResponse>> =>
+      call('/api/auth/google/prefill', GoogleAuthPrefillResponseSchema, {
+        body: { token },
+      }),
+
+    /** Conclui o login rápido com Google (com suporte a código MFA se ativado na conta). */
+    googleLogin: (
+      token: string,
+      mfaCode?: string,
+    ): Promise<ApiResult<Session>> =>
+      call('/api/auth/google/login', SessionSchema, {
+        body: { token, ...(mfaCode ? { mfaCode } : {}) },
+      }),
 
     /** Cria a conta (nickname e senha) e já entra com ela. */
     register: (input: Register): Promise<ApiResult<Session>> =>

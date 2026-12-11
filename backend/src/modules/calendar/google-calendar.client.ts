@@ -28,11 +28,21 @@ export type GoogleCreatedEvent = {
   htmlLink: string | null;
 };
 
+export type GoogleUserProfile = {
+  email: string;
+  name: string;
+  givenName: string;
+  familyName: string;
+  /** Domínio Google Workspace (hosted domain), quando a conta pertence a uma organização. */
+  hd: string | null;
+};
+
 export interface GoogleCalendarClient {
-  buildAuthUrl(state: string): string;
+  buildAuthUrl(state: string, options?: { loginHint?: string }): string;
   exchangeCode(code: string): Promise<GoogleTokenExchange>;
   refreshAccessToken(refreshToken: string): Promise<GoogleTokenExchange>;
   fetchUserEmail(accessToken: string): Promise<string>;
+  fetchUserProfile?(accessToken: string): Promise<GoogleUserProfile>;
   listEvents(
     accessToken: string,
     timeMin: number,
@@ -54,6 +64,7 @@ export interface GoogleCalendarClient {
 export const GOOGLE_CALENDAR_SCOPES = [
   'https://www.googleapis.com/auth/calendar.events',
   'https://www.googleapis.com/auth/userinfo.email',
+  'https://www.googleapis.com/auth/userinfo.profile',
 ].join(' ');
 
 const GOOGLE_TIMEOUT_MS = 8_000;
@@ -152,7 +163,7 @@ export class HttpGoogleCalendarClient implements GoogleCalendarClient {
     }
   }
 
-  buildAuthUrl(state: string): string {
+  buildAuthUrl(state: string, options?: { loginHint?: string }): string {
     const params = new URLSearchParams({
       client_id: this.config.clientId,
       redirect_uri: this.config.redirectUri,
@@ -163,6 +174,10 @@ export class HttpGoogleCalendarClient implements GoogleCalendarClient {
       include_granted_scopes: 'true',
       state,
     });
+    const loginHint = options?.loginHint?.trim();
+    if (loginHint) {
+      params.set('login_hint', loginHint);
+    }
     return `${GOOGLE_AUTH_ENDPOINT}?${params.toString()}`;
   }
 
@@ -227,7 +242,7 @@ export class HttpGoogleCalendarClient implements GoogleCalendarClient {
     };
   }
 
-  async fetchUserEmail(accessToken: string): Promise<string> {
+  async fetchUserProfile(accessToken: string): Promise<GoogleUserProfile> {
     const res = await this.request(GOOGLE_USERINFO_ENDPOINT, {
       method: 'GET',
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -235,9 +250,26 @@ export class HttpGoogleCalendarClient implements GoogleCalendarClient {
     if (!res.ok) {
       throw new Error(`google_userinfo_${res.status}`);
     }
-    const data = (await res.json()) as { email?: string };
+    const data = (await res.json()) as {
+      email?: string;
+      name?: string;
+      given_name?: string;
+      family_name?: string;
+      hd?: string;
+    };
     if (!data.email) throw new Error('google_missing_email');
-    return data.email.trim().toLowerCase();
+    return {
+      email: data.email.trim().toLowerCase(),
+      name: (data.name ?? '').trim(),
+      givenName: (data.given_name ?? '').trim(),
+      familyName: (data.family_name ?? '').trim(),
+      hd: data.hd?.trim().toLowerCase() || null,
+    };
+  }
+
+  async fetchUserEmail(accessToken: string): Promise<string> {
+    const profile = await this.fetchUserProfile(accessToken);
+    return profile.email;
   }
 
   async listEvents(

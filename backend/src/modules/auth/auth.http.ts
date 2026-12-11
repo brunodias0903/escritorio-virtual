@@ -3,6 +3,8 @@ import {
   EmailChangeConfirmSchema,
   EmailChangeStartSchema,
   EmailPreferencesSchema,
+  GoogleAuthLoginSchema,
+  GoogleAuthPrefillRequestSchema,
   LoginSchema,
   MfaDisableSchema,
   MfaEmailToggleSchema,
@@ -57,6 +59,36 @@ export const handleAuthRoutes = async (
     case '/api/auth/options': {
       if (method !== 'GET') return error(405, 'method_not_allowed');
       return json(200, service.options());
+    }
+
+    case '/api/auth/google/url': {
+      if (method !== 'GET') return error(405, 'method_not_allowed');
+      const loginHint = req.query?.get('loginHint')?.trim() || undefined;
+      return respond(service.getGoogleAuthUrl(loginHint), (v) => json(200, v));
+    }
+
+    case '/api/auth/google/prefill': {
+      if (method !== 'POST') return error(405, 'method_not_allowed');
+      const parsed = GoogleAuthPrefillRequestSchema.safeParse(body);
+      if (!parsed.success) return error(400, 'invalid_request');
+      return respond(
+        await service.getGoogleRegisterPrefill(parsed.data.token),
+        (v) => json(200, v),
+      );
+    }
+
+    case '/api/auth/google/login': {
+      if (method !== 'POST') return error(405, 'method_not_allowed');
+      const parsed = GoogleAuthLoginSchema.safeParse(body);
+      if (!parsed.success) return error(400, 'invalid_request');
+      return respond(
+        await service.loginWithGoogle(
+          parsed.data.token,
+          ip,
+          parsed.data.mfaCode,
+        ),
+        (s) => json(200, s),
+      );
     }
 
     case '/api/auth/username-available': {

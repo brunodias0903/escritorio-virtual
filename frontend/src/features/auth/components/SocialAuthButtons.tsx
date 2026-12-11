@@ -1,14 +1,11 @@
 import { useState } from 'react';
 import { Separator, Text, XStack, YStack } from 'tamagui';
 
+import { authApi } from '@/app/api';
+import { errorMessage } from '@/shared/domain';
 import { ActionButton } from '@/shared/ui/tamagui';
 
-export type OAuthProvider = 'google' | 'github';
-
-const PROVIDER_LABELS: Record<OAuthProvider, string> = {
-  google: 'Google',
-  github: 'GitHub',
-};
+export type OAuthProvider = 'google';
 
 function GoogleIcon() {
   return (
@@ -33,42 +30,40 @@ function GoogleIcon() {
   );
 }
 
-function GitHubIcon() {
-  return (
-    <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        fill="currentColor"
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d="M12 2C6.48 2 2 6.58 2 12.23c0 4.52 2.87 8.35 6.84 9.7.5.09.68-.22.68-.49 0-.24-.01-1.05-.01-1.9-2.78.62-3.37-1.21-3.37-1.21-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.36-2.22-.26-4.56-1.14-4.56-5.06 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.38 9.38 0 0 1 12 6.84c.85 0 1.71.12 2.51.35 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.93-2.34 4.8-4.57 5.05.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.81 0 .27.18.59.69.49A10.22 10.22 0 0 0 22 12.23C22 6.58 17.52 2 12 2Z"
-      />
-    </svg>
-  );
-}
-
-const PROVIDER_ICONS: Record<OAuthProvider, () => React.JSX.Element> = {
-  google: GoogleIcon,
-  github: GitHubIcon,
-};
-
 type Props = {
+  /** Sugestão de e-mail enviada como `login_hint` para o Google. */
+  loginHint?: string;
+  /** Rótulo exibido no botão (padrão: "Continuar com Google"). */
+  label?: string;
+  /** Callback customizado (útil para testes). */
   onSelectProvider?: (provider: OAuthProvider) => void;
 };
 
 /**
- * Botões de acesso rápido OAuth (Google e GitHub) construídos com Tamagui.
+ * Acesso rápido via Google / Google Workspace (já solicita permissão do Google Agenda).
  */
-export function SocialAuthButtons({ onSelectProvider }: Props) {
+export function SocialAuthButtons({
+  loginHint,
+  label = 'Continuar com Google',
+  onSelectProvider,
+}: Props) {
+  const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
 
-  const handleProvider = (provider: OAuthProvider) => {
+  const handleGoogle = async () => {
     if (onSelectProvider) {
-      onSelectProvider(provider);
+      onSelectProvider('google');
       return;
     }
-    setNotice(
-      `Login rápido com ${PROVIDER_LABELS[provider]} preparado na Fase 3. Configure as credenciais OAuth no servidor para ativar o redirecionamento.`,
-    );
+    setBusy(true);
+    setNotice('');
+    const res = await authApi.getGoogleAuthUrl(loginHint);
+    if (!res.ok) {
+      setBusy(false);
+      setNotice(errorMessage(res.error));
+      return;
+    }
+    window.location.href = res.data.url;
   };
 
   return (
@@ -82,32 +77,27 @@ export function SocialAuthButtons({ onSelectProvider }: Props) {
       </XStack>
 
       <XStack gap="$2.5">
-        {(['google', 'github'] as const).map((provider) => {
-          const IconComponent = PROVIDER_ICONS[provider];
-          return (
-            <ActionButton
-              key={provider}
-              type="button"
-              variant="oauth"
-              flex={1}
-              minHeight={44}
-              aria-label={`Continuar com ${PROVIDER_LABELS[provider]}`}
-              icon={<IconComponent />}
-              onPress={() => handleProvider(provider)}
-            >
-              {PROVIDER_LABELS[provider]}
-            </ActionButton>
-          );
-        })}
+        <ActionButton
+          type="button"
+          variant="oauth"
+          flex={1}
+          minHeight={44}
+          disabled={busy}
+          aria-label={label}
+          icon={<GoogleIcon />}
+          onPress={() => void handleGoogle()}
+        >
+          {busy ? 'Redirecionando…' : label}
+        </ActionButton>
       </XStack>
 
       {notice ? (
         <Text
-          role="status"
+          role="alert"
           aria-live="polite"
           fontFamily="$body"
           fontSize="$2"
-          color="$accentLink"
+          color="$dangerText"
           textAlign="center"
         >
           {notice}

@@ -688,4 +688,66 @@ describe('CalendarService — validações de acesso e membro de servidor', () =
       );
     });
   });
+
+  it('delega callback OAuth purpose=auth e persiste conexão Google obtida no cadastro', async () => {
+    const repo = new MemoryCalendarRepository();
+    const google = makeMockGoogle();
+    const onGoogleAuthCallback = vi.fn().mockResolvedValue({
+      redirectTo: 'https://escritorio.test/#googleRegister=tok',
+    });
+    const service = new CalendarService({
+      repo,
+      googleClient: google,
+      tokenSecret: SECRET,
+      appUrl: 'https://escritorio.test',
+      onGoogleAuthCallback,
+    });
+
+    const { signOAuthState } = await import('./token-crypto.js');
+    const authState = signOAuthState(
+      { email: '', serverId: 'default', purpose: 'auth' },
+      SECRET,
+    );
+
+    const delegated = await service.handleGoogleCallback(
+      'google-code-123',
+      authState,
+    );
+    expect(delegated.redirectTo).toBe(
+      'https://escritorio.test/#googleRegister=tok',
+    );
+    expect(onGoogleAuthCallback).toHaveBeenCalledWith('google-code-123');
+
+    const missingCode = await service.handleGoogleCallback(null, authState);
+    expect(missingCode.redirectTo).toBe(
+      'https://escritorio.test/#googleAuthError=google_auth_failed',
+    );
+
+    const saved = await service.saveGoogleConnectionFromOAuth(
+      'bruno.dias@executive.com.br',
+      {
+        googleEmail: 'bruno.dias@executive.com.br',
+        accessToken: 'acc-reg',
+        refreshToken: 'ref-reg',
+        expiresAt: Date.now() + 3_600_000,
+        scope: 'calendar.events',
+      },
+    );
+    expect(saved).toBe(true);
+    const conn = await repo.getGoogleConnection('bruno.dias@executive.com.br');
+    expect(conn?.googleEmail).toBe('bruno.dias@executive.com.br');
+
+    // Sem refreshToken em conta sem conexão prévia retorna false
+    const skipped = await service.saveGoogleConnectionFromOAuth(
+      'outro@executive.com.br',
+      {
+        googleEmail: 'outro@executive.com.br',
+        accessToken: 'acc-2',
+        refreshToken: null,
+        expiresAt: Date.now() + 3_600_000,
+        scope: 'calendar.events',
+      },
+    );
+    expect(skipped).toBe(false);
+  });
 });

@@ -1,5 +1,6 @@
 import {
   AccessibilityPrefsSchema,
+  NICKNAME_PATTERN,
   NicknameSchema,
   UiThemeSchema,
   accountKindOf,
@@ -12,6 +13,7 @@ import {
   type AccountTier,
   type AuthOptions,
   type EmailChangeConfirm,
+  type GoogleAuthPrefillResponse,
   type MfaEnableResponse,
   type MfaSetupResponse,
   type Register,
@@ -22,6 +24,17 @@ import {
   type UpdateAccount,
 } from '../../shared/domain/index.js';
 import { httpFail, ok, type HttpResult } from '../../shared/result.js';
+import type { GoogleOAuthTokensInput } from '../calendar/calendar.service.js';
+import type {
+  GoogleCalendarClient,
+  GoogleUserProfile,
+} from '../calendar/google-calendar.client.js';
+import {
+  signGoogleHandoff,
+  signOAuthState,
+  verifyGoogleHandoff,
+  type GoogleAuthHandoffPayload,
+} from '../calendar/token-crypto.js';
 import type {
   LocalAccount,
   LocalAccountRepository,
@@ -47,6 +60,56 @@ import {
 } from './totp.js';
 
 export const SESSION_TTL_SECONDS = 12 * 60 * 60;
+
+/**
+ * Gera um nome de usuário válido a partir da parte anterior ao `@` do e-mail.
+ * Ex.: `bruno.dias@executive.com.br` -> `bruno.dias`.
+ */
+export const deriveNicknameFromEmail = (email: string): string => {
+  const local = normalizeEmail(email).split('@')[0] ?? '';
+  const ascii = local
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9._-]+/g, '.')
+    .replace(/\.{2,}/g, '.')
+    .replace(/^[._-]+|[._-]+$/g, '');
+  let candidate = ascii.slice(0, 20).replace(/[._-]+$/g, '');
+  if (candidate.length < 3) {
+    candidate = `${candidate || 'user'}_01`.slice(0, 20);
+  }
+  return NICKNAME_PATTERN.test(candidate) ? candidate : 'usuario';
+};
+
+const titleCaseWord = (word: string): string =>
+  word ? word.charAt(0).toUpperCase() + word.slice(1).toLowerCase() : '';
+
+/**
+ * Monta nome e sobrenome a partir do perfil do Google (com fallback para a parte local do e-mail).
+ */
+export const deriveFullNameFromGoogle = (
+  profile: Pick<
+    GoogleUserProfile,
+    'email' | 'name' | 'givenName' | 'familyName'
+  >,
+): string => {
+  const fromParts = `${profile.givenName} ${profile.familyName}`
+    .replace(/\s+/g, ' ')
+    .trim();
+  const fromName = profile.name.replace(/\s+/g, ' ').trim();
+  const chosen = fromParts || fromName;
+  const hasTwoWords =
+    chosen.split(' ').filter((part) => part.length >= 2).length >= 2;
+  if (hasTwoWords) return chosen.slice(0, 80);
+
+  const localParts = (normalizeEmail(profile.email).split('@')[0] ?? '')
+    .split(/[._-]+/)
+    .map((part) => part.replace(/[^a-zA-Z0-9]/g, ''))
+    .filter((part) => part.length >= 2);
+  if (localParts.length >= 2) {
+    return localParts.map(titleCaseWord).join(' ').slice(0, 80);
+  }
+  return (chosen || titleCaseWord(localParts[0] ?? '')).slice(0, 80);
+};
 
 type Deps = {
   accounts: LocalAccountRepository;
@@ -74,6 +137,17 @@ type Deps = {
   isPublicRegistrationOpen?: () => Promise<boolean>;
   /** Chamado após excluir a conta (para liberar mesa e encerrar conexões ativas). */
   onAccountDeleted?: (email: string) => Promise<void> | void;
+  /** Cliente OAuth do Google (compartilhado com o Google Agenda). */
+  googleClient?: GoogleCalendarClient | null;
+  /** Segredo usado para assinar `state` e tokens de handoff do OAuth Google. */
+  googleTokenSecret?: string;
+  /** URL pública do frontend para redirecionamentos OAuth. */
+  appUrl?: string;
+  /** Persiste a conexão do Google Agenda autorizada durante o login/cadastro com Google. */
+  onGoogleCalendarConnect?: (
+    email: string,
+    tokens: GoogleOAuthTokensInput,
+  ) => Promise<boolean>;
   now?: () => number;
 };
 
@@ -98,7 +172,207 @@ export class AuthService {
       ...(this.deps.allowRegistration === false
         ? { allowRegistration: false }
         : {}),
+      ...(this.deps.googleClient ? { googleAuth: true } : {}),
     };
+  }
+
+  private googleSecret(): string {
+    return this.deps.googleTokenSecret ?? this.deps.secret;
+  }
+
+  private async resolveAvailableNickname(base: string): Promise<string> {
+    if (!(await this.deps.accounts.byNickname(base))) return base;
+    for (let i = 2; i <= 99; i += 1) {
+      const suffix = String(i);
+      const trimmed = base.slice(0, Math.max(1, 20 - suffix.length));
+      const candidate = `${trimmed}${suffix}`;
+      if (
+        NICKNAME_PATTERN.test(candidate) &&
+        !(await this.deps.accounts.byNickname(candidate))
+      ) {
+        return candidate;
+      }
+    }
+    return base;
+  }
+
+  /** Monta URL de autorização do Google já incluindo escopo do Google Agenda. */
+  getGoogleAuthUrl(loginHint?: string): HttpResult<{ url: string }> {
+    if (!this.deps.googleClient) {
+      return httpFail(503, 'google_not_configured');
+    }
+    const state = signOAuthState(
+      { email: '', serverId: 'default', purpose: 'auth' },
+      this.googleSecret(),
+      this.now(),
+    );
+    return ok({
+      url: this.deps.googleClient.buildAuthUrl(state, { loginHint }),
+    });
+  }
+
+  /**
+   * Callback OAuth do Google para acesso rápido e pré-cadastro de contas convidadas.
+   * Reaproveita `/api/calendar/google/callback` diferenciando pelo `state.purpose = 'auth'`.
+   */
+  async handleGoogleAuthCallback(
+    code: string,
+  ): Promise<{ redirectTo: string }> {
+    const base = (this.deps.appUrl ?? '').replace(/\/$/, '');
+    const fail = (err: string) => ({
+      redirectTo: `${base}/#googleAuthError=${encodeURIComponent(err)}`,
+    });
+    if (!this.deps.googleClient) return fail('google_not_configured');
+
+    try {
+      const tokens = await this.deps.googleClient.exchangeCode(code);
+      const profile: GoogleUserProfile = this.deps.googleClient.fetchUserProfile
+        ? await this.deps.googleClient.fetchUserProfile(tokens.accessToken)
+        : {
+            email: await this.deps.googleClient.fetchUserEmail(
+              tokens.accessToken,
+            ),
+            name: '',
+            givenName: '',
+            familyName: '',
+            hd: null,
+          };
+      const email = normalizeEmail(profile.email);
+      const now = this.now();
+      const expiresAt = now + tokens.expiresInSec * 1000;
+
+      const existing = await this.deps.accounts.byEmail(email);
+      if (existing) {
+        const blocked = this.moderationBlockCode(existing);
+        if (blocked) return fail(blocked);
+        if (this.deps.onGoogleCalendarConnect) {
+          await this.deps
+            .onGoogleCalendarConnect(email, {
+              googleEmail: email,
+              accessToken: tokens.accessToken,
+              refreshToken: tokens.refreshToken,
+              expiresAt,
+              scope: tokens.scope,
+            })
+            .catch(() => false);
+        }
+        const handoff = signGoogleHandoff(
+          {
+            kind: 'login',
+            email,
+            fullName: existing.fullName,
+            suggestedNickname: existing.nickname,
+            googleWorkspaceDomain: profile.hd,
+            accessToken: '',
+            refreshToken: null,
+            expiresAt,
+            scope: tokens.scope,
+          },
+          this.googleSecret(),
+          now,
+        );
+        return {
+          redirectTo: `${base}/#googleLogin=${encodeURIComponent(handoff)}`,
+        };
+      }
+
+      if (this.deps.allowRegistration === false) {
+        return fail('registration_disabled');
+      }
+      if (this.deps.isEmailInvited) {
+        const whitelisted =
+          this.deps.adminEmails.includes(email) ||
+          this.deps.access.emails.includes(email);
+        const invited = whitelisted || (await this.deps.isEmailInvited(email));
+        const subscriber =
+          invited || ((await this.deps.isSubscriber?.(email)) ?? false);
+        if (!invited && !subscriber) {
+          return fail('invite_required');
+        }
+      } else {
+        const kind = accountKindOf(email, this.deps.access);
+        const publicOpen =
+          (await this.deps.isPublicRegistrationOpen?.()) ?? false;
+        if (!kind && !publicOpen) {
+          return fail('email_not_allowed');
+        }
+      }
+
+      const fullName = deriveFullNameFromGoogle(profile);
+      const suggestedNickname = await this.resolveAvailableNickname(
+        deriveNicknameFromEmail(email),
+      );
+      const handoff = signGoogleHandoff(
+        {
+          kind: 'register',
+          email,
+          fullName,
+          suggestedNickname,
+          googleWorkspaceDomain: profile.hd,
+          accessToken: tokens.accessToken,
+          refreshToken: tokens.refreshToken,
+          expiresAt,
+          scope: tokens.scope,
+        },
+        this.googleSecret(),
+        now,
+      );
+      return {
+        redirectTo: `${base}/#googleRegister=${encodeURIComponent(handoff)}`,
+      };
+    } catch {
+      return fail('google_auth_failed');
+    }
+  }
+
+  /** Devolve os dados pré-preenchidos para o formulário de cadastro sem expor os tokens do Google. */
+  async getGoogleRegisterPrefill(
+    token: string,
+  ): Promise<HttpResult<GoogleAuthPrefillResponse>> {
+    const handoff = verifyGoogleHandoff(token, this.googleSecret(), this.now());
+    if (!handoff || handoff.kind !== 'register') {
+      return httpFail(400, 'google_auth_expired');
+    }
+    const existing = await this.deps.accounts.byEmail(handoff.email);
+    if (existing) {
+      return httpFail(409, 'email_taken');
+    }
+    const suggestedNickname = await this.resolveAvailableNickname(
+      handoff.suggestedNickname,
+    );
+    return ok({
+      email: handoff.email,
+      fullName: handoff.fullName,
+      suggestedNickname,
+      googleWorkspaceDomain: handoff.googleWorkspaceDomain,
+      calendarAuthorized: Boolean(handoff.refreshToken),
+    });
+  }
+
+  /** Conclui o login rápido com Google (mantendo validação de MFA quando ativado). */
+  async loginWithGoogle(
+    token: string,
+    ip: string,
+    mfaCode?: string,
+  ): Promise<HttpResult<Session>> {
+    const { accounts, loginLimiter } = this.deps;
+    if (!(await loginLimiter.attempt(`ip|${ip}`))) {
+      return httpFail(429, 'too_many_attempts');
+    }
+    const handoff = verifyGoogleHandoff(token, this.googleSecret(), this.now());
+    if (!handoff || handoff.kind !== 'login') {
+      return httpFail(400, 'google_auth_expired');
+    }
+    const account = await accounts.byEmail(handoff.email);
+    if (!account) return httpFail(401, 'invalid_login');
+
+    const blocked = this.moderationBlockCode(account);
+    if (blocked) return httpFail(403, blocked);
+
+    const mfaError = await this.checkAccountMfa(account, mfaCode);
+    if (mfaError) return mfaError;
+
+    return ok(this.createSession(account));
   }
 
   /**
@@ -208,6 +482,21 @@ export class AuthService {
     if (input.acceptedTerms === false) {
       return httpFail(400, 'terms_required');
     }
+    let googleHandoff: GoogleAuthHandoffPayload | null = null;
+    if (input.googleAuthToken) {
+      const verified = verifyGoogleHandoff(
+        input.googleAuthToken,
+        this.googleSecret(),
+        this.now(),
+      );
+      if (!verified || verified.kind !== 'register') {
+        return httpFail(400, 'google_auth_expired');
+      }
+      if (normalizeEmail(verified.email) !== email) {
+        return httpFail(400, 'google_auth_email_mismatch');
+      }
+      googleHandoff = verified;
+    }
     if (
       codes &&
       !(input.code && (await codes.check(email, 'register', input.code)))
@@ -225,7 +514,7 @@ export class AuthService {
       passwordHash: await hashPassword(input.password),
       createdAt: this.now(),
       tier: isMaster ? 'master' : isAdmin ? 'admin' : 'member',
-      emailVerified: Boolean(codes),
+      emailVerified: Boolean(codes) || Boolean(googleHandoff),
       emailMarketingOptIn: Boolean(input.emailMarketingOptIn),
       uiTheme: null,
       ...(input.genderIdentity ? { genderIdentity: input.genderIdentity } : {}),
@@ -241,6 +530,17 @@ export class AuthService {
     if (created !== 'ok') return httpFail(409, created);
     await codes?.consume(email, 'register');
     await this.deps.onRegistered?.(email);
+    if (googleHandoff && this.deps.onGoogleCalendarConnect) {
+      await this.deps
+        .onGoogleCalendarConnect(email, {
+          googleEmail: googleHandoff.email,
+          accessToken: googleHandoff.accessToken,
+          refreshToken: googleHandoff.refreshToken,
+          expiresAt: googleHandoff.expiresAt,
+          scope: googleHandoff.scope,
+        })
+        .catch(() => false);
+    }
     return ok(this.createSession(account));
   }
 
@@ -275,33 +575,43 @@ export class AuthService {
     const blocked = this.moderationBlockCode(account);
     if (blocked) return httpFail(403, blocked);
 
-    if (account.mfaEnabled) {
-      const method =
-        account.mfaMethod ?? (account.mfaSecretEnc ? 'totp' : 'email');
-      const trimmed = (mfaCode ?? '').trim();
-      if (method === 'email') {
-        const codeService = this.deps.codes ?? this.deps.verifyCodes ?? null;
-        if (!codeService) return httpFail(502, 'mail_failed');
-        if (!trimmed) {
-          const sent = await codeService.send(account.email, 'mfa');
-          if (sent === 'mail_failed') return httpFail(502, 'mail_failed');
-          return httpFail(401, 'mfa_required_email');
-        }
-        if (!(await codeService.check(account.email, 'mfa', trimmed))) {
-          return httpFail(401, 'invalid_mfa_code');
-        }
-        await codeService.consume(account.email, 'mfa');
-      } else if (account.mfaSecretEnc) {
-        if (!trimmed) {
-          return httpFail(401, 'mfa_required');
-        }
-        const mfaOk = await this.verifyAndConsumeMfa(account, trimmed);
-        if (!mfaOk) return httpFail(401, 'invalid_mfa_code');
-      }
-    }
+    const mfaError = await this.checkAccountMfa(account, mfaCode);
+    if (mfaError) return mfaError;
 
     await loginLimiter.reset(key);
     return ok(this.createSession(account));
+  }
+
+  private async checkAccountMfa(
+    account: LocalAccount,
+    mfaCode?: string,
+  ): Promise<HttpResult<Session> | null> {
+    if (!account.mfaEnabled) return null;
+    const method =
+      account.mfaMethod ?? (account.mfaSecretEnc ? 'totp' : 'email');
+    const trimmed = (mfaCode ?? '').trim();
+    if (method === 'email') {
+      const codeService = this.deps.codes ?? this.deps.verifyCodes ?? null;
+      if (!codeService) return httpFail(502, 'mail_failed');
+      if (!trimmed) {
+        const sent = await codeService.send(account.email, 'mfa');
+        if (sent === 'mail_failed') return httpFail(502, 'mail_failed');
+        return httpFail(401, 'mfa_required_email');
+      }
+      if (!(await codeService.check(account.email, 'mfa', trimmed))) {
+        return httpFail(401, 'invalid_mfa_code');
+      }
+      await codeService.consume(account.email, 'mfa');
+      return null;
+    }
+    if (account.mfaSecretEnc) {
+      if (!trimmed) {
+        return httpFail(401, 'mfa_required');
+      }
+      const mfaOk = await this.verifyAndConsumeMfa(account, trimmed);
+      if (!mfaOk) return httpFail(401, 'invalid_mfa_code');
+    }
+    return null;
   }
 
   /** Os dados da conta de quem está logado, para a tela de edição. */

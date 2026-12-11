@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   MemoryEmailCodeRepository,
   MemoryLocalAccountRepository,
@@ -9,7 +9,13 @@ import {
   parseAccountAccess,
   type Register,
 } from '../../shared/domain/index.js';
-import { AuthService, SESSION_TTL_SECONDS } from './auth.service.js';
+import type { GoogleCalendarClient } from '../calendar/google-calendar.client.js';
+import {
+  AuthService,
+  SESSION_TTL_SECONDS,
+  deriveFullNameFromGoogle,
+  deriveNicknameFromEmail,
+} from './auth.service.js';
 import { CodeService } from './codes.service.js';
 import type { Mail } from './mailer.js';
 
@@ -897,5 +903,215 @@ describe('sessão', () => {
         )
       ).ok,
     ).toBe(true);
+  });
+
+  it('deriva nickname e nome completo corretamente a partir de e-mails Google Workspace', () => {
+    expect(deriveNicknameFromEmail('bruno.dias@executive.com.br')).toBe(
+      'bruno.dias',
+    );
+    expect(deriveNicknameFromEmail('João.Silva+work@indt.org.br')).toBe(
+      'joao.silva.work',
+    );
+    expect(deriveNicknameFromEmail('ab@executive.com.br')).toBe('ab_01');
+    expect(
+      deriveNicknameFromEmail('nome.muito.comprido.demais@executive.com.br')
+        .length,
+    ).toBeLessThanOrEqual(20);
+
+    expect(
+      deriveFullNameFromGoogle({
+        email: 'bruno.dias@executive.com.br',
+        name: 'Bruno Dias',
+        givenName: 'Bruno',
+        familyName: 'Dias',
+      }),
+    ).toBe('Bruno Dias');
+    expect(
+      deriveFullNameFromGoogle({
+        email: 'bruno.dias@executive.com.br',
+        name: 'Bruno',
+        givenName: '',
+        familyName: '',
+      }),
+    ).toBe('Bruno Dias');
+  });
+
+  it('permite pré-cadastro automático Google Workspace com vínculo imediato do Google Agenda e login rápido para contas existentes', async () => {
+    const accounts = new MemoryLocalAccountRepository();
+    const invited = new Set<string>(['bruno.dias@executive.com.br']);
+    const mails: Mail[] = [];
+    const onGoogleCalendarConnect = vi.fn().mockResolvedValue(true);
+    let now = 1_800_000_000_000;
+
+    const googleClient: GoogleCalendarClient = {
+      buildAuthUrl: vi.fn(
+        (state, opts) =>
+          `https://accounts.google.com/o/oauth2/v2/auth?state=${encodeURIComponent(state)}${opts?.loginHint ? `&login_hint=${encodeURIComponent(opts.loginHint)}` : ''}`,
+      ),
+      exchangeCode: vi.fn().mockResolvedValue({
+        accessToken: 'ya29.ws-access',
+        refreshToken: '1//ws-refresh',
+        expiresInSec: 3600,
+        scope: 'calendar.events userinfo.email userinfo.profile',
+      }),
+      refreshAccessToken: vi.fn(),
+      fetchUserEmail: vi.fn().mockResolvedValue('bruno.dias@executive.com.br'),
+      fetchUserProfile: vi.fn().mockResolvedValue({
+        email: 'bruno.dias@executive.com.br',
+        name: 'Bruno Dias',
+        givenName: 'Bruno',
+        familyName: 'Dias',
+        hd: 'executive.com.br',
+      }),
+      listEvents: vi.fn(),
+      createEvent: vi.fn(),
+      updateEvent: vi.fn(),
+      deleteEvent: vi.fn(),
+      revokeToken: vi.fn(),
+    };
+
+    const service = new AuthService({
+      accounts,
+      secret: SECRET,
+      adminEmails: ['admin@executive.com.br'],
+      access: parseAccountAccess('executive.com.br,indt.org.br', ''),
+      loginLimiter: new MemoryRateLimiter(50, 60_000, () => now),
+      revocations: new MemoryRevocations(() => now),
+      codes: new CodeService({
+        codes: new MemoryEmailCodeRepository(),
+        mailer: { send: async (mail) => void mails.push(mail) },
+        secret: SECRET,
+        now: () => now,
+      }),
+      isEmailInvited: async (email) => invited.has(email),
+      googleClient,
+      appUrl: 'https://escritorio-virtual.dev.br',
+      onGoogleCalendarConnect,
+      now: () => now,
+    });
+
+    expect(service.options().googleAuth).toBe(true);
+    const urlRes = service.getGoogleAuthUrl('bruno.dias@executive.com.br');
+    expect(urlRes.ok).toBe(true);
+    if (urlRes.ok) {
+      expect(urlRes.value.url).toContain(
+        'login_hint=bruno.dias%40executive.com.br',
+      );
+    }
+
+    // 1) Conta não convidada é barrada no callback com invite_required
+    vi.mocked(googleClient.fetchUserProfile!).mockResolvedValueOnce({
+      email: 'intruso@executive.com.br',
+      name: 'Intruso Teste',
+      givenName: 'Intruso',
+      familyName: 'Teste',
+      hd: 'executive.com.br',
+    });
+    const deniedCb = await service.handleGoogleAuthCallback('code-denied');
+    expect(deniedCb.redirectTo).toBe(
+      'https://escritorio-virtual.dev.br/#googleAuthError=invite_required',
+    );
+
+    // 2) Conta convidada Google Workspace gera handoff de pré-cadastro com nome, bruno.dias e Google Agenda autorizado
+    const regCb = await service.handleGoogleAuthCallback('code-bruno');
+    expect(regCb.redirectTo).toContain(
+      'https://escritorio-virtual.dev.br/#googleRegister=',
+    );
+    const registerToken = decodeURIComponent(
+      regCb.redirectTo.split('#googleRegister=')[1]!,
+    );
+
+    const prefill = await service.getGoogleRegisterPrefill(registerToken);
+    expect(prefill).toEqual({
+      ok: true,
+      value: {
+        email: 'bruno.dias@executive.com.br',
+        fullName: 'Bruno Dias',
+        suggestedNickname: 'bruno.dias',
+        googleWorkspaceDomain: 'executive.com.br',
+        calendarAuthorized: true,
+      },
+    });
+
+    // E-mail diferente do token Google falha com google_auth_email_mismatch
+    invited.add('outro@executive.com.br');
+    await service.requestCode(
+      { email: 'outro@executive.com.br', purpose: 'register' },
+      '1.1.1.1',
+    );
+    const mismatch = await service.register(
+      {
+        fullName: 'Outro Usuario',
+        nickname: 'outro.user',
+        email: 'outro@executive.com.br',
+        code: codeIn(mails, 'outro@executive.com.br'),
+        role: '',
+        password: PASSWORD,
+        googleAuthToken: registerToken,
+      },
+      '1.1.1.1',
+    );
+    expect(mismatch).toEqual({
+      ok: false,
+      status: 400,
+      error: 'google_auth_email_mismatch',
+    });
+
+    // Conclui cadastro com código do e-mail + senha e vincula Google Agenda automaticamente
+    await service.requestCode(
+      { email: 'bruno.dias@executive.com.br', purpose: 'register' },
+      '1.1.1.1',
+    );
+    const registered = await service.register(
+      {
+        fullName: 'Bruno Dias',
+        nickname: 'bruno.dias',
+        email: 'bruno.dias@executive.com.br',
+        code: codeIn(mails, 'bruno.dias@executive.com.br'),
+        role: 'Tech Lead',
+        password: PASSWORD,
+        acceptedTerms: true,
+        googleAuthToken: registerToken,
+      },
+      '1.1.1.1',
+    );
+    expect(registered.ok).toBe(true);
+    if (registered.ok) {
+      expect(registered.value.user.nickname).toBe('bruno.dias');
+      expect(registered.value.user.email).toBe('bruno.dias@executive.com.br');
+    }
+    expect(onGoogleCalendarConnect).toHaveBeenCalledWith(
+      'bruno.dias@executive.com.br',
+      expect.objectContaining({
+        googleEmail: 'bruno.dias@executive.com.br',
+        accessToken: 'ya29.ws-access',
+        refreshToken: '1//ws-refresh',
+      }),
+    );
+
+    // 3) Quando a conta já existe, callback redireciona para login rápido e atualiza conexão Google
+    onGoogleCalendarConnect.mockClear();
+    const loginCb = await service.handleGoogleAuthCallback('code-login');
+    expect(loginCb.redirectTo).toContain(
+      'https://escritorio-virtual.dev.br/#googleLogin=',
+    );
+    const loginToken = decodeURIComponent(
+      loginCb.redirectTo.split('#googleLogin=')[1]!,
+    );
+    expect(onGoogleCalendarConnect).toHaveBeenCalledTimes(1);
+
+    const loggedIn = await service.loginWithGoogle(loginToken, '1.1.1.1');
+    expect(loggedIn.ok).toBe(true);
+    if (loggedIn.ok) {
+      expect(loggedIn.value.user.email).toBe('bruno.dias@executive.com.br');
+    }
+
+    // Token expirado retorna google_auth_expired
+    now += 20 * 60 * 1000;
+    expect(await service.loginWithGoogle(loginToken, '1.1.1.1')).toEqual({
+      ok: false,
+      status: 400,
+      error: 'google_auth_expired',
+    });
   });
 });

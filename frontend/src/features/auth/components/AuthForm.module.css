@@ -58,6 +58,25 @@
   line-height: 1.4;
 }
 
+.googleBanner {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  background: rgba(16, 185, 129, 0.14);
+  color: #d1fae5;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.googleBannerTitle {
+  font-weight: 700;
+  color: #6ee7b7;
+  font-size: 13px;
+}
+
 .links {
   display: flex;
   flex-direction: column;

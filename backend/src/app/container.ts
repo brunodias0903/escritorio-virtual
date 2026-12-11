@@ -241,6 +241,18 @@ export const createContainer = async (
     ]);
   };
 
+  const appUrl =
+    config.allowedOrigins.find(
+      (origin) => origin.startsWith('http') && !origin.includes('*'),
+    ) ?? '';
+
+  const googleClient = config.googleCalendar
+    ? new HttpGoogleCalendarClient(config.googleCalendar)
+    : null;
+  const googleTokenSecret =
+    config.googleCalendar?.encryptionKey ?? config.sessionSecret;
+  let calendarRef: CalendarService | null = null;
+
   const auth = new AuthService({
     accounts,
     secret: config.sessionSecret,
@@ -280,6 +292,13 @@ export const createContainer = async (
       if (freed) await broadcastDeskChange(freed);
       await kickUser(email, 'removed');
     },
+    googleClient,
+    googleTokenSecret,
+    appUrl,
+    onGoogleCalendarConnect: async (email, tokens) =>
+      calendarRef
+        ? calendarRef.saveGoogleConnectionFromOAuth(email, tokens)
+        : false,
   });
 
   const chat = new ChatService({
@@ -313,11 +332,6 @@ export const createContainer = async (
   await cluster.start();
   office.replaceRemote(await cluster.remotePlayers());
   office.syncDesks(await desks.list());
-
-  const appUrl =
-    config.allowedOrigins.find(
-      (origin) => origin.startsWith('http') && !origin.includes('*'),
-    ) ?? '';
 
   const workspace = new WorkspaceService({
     settings: serverSettings,
@@ -360,17 +374,14 @@ export const createContainer = async (
     onUserModerated: kickUser,
   });
 
-  const googleClient = config.googleCalendar
-    ? new HttpGoogleCalendarClient(config.googleCalendar)
-    : null;
-
   const calendar = new CalendarService({
     repo: calendarRepo,
     servers: serverRepo,
     accounts,
     googleClient,
-    tokenSecret: config.googleCalendar?.encryptionKey ?? config.sessionSecret,
+    tokenSecret: googleTokenSecret,
     appUrl,
+    onGoogleAuthCallback: (code) => auth.handleGoogleAuthCallback(code),
     onCalendarChanged: (notice) => {
       void cluster.dispatch(instanceId, [
         {
@@ -399,6 +410,7 @@ export const createContainer = async (
       ]);
     },
   });
+  calendarRef = calendar;
 
   office.setReservationLookup((serverId, map, areaId, nowMs) =>
     calendar.getActiveSpaceReservation(serverId, map, areaId, nowMs),

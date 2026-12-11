@@ -455,4 +455,45 @@ describe('logout', () => {
       'ana.nova@empresa.com',
     );
   });
+
+  it('expõe rotas HTTP do fluxo Google Auth (url, prefill e login) com validações', async () => {
+    const service = newService();
+
+    // Sem googleClient configurado retorna 503 google_not_configured
+    expect((await call(service, 'GET', '/api/auth/google/url')).status).toBe(
+      503,
+    );
+    expect((await call(service, 'POST', '/api/auth/google/url')).status).toBe(
+      405,
+    );
+
+    // Prefill e login validam método e corpo
+    expect(
+      (await call(service, 'GET', '/api/auth/google/prefill')).status,
+    ).toBe(405);
+    expect(
+      (await call(service, 'POST', '/api/auth/google/prefill', {})).status,
+    ).toBe(400);
+    expect(
+      (
+        await call(service, 'POST', '/api/auth/google/prefill', {
+          token: 'invalido',
+        })
+      ).status,
+    ).toBe(400);
+
+    expect((await call(service, 'GET', '/api/auth/google/login')).status).toBe(
+      405,
+    );
+    expect(
+      (await call(service, 'POST', '/api/auth/google/login', {})).status,
+    ).toBe(400);
+    expect(
+      (
+        await call(service, 'POST', '/api/auth/google/login', {
+          token: 'invalido',
+        })
+      ).status,
+    ).toBe(400);
+  });
 });

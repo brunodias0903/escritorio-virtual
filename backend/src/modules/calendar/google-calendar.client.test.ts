@@ -103,9 +103,13 @@ describe('HttpGoogleCalendarClient', () => {
 
     const client = new HttpGoogleCalendarClient(CONFIG, { fetchFn });
 
-    const authUrl = client.buildAuthUrl('signed-state');
+    const authUrl = client.buildAuthUrl('signed-state', {
+      loginHint: 'bruno.dias@executive.com.br',
+    });
     expect(authUrl).toContain('accounts.google.com');
     expect(authUrl).toContain('state=signed-state');
+    expect(authUrl).toContain('login_hint=bruno.dias%40executive.com.br');
+    expect(authUrl).toContain('userinfo.profile');
 
     const exchanged = await client.exchangeCode('auth-code');
     expect(exchanged).toEqual({
@@ -149,6 +153,26 @@ describe('HttpGoogleCalendarClient', () => {
       client.deleteEvent('acc-2', 'created-1'),
     ).resolves.toBeUndefined();
     await expect(client.revokeToken('ref-1')).resolves.toBeUndefined();
+  });
+
+  it('retorna perfil completo do Google Workspace (nome, sobrenome e domínio hd)', async () => {
+    const fetchFn = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      jsonRes({
+        email: 'Bruno.Dias@Executive.com.br ',
+        name: 'Bruno Dias',
+        given_name: 'Bruno',
+        family_name: 'Dias',
+        hd: 'executive.com.br',
+      }),
+    );
+    const client = new HttpGoogleCalendarClient(CONFIG, { fetchFn });
+    expect(await client.fetchUserProfile('acc-1')).toEqual({
+      email: 'bruno.dias@executive.com.br',
+      name: 'Bruno Dias',
+      givenName: 'Bruno',
+      familyName: 'Dias',
+      hd: 'executive.com.br',
+    });
   });
 
   it('propaga erros HTTP do Google de forma explícita', async () => {

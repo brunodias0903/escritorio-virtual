@@ -65,6 +65,14 @@ export type CalendarChangeNotice = {
   spaceName: string | null;
 };
 
+export type GoogleOAuthTokensInput = {
+  googleEmail: string;
+  accessToken: string;
+  refreshToken: string | null;
+  expiresAt: number;
+  scope: string;
+};
+
 export type CalendarServiceDeps = {
   repo: CalendarRepository;
   servers?: ServerRepository;
@@ -75,6 +83,8 @@ export type CalendarServiceDeps = {
   onCalendarChanged?: (notice: CalendarChangeNotice) => void;
   /** Notifica somente o usuário quando um sync em segundo plano do Google Agenda termina. */
   onUserCalendarSynced?: (email: string, serverId: string) => void;
+  /** Trata callbacks OAuth iniciados pela tela de login/cadastro ("Continuar com Google"). */
+  onGoogleAuthCallback?: (code: string) => Promise<{ redirectTo: string }>;
   now?: () => number;
 };
 
@@ -784,17 +794,59 @@ export class CalendarService {
     return ok({ url: this.deps.googleClient.buildAuthUrl(state) });
   }
 
+  /**
+   * Persiste a conexão do Google Agenda obtida durante o cadastro ou login via Google
+   * e dispara a sincronização inicial em segundo plano.
+   */
+  async saveGoogleConnectionFromOAuth(
+    email: string,
+    tokens: GoogleOAuthTokensInput,
+  ): Promise<boolean> {
+    const normalized = normalizeEmail(email);
+    const existing = await this.deps.repo.getGoogleConnection(normalized);
+    const refreshTokenEnc = tokens.refreshToken
+      ? encryptToken(tokens.refreshToken, this.deps.tokenSecret)
+      : existing?.refreshTokenEnc;
+    if (!refreshTokenEnc) return false;
+    const now = this.now();
+    const record: GoogleCalendarConnectionRecord = {
+      email: normalized,
+      googleEmail: normalizeEmail(tokens.googleEmail),
+      accessTokenEnc: encryptToken(tokens.accessToken, this.deps.tokenSecret),
+      refreshTokenEnc,
+      expiresAt: tokens.expiresAt,
+      scope: tokens.scope,
+      lastSyncedAt: existing?.lastSyncedAt ?? null,
+      lastError: null,
+      updatedAt: now,
+    };
+    await this.deps.repo.upsertGoogleConnection(record);
+    if (this.deps.googleClient) {
+      void this.runGoogleSync(normalized, record).catch(() => {});
+    }
+    return true;
+  }
+
   async handleGoogleCallback(
     code: string | null,
     state: string | null,
   ): Promise<{ redirectTo: string }> {
     const base = (this.deps.appUrl ?? '').replace(/\/$/, '');
     const failRedirect = `${base}/?calendar=google-error`;
-    if (!this.deps.googleClient || !code || !state) {
+    if (!this.deps.googleClient || !state) {
       return { redirectTo: failRedirect };
     }
     const verified = verifyOAuthState(state, this.deps.tokenSecret, this.now());
     if (!verified) {
+      return { redirectTo: failRedirect };
+    }
+    if (verified.purpose === 'auth') {
+      if (!code || !this.deps.onGoogleAuthCallback) {
+        return { redirectTo: `${base}/#googleAuthError=google_auth_failed` };
+      }
+      return this.deps.onGoogleAuthCallback(code);
+    }
+    if (!code) {
       return { redirectTo: failRedirect };
     }
     try {
