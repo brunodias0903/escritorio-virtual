@@ -6,54 +6,54 @@
   --bg-surface: #111318;
   --bg-surface-elevated: #181a20;
   --bg-surface-subtle: #22252e;
-  --bg-surface-glass: rgba(24, 26, 32, 0.74);
+  --bg-surface-glass: rgba(16, 18, 24, 0.88);
   --bg-bar: #111318;
-  --bg-bar-glass: rgba(24, 26, 32, 0.78);
+  --bg-bar-glass: rgba(16, 18, 24, 0.9);
   --bg-control: #22252e;
   --bg-control-hover: #2b2f3b;
   --bg-input: #111318;
   --bg-input-hover: #181a20;
   --bg-overlay: rgba(0, 0, 0, 0.48);
-  --bg-pill: rgba(24, 26, 32, 0.78);
-  --bg-pill-dark: rgba(9, 10, 13, 0.84);
+  --bg-pill: rgba(16, 18, 24, 0.9);
+  --bg-pill-dark: rgba(9, 10, 13, 0.92);
   --bg-tooltip: #181a20;
-  --bg-zoom: rgba(24, 26, 32, 0.74);
-  --bg-focus: rgba(24, 26, 32, 0.94);
+  --bg-zoom: rgba(16, 18, 24, 0.88);
+  --bg-focus: rgba(16, 18, 24, 0.96);
   --bg-tile: #181a20;
   --bg-avatar-face: #22252e;
   --bg-desk-preview: #8a6a45;
-  --bg-hover-overlay: rgba(255, 255, 255, 0.06);
-  --bg-active-overlay: rgba(255, 255, 255, 0.11);
+  --bg-hover-overlay: rgba(255, 255, 255, 0.08);
+  --bg-active-overlay: rgba(255, 255, 255, 0.13);
 
   /* Superfícies Liquid Glass (iOS 27) */
-  --glass-bg: rgba(24, 26, 32, 0.74);
-  --glass-bg-sheet: rgba(24, 26, 32, 0.88);
-  --glass-bg-danger: rgba(59, 24, 28, 0.78);
-  --glass-border: rgba(255, 255, 255, 0.16);
-  --glass-border-danger: rgba(239, 68, 68, 0.35);
+  --glass-bg: rgba(16, 18, 24, 0.88);
+  --glass-bg-sheet: rgba(16, 18, 24, 0.94);
+  --glass-bg-danger: rgba(66, 22, 28, 0.9);
+  --glass-border: rgba(255, 255, 255, 0.18);
+  --glass-border-danger: rgba(239, 68, 68, 0.42);
   --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  --glass-shadow: 0 18px 44px -12px rgba(0, 0, 0, 0.55);
-  --glass-shadow-sheet: 0 24px 64px -16px rgba(0, 0, 0, 0.7);
-  --glass-blur: blur(28px) saturate(140%);
-  --glass-blur-sheet: blur(32px) saturate(140%);
+  --glass-shadow: 0 18px 44px -12px rgba(0, 0, 0, 0.62);
+  --glass-shadow-sheet: 0 24px 64px -16px rgba(0, 0, 0, 0.76);
+  --glass-blur: blur(28px) saturate(165%);
+  --glass-blur-sheet: blur(32px) saturate(170%);
 
   /* Bordas */
   --border-subtle: #2e323d;
   --border-bar: #2e323d;
-  --border-accent: rgba(255, 255, 255, 0.28);
-  --border-glass: rgba(255, 255, 255, 0.16);
+  --border-accent: rgba(255, 255, 255, 0.3);
+  --border-glass: rgba(255, 255, 255, 0.18);
   --border-tile: rgba(255, 255, 255, 0.12);
 
   /* Textos */
-  --text-primary: #f4f4f5;
-  --text-body: #e4e4e7;
-  --text-secondary: #d4d4d8;
-  --text-muted: #a1a1aa;
-  --text-subtle: #a1a1aa;
-  --text-placeholder: #71717a;
-  --text-icon: #e4e4e7;
-  --text-icon-idle: #a1a1aa;
-  --text-disabled: #52525b;
+  --text-primary: #fafafa;
+  --text-body: #f0f0f4;
+  --text-secondary: #e2e2e8;
+  --text-muted: #c4c4ce;
+  --text-subtle: #b4b4c0;
+  --text-placeholder: #9494a3;
+  --text-icon: #f0f0f4;
+  --text-icon-idle: #c4c4ce;
+  --text-disabled: #7e7e8c;
 
   /* Ações monocromáticas de alto contraste */
   --accent: #ffffff;
@@ -85,7 +85,7 @@
   --call-on-icon: #0b0c10;
   --call-off-bg: #3b181c;
   --call-off-icon: #fca5a5;
-  --zone-pill-bg: rgba(24, 26, 32, 0.84);
+  --zone-pill-bg: rgba(16, 18, 24, 0.92);
 
   --danger: #ef4444;
   --danger-bg: #3b181c;

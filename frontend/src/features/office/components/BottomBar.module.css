@@ -122,6 +122,13 @@
   pointer-events: none;
 }
 
+.capsuleSlot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  pointer-events: none;
+}
+
 .capsule {
   pointer-events: auto;
   position: relative;
@@ -193,7 +200,8 @@
   background-color: var(--bg-control-hover);
 }
 
-.statusPillBtnActive {
+.statusPillBtnActive,
+.statusPillBtnActive:hover {
   background-color: var(--accent);
   border-color: var(--accent);
   color: var(--on-primary);
@@ -242,7 +250,7 @@
 .splitGroupIdle {
   background-color: var(--bg-surface-subtle);
   border-color: var(--border-subtle);
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .splitGroupNeutralOn {
@@ -319,7 +327,7 @@
 }
 
 .circle:disabled {
-  opacity: 0.42;
+  opacity: 0.58;
 }
 
 .circleOn {
@@ -370,8 +378,8 @@
 }
 
 .deskPillBtn:disabled {
-  opacity: 0.42;
-  color: var(--text-muted);
+  opacity: 0.62;
+  color: var(--text-secondary);
 }
 
 /* Orbe destacado: Sair da chamada / Entrar / Ficar online */
@@ -456,11 +464,11 @@
   width: 264px;
   padding: 8px;
   border-radius: var(--radius-popover);
-  background: var(--glass-bg);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: var(--glass-bg-sheet);
+  backdrop-filter: var(--glass-blur-sheet);
+  -webkit-backdrop-filter: var(--glass-blur-sheet);
   border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-specular), var(--glass-shadow);
+  box-shadow: var(--glass-specular), var(--glass-shadow-sheet);
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -471,7 +479,7 @@
 
 .popupSectionLabel {
   padding: 4px 10px 2px;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-size: var(--text-xs);
   font-weight: var(--font-semibold);
   text-transform: uppercase;
@@ -486,8 +494,9 @@
   width: 100%;
   padding: 7px 10px;
   border-radius: var(--radius-sm);
-  color: var(--text-muted);
+  color: var(--text-body);
   font-size: var(--text-base);
+  font-weight: var(--font-medium);
   text-align: left;
   transition:
     background-color var(--motion-fast) var(--ease-standard),
@@ -527,7 +536,7 @@
 }
 
 .modeToggleLabel {
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-size: var(--text-xs);
   font-weight: var(--font-medium);
 }

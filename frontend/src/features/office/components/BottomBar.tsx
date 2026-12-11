@@ -310,7 +310,7 @@ export function BottomBar({
         onContextMenu={(event) => event.preventDefault()}
       >
         {/* Cápsula Principal: Menu (tablet) + Avatar/Nome/Status + Controles Split de Mídia */}
-        <div className={`${styles.capsule} ${styles.mainCapsule}`}>
+        <div className={styles.capsuleSlot}>
           {menu === 'status' && me ? (
             <div
               className={styles.popup}
@@ -415,111 +415,113 @@ export function BottomBar({
             </div>
           ) : null}
 
-          {showMenuButton && onOpenSidebar ? (
-            <Tip label="Abrir menu lateral" placement="top">
-              <button
-                type="button"
-                aria-label="Abrir menu lateral"
-                onClick={onOpenSidebar}
-                className={styles.circle}
-              >
-                <Icon name="chat" size={16} color="currentColor" />
-                {sidebarBadge ? (
-                  <span className={styles.menuBadge}>{sidebarBadge}</span>
-                ) : null}
-              </button>
-            </Tip>
-          ) : null}
+          <div className={`${styles.capsule} ${styles.mainCapsule}`}>
+            {showMenuButton && onOpenSidebar ? (
+              <Tip label="Abrir menu lateral" placement="top">
+                <button
+                  type="button"
+                  aria-label="Abrir menu lateral"
+                  onClick={onOpenSidebar}
+                  className={styles.circle}
+                >
+                  <Icon name="chat" size={16} color="currentColor" />
+                  {sidebarBadge ? (
+                    <span className={styles.menuBadge}>{sidebarBadge}</span>
+                  ) : null}
+                </button>
+              </Tip>
+            ) : null}
 
-          {me ? (
-            <div className={styles.userCluster}>
-              <FaceAvatar appearance={me.appearance} size={32} />
-              <span className={styles.userName}>{firstName}</span>
-              <button
-                type="button"
-                aria-label="Alterar status e perfil"
-                aria-expanded={menu === 'status'}
-                onClick={() => {
-                  setDeviceMenu(null);
-                  setMenu(menu === 'status' ? 'none' : 'status');
-                }}
-                className={`${styles.statusPillBtn} ${menu === 'status' ? styles.statusPillBtnActive : ''}`}
-              >
-                <span
-                  className={styles.dot}
-                  style={{ backgroundColor: STATUS_COLORS[me.status] }}
-                />
-                <span>{STATUS_LABELS[me.status]} ▾</span>
-              </button>
-            </div>
-          ) : null}
+            {me ? (
+              <div className={styles.userCluster}>
+                <FaceAvatar appearance={me.appearance} size={32} />
+                <span className={styles.userName}>{firstName}</span>
+                <button
+                  type="button"
+                  aria-label="Alterar status e perfil"
+                  aria-expanded={menu === 'status'}
+                  onClick={() => {
+                    setDeviceMenu(null);
+                    setMenu(menu === 'status' ? 'none' : 'status');
+                  }}
+                  className={`${styles.statusPillBtn} ${menu === 'status' ? styles.statusPillBtnActive : ''}`}
+                >
+                  <span
+                    className={styles.dot}
+                    style={{ backgroundColor: STATUS_COLORS[me.status] }}
+                  />
+                  <span>{STATUS_LABELS[me.status]} ▾</span>
+                </button>
+              </div>
+            ) : null}
 
-          <div className={styles.divider} aria-hidden="true" />
+            <div className={styles.divider} aria-hidden="true" />
 
-          <div className={styles.mediaGroup}>
-            {splitMediaControl({
-              on: call.mic,
-              iconOn: 'mic',
-              iconOff: 'micOff',
-              label: call.mic ? 'Desligar microfone' : 'Ligar microfone',
-              chevronLabel: 'Selecionar microfone',
-              kind: 'audioinput',
-              action: call.toggleMic,
-              usePrimaryWhenOn: true,
-            })}
+            <div className={styles.mediaGroup}>
+              {splitMediaControl({
+                on: call.mic,
+                iconOn: 'mic',
+                iconOff: 'micOff',
+                label: call.mic ? 'Desligar microfone' : 'Ligar microfone',
+                chevronLabel: 'Selecionar microfone',
+                kind: 'audioinput',
+                action: call.toggleMic,
+                usePrimaryWhenOn: true,
+              })}
 
-            {splitMediaControl({
-              on: call.cam,
-              iconOn: 'video',
-              iconOff: 'videoOff',
-              label: call.cam ? 'Desligar câmera' : 'Ligar câmera',
-              chevronLabel: 'Selecionar câmera',
-              kind: 'videoinput',
-              action: call.toggleCam,
-              usePrimaryWhenOn: true,
-            })}
+              {splitMediaControl({
+                on: call.cam,
+                iconOn: 'video',
+                iconOff: 'videoOff',
+                label: call.cam ? 'Desligar câmera' : 'Ligar câmera',
+                chevronLabel: 'Selecionar câmera',
+                kind: 'videoinput',
+                action: call.toggleCam,
+                usePrimaryWhenOn: true,
+              })}
 
-            {splitMediaControl({
-              on: call.audioOn && !busy,
-              iconOn: 'headphones',
-              iconOff: 'headphonesOff',
-              label: call.audioOn ? 'Mutar áudio' : 'Ativar áudio',
-              chevronLabel: 'Selecionar saída de áudio',
-              kind: 'audiooutput',
-              action: call.toggleAudio,
-              needsLive: false,
-            })}
+              {splitMediaControl({
+                on: call.audioOn && !busy,
+                iconOn: 'headphones',
+                iconOff: 'headphonesOff',
+                label: call.audioOn ? 'Mutar áudio' : 'Ativar áudio',
+                chevronLabel: 'Selecionar saída de áudio',
+                kind: 'audiooutput',
+                action: call.toggleAudio,
+                needsLive: false,
+              })}
 
-            <Tip
-              label={
-                busy
-                  ? 'Indisponível no modo Ocupado'
-                  : call.screen
-                    ? 'Parar de compartilhar a tela'
-                    : 'Compartilhar a tela'
-              }
-              placement="top"
-            >
-              <button
-                type="button"
-                aria-label={
-                  call.screen
-                    ? 'Parar de compartilhar a tela'
-                    : 'Compartilhar a tela'
+              <Tip
+                label={
+                  busy
+                    ? 'Indisponível no modo Ocupado'
+                    : call.screen
+                      ? 'Parar de compartilhar a tela'
+                      : 'Compartilhar a tela'
                 }
-                aria-pressed={call.screen}
-                aria-disabled={busy || !live}
-                onClick={press(call.toggleScreen)}
-                className={`${styles.circle} ${call.screen ? styles.circleOn : ''} ${busy ? styles.splitGroupBusy : ''}`}
+                placement="top"
               >
-                <Icon name="screen" size={17} color="currentColor" />
-              </button>
-            </Tip>
+                <button
+                  type="button"
+                  aria-label={
+                    call.screen
+                      ? 'Parar de compartilhar a tela'
+                      : 'Compartilhar a tela'
+                  }
+                  aria-pressed={call.screen}
+                  aria-disabled={busy || !live}
+                  onClick={press(call.toggleScreen)}
+                  className={`${styles.circle} ${call.screen ? styles.circleOn : ''} ${busy ? styles.splitGroupBusy : ''}`}
+                >
+                  <Icon name="screen" size={17} color="currentColor" />
+                </button>
+              </Tip>
+            </div>
           </div>
         </div>
 
         {/* Cápsula Adjacente: Emotes, Minha mesa e Modo Meet */}
-        <div className={`${styles.capsule} ${styles.quickCapsule}`}>
+        <div className={styles.capsuleSlot}>
           {menu === 'emotes' ? (
             <div
               className={`${styles.popup} ${styles.emoteTray}`}
@@ -544,58 +546,60 @@ export function BottomBar({
             </div>
           ) : null}
 
-          <Tip
-            label="Reações (Emotes)"
-            placement="top"
-            disabled={menu === 'emotes'}
-          >
-            <button
-              type="button"
-              aria-label="Emotes"
-              aria-pressed={menu === 'emotes'}
-              onClick={() => {
-                setDeviceMenu(null);
-                setMenu(menu === 'emotes' ? 'none' : 'emotes');
-              }}
-              className={`${styles.circle} ${menu === 'emotes' ? styles.circleActive : styles.circleGhost}`}
+          <div className={`${styles.capsule} ${styles.quickCapsule}`}>
+            <Tip
+              label="Reações (Emotes)"
+              placement="top"
+              disabled={menu === 'emotes'}
             >
-              <Icon name="smile" size={17} color="currentColor" />
-            </button>
-          </Tip>
-
-          <Tip
-            label={
-              hasDesk
-                ? 'Ir andando até minha mesa'
-                : 'Adote uma mesa para usar este atalho'
-            }
-            placement="top"
-          >
-            <button
-              type="button"
-              aria-label="Ir até minha mesa"
-              disabled={!hasDesk}
-              onClick={onGoToMyDesk}
-              onMouseEnter={() => hasDesk && onHoverMyDesk?.(true)}
-              onMouseLeave={() => onHoverMyDesk?.(false)}
-              className={styles.deskPillBtn}
-            >
-              <span className={styles.deskLabel}>Minha mesa</span>
-            </button>
-          </Tip>
-
-          {live && !busy && inCallZone && !optedOut && onExpandMeet ? (
-            <Tip label="Expandir chamada (Modo Meet)" placement="top">
               <button
                 type="button"
-                aria-label="Expandir chamada (Modo Meet)"
-                onClick={onExpandMeet}
-                className={`${styles.circle} ${styles.circleGhost}`}
+                aria-label="Emotes"
+                aria-pressed={menu === 'emotes'}
+                onClick={() => {
+                  setDeviceMenu(null);
+                  setMenu(menu === 'emotes' ? 'none' : 'emotes');
+                }}
+                className={`${styles.circle} ${menu === 'emotes' ? styles.circleActive : styles.circleGhost}`}
               >
-                <Icon name="grid" size={17} color="currentColor" />
+                <Icon name="smile" size={17} color="currentColor" />
               </button>
             </Tip>
-          ) : null}
+
+            <Tip
+              label={
+                hasDesk
+                  ? 'Ir andando até minha mesa'
+                  : 'Adote uma mesa para usar este atalho'
+              }
+              placement="top"
+            >
+              <button
+                type="button"
+                aria-label="Ir até minha mesa"
+                disabled={!hasDesk}
+                onClick={onGoToMyDesk}
+                onMouseEnter={() => hasDesk && onHoverMyDesk?.(true)}
+                onMouseLeave={() => onHoverMyDesk?.(false)}
+                className={styles.deskPillBtn}
+              >
+                <span className={styles.deskLabel}>Minha mesa</span>
+              </button>
+            </Tip>
+
+            {live && !busy && inCallZone && !optedOut && onExpandMeet ? (
+              <Tip label="Expandir chamada (Modo Meet)" placement="top">
+                <button
+                  type="button"
+                  aria-label="Expandir chamada (Modo Meet)"
+                  onClick={onExpandMeet}
+                  className={`${styles.circle} ${styles.circleGhost}`}
+                >
+                  <Icon name="grid" size={17} color="currentColor" />
+                </button>
+              </Tip>
+            ) : null}
+          </div>
         </div>
 
         {/* Orbe Adjacente: Ficar online / Entrar / Sair da chamada */}

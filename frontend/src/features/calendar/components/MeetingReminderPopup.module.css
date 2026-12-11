@@ -6,11 +6,11 @@
   width: min(368px, calc(100vw - 24px));
   padding: 16px;
   border-radius: var(--radius-popover);
-  background: var(--glass-bg);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: var(--glass-bg-sheet);
+  backdrop-filter: var(--glass-blur-sheet);
+  -webkit-backdrop-filter: var(--glass-blur-sheet);
   border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-specular), var(--glass-shadow);
+  box-shadow: var(--glass-specular), var(--glass-shadow-sheet);
   color: var(--text-primary);
   display: flex;
   flex-direction: column;
