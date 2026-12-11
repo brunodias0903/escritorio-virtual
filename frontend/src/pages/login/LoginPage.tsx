@@ -1,4 +1,4 @@
-import { Moon, ShieldAlert, Sun, X } from 'lucide-react';
+import { Moon, Sun, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button, Text, XStack, YStack } from 'tamagui';
 
@@ -320,43 +320,19 @@ export function LoginPage() {
               />
             )}
 
-            <YStack
-              marginTop="$1"
-              paddingTop="$3"
-              borderTopWidth={1}
-              borderTopColor="$borderSubtle"
-              alignItems="center"
-            >
-              <XStack
-                alignItems="center"
-                justifyContent="center"
-                gap="$1.5"
-                flexWrap="wrap"
+            <YStack alignItems="center" paddingTop="$1">
+              <Text
+                role="button"
+                tabIndex={0}
+                fontFamily="$body"
+                fontSize="$2"
+                color="$textMuted"
+                textAlign="center"
+                cursor="pointer"
+                onPress={() => setLegalOpen(true)}
               >
-                <ShieldAlert
-                  size={13}
-                  color="var(--text-muted)"
-                  aria-hidden={true}
-                />
-                <Text
-                  fontFamily="$body"
-                  fontSize="$2"
-                  color="$textMuted"
-                  textAlign="center"
-                >
-                  Uso profissional exclusivo para maiores de 18 anos (ECA) ·{' '}
-                  <Text
-                    role="button"
-                    tabIndex={0}
-                    color="$accentLink"
-                    textDecorationLine="underline"
-                    cursor="pointer"
-                    onPress={() => setLegalOpen(true)}
-                  >
-                    Termos de Uso &amp; Privacidade (LGPD)
-                  </Text>
-                </Text>
-              </XStack>
+                Termos de uso e Privacidade (LGPD)
+              </Text>
             </YStack>
           </div>
         </section>

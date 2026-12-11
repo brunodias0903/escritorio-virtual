@@ -1,3 +1,4 @@
+import { ArrowRight } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { FaceAvatar } from '@/features/office/components/FaceAvatar';
@@ -146,8 +147,13 @@ export function Composer({ placeholder, onSend, onTyping }: Props) {
           maxLength={CHAT_TEXT_MAX_LENGTH}
           aria-label={placeholder}
         />
-        <button type="submit" className={styles.send}>
-          Enviar
+        <button
+          type="submit"
+          className={styles.send}
+          aria-label="Enviar mensagem"
+          title="Enviar mensagem"
+        >
+          <ArrowRight size={14} strokeWidth={1.75} aria-hidden={true} />
         </button>
       </form>
     </div>

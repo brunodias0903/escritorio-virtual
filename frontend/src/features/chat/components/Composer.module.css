@@ -137,13 +137,15 @@
 }
 
 .send {
-  height: 30px;
-  padding: 0 12px;
-  border-radius: var(--radius-pill);
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
   background-color: var(--accent);
   color: var(--on-primary);
-  font-weight: var(--font-semibold);
-  font-size: var(--text-xs);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
   transition:
     opacity var(--motion-fast) var(--ease-standard),

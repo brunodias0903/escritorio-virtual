@@ -82,6 +82,22 @@
   transform: scale(0.93);
 }
 
+.exitTextBtn {
+  width: 100%;
+  padding: 8px 16px;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--danger-text);
+  text-align: left;
+  font-size: var(--text-base);
+  font-weight: var(--font-semibold);
+  transition: background-color var(--motion-fast) var(--ease-standard);
+}
+
+.exitTextBtn:hover {
+  background-color: var(--danger-bg);
+}
+
 .layout {
   display: grid;
   grid-template-columns: 200px 1fr;

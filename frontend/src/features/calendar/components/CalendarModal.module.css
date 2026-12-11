@@ -16,6 +16,8 @@
   height: min(88dvh, 780px);
   display: flex;
   flex-direction: column;
+  gap: 12px;
+  padding: 16px;
   border-radius: var(--radius-sheet);
   background: var(--glass-bg-sheet);
   backdrop-filter: var(--glass-blur-sheet);
@@ -32,9 +34,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 20px;
+  padding: 2px 8px 0;
   background-color: transparent;
-  border-bottom: 1px solid var(--border-subtle);
   flex-wrap: wrap;
 }
 
@@ -43,32 +44,39 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-}
-
-.titleIcon {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background-color: var(--accent-mention-bg, rgba(91, 108, 255, 0.22));
-  color: var(--accent-link);
-  flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .titleText {
   margin: 0;
-  font-size: 16px;
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   line-height: 1.25;
   color: var(--text-primary);
 }
 
-.subtitle {
-  display: block;
-  font-size: 12px;
+.googlePill,
+.googlePillBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
   color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.googlePillBtn {
+  cursor: pointer;
+}
+
+.googlePillBtn:hover {
+  color: var(--text-primary);
 }
 
 .headerActions {
@@ -186,9 +194,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 20px;
-  border-bottom: 1px solid var(--border-subtle);
+  gap: 12px;
+  padding: 0 8px;
   background-color: transparent;
   flex-wrap: wrap;
 }
@@ -196,15 +203,48 @@
 .navGroup {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
+.navPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.navArrowBtn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.navArrowBtn:hover {
+  color: var(--text-primary);
+}
+
+.todayPillBtn {
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
 .periodLabel {
-  margin-left: 4px;
+  margin-left: 2px;
   font-family: var(--font-display);
-  font-size: var(--text-lg);
-  font-weight: var(--font-semibold);
+  font-size: 15px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-transform: capitalize;
   color: var(--text-primary);
@@ -250,9 +290,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 20px;
+  padding: 0 8px;
   background-color: transparent;
-  border-bottom: 1px solid var(--border-subtle);
   font-size: var(--text-sm);
   color: var(--text-muted);
   flex-wrap: wrap;
@@ -267,8 +306,8 @@
 }
 
 .googleDot {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background-color: var(--text-muted);
   flex-shrink: 0;
@@ -278,16 +317,6 @@
   background-color: var(--status-available);
 }
 
-.autoToggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  cursor: pointer;
-  user-select: none;
-}
-
 .prefControls {
   display: inline-flex;
   align-items: center;
@@ -295,23 +324,94 @@
   flex-wrap: wrap;
 }
 
-.reminderSelect {
-  padding: 6px 10px;
+.autoToggleBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.autoToggleLabel {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.iosTrack {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 40px;
+  height: 24px;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard);
+}
+
+.iosTrackOn {
+  background-color: var(--accent);
+  border-color: var(--accent);
+}
+
+.iosThumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background-color: var(--text-primary);
+  transform: translateX(0);
+  transition: transform var(--motion-fast) var(--ease-spring);
+}
+
+.iosThumbOn {
+  background-color: var(--on-primary);
+  transform: translateX(16px);
+}
+
+.reminderPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 12px;
   min-height: 32px;
-  border-radius: 8px;
-  background-color: var(--bg-input, #2a2a45);
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface-subtle);
   border: 1px solid var(--border-subtle);
   color: var(--text-primary);
   font-size: 12px;
+  font-weight: 500;
+}
+
+.reminderPrefix {
+  color: var(--text-muted);
+}
+
+.reminderSelect {
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
   font-weight: 600;
+  cursor: pointer;
+  padding-right: 4px;
+}
+
+.reminderSelect option {
+  background-color: var(--bg-surface-elevated);
+  color: var(--text-primary);
 }
 
 .body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 16px 20px 20px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
   background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
 }
 
 .alert {
@@ -349,8 +449,20 @@
 }
 
 .dayColToday {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent-border-soft);
+  border-color: var(--border-subtle);
+}
+
+.dayColToday .dayHeader {
+  background-color: var(--accent);
+  color: var(--on-primary);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border-bottom: none;
+}
+
+.dayColToday .dayWeekday,
+.dayColToday .dayNumber {
+  color: var(--on-primary);
 }
 
 .dayHeader {

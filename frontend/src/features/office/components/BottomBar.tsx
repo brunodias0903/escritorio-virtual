@@ -197,12 +197,14 @@ export function BottomBar({
     const toneClass = blocked
       ? styles.splitGroupIdle
       : !on && needsLive
-        ? styles.splitGroupIdle
+        ? kind === 'audioinput'
+          ? styles.splitGroupOff
+          : styles.splitGroupIdle
         : !on && !needsLive
           ? styles.splitGroupOff
           : usePrimaryWhenOn
             ? styles.splitGroupOn
-            : styles.splitGroupIdle;
+            : styles.splitGroupNeutralOn;
 
     return (
       <div
@@ -232,7 +234,7 @@ export function BottomBar({
             onClick={() => toggleDeviceMenu(kind)}
             className={`${styles.splitChevron} ${isOpen ? styles.splitChevronOpen : ''}`}
           >
-            <ChevronUp size={12} strokeWidth={2} aria-hidden={true} />
+            <ChevronUp size={12} strokeWidth={1.5} aria-hidden={true} />
           </button>
         </Tip>
       </div>
@@ -382,10 +384,7 @@ export function BottomBar({
                   setMenu('none');
                 }}
               >
-                <span className={styles.menuItemLeft}>
-                  <Icon name="pencil" size={14} color="currentColor" />
-                  <span>Editar avatar e foto</span>
-                </span>
+                <span>Editar avatar e foto</span>
               </button>
               <button
                 type="button"
@@ -396,10 +395,7 @@ export function BottomBar({
                   setMenu('none');
                 }}
               >
-                <span className={styles.menuItemLeft}>
-                  <Icon name="people" size={14} color="currentColor" />
-                  <span>Minha conta</span>
-                </span>
+                <span>Minha conta</span>
               </button>
             </div>
           ) : null}
@@ -584,7 +580,6 @@ export function BottomBar({
               onMouseLeave={() => onHoverMyDesk?.(false)}
               className={styles.deskPillBtn}
             >
-              <Icon name="desk" size={16} color="currentColor" />
               <span className={styles.deskLabel}>Minha mesa</span>
             </button>
           </Tip>

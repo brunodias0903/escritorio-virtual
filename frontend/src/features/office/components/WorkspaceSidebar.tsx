@@ -142,14 +142,8 @@ function RailButton({
         >
           <Icon
             name={icon}
-            size={compact ? 17 : 19}
-            color={
-              danger
-                ? 'var(--danger-text)'
-                : active
-                  ? 'var(--text-primary)'
-                  : 'currentColor'
-            }
+            size={compact ? 16 : 19}
+            color={active ? 'var(--text-primary)' : 'currentColor'}
           />
         </span>
         {meetingDot ? (
@@ -481,15 +475,15 @@ export function WorkspaceSidebar({
             className={`${styles.railBtn} ${styles.railBtnCompact}`}
           >
             {themeMode === 'dark' ? (
-              <Sun size={17} strokeWidth={1.6} aria-hidden={true} />
+              <Sun size={16} strokeWidth={1.5} aria-hidden={true} />
             ) : (
-              <Moon size={17} strokeWidth={1.6} aria-hidden={true} />
+              <Moon size={16} strokeWidth={1.5} aria-hidden={true} />
             )}
           </button>
         </Tip>
 
         <RailButton
-          icon="chevronRight"
+          icon="chevronsRight"
           label={open ? 'Recolher barra lateral' : 'Expandir barra lateral'}
           active={false}
           compact

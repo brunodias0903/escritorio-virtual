@@ -4,16 +4,13 @@ import {
   CalendarDays,
   Check,
   ChevronDown,
-  Compass,
   LogOut,
-  MessageSquare,
   Mic,
   MicOff,
   Moon,
   Plus,
   Settings,
   Sun,
-  Users,
 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -392,12 +389,12 @@ export function MobileBottomNav({
                 <button
                   type="button"
                   className={styles.drawerActionBtn}
+                  aria-label="Configurações do servidor"
                   onClick={() => {
                     setServerSheetOpen(false);
                     onOpenServerSettings?.();
                   }}
                 >
-                  <Settings size={14} />
                   Configurar
                 </button>
               ) : null}
@@ -476,33 +473,23 @@ export function MobileBottomNav({
                 }
               }}
             >
-              <span
-                className={`${styles.navIconWrap} ${isActive ? styles.navIconActive : ''}`}
-              >
-                {item.id === 'account' ? (
-                  <>
-                    <FaceAvatar appearance={myAppearance} size={22} />
-                    <span
-                      className={styles.statusDot}
-                      style={{ backgroundColor: STATUS_COLORS[status] }}
-                    />
-                  </>
-                ) : item.id === 'map' ? (
-                  <Compass size={19} strokeWidth={isActive ? 2.4 : 1.9} />
-                ) : item.id === 'chat' ? (
-                  <MessageSquare size={19} strokeWidth={isActive ? 2.4 : 1.9} />
-                ) : (
-                  <Users size={19} strokeWidth={isActive ? 2.4 : 1.9} />
-                )}
-                {badge ? (
+              {item.id === 'account' ? (
+                <span className={styles.navAvatarWrap}>
+                  <FaceAvatar appearance={myAppearance} size={20} />
                   <span
-                    className={`${styles.badge} ${item.id === 'chat' && mentions > 0 ? styles.badgeAlert : ''}`}
-                  >
-                    {badge}
-                  </span>
-                ) : null}
-              </span>
+                    className={styles.statusDot}
+                    style={{ backgroundColor: STATUS_COLORS[status] }}
+                  />
+                </span>
+              ) : null}
               <span className={styles.navLabel}>{item.label}</span>
+              {badge ? (
+                <span
+                  className={`${styles.badge} ${item.id === 'chat' && mentions > 0 ? styles.badgeAlert : ''}`}
+                >
+                  {badge}
+                </span>
+              ) : null}
             </button>
           );
         })}

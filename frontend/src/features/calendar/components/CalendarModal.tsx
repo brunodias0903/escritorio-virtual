@@ -1,5 +1,4 @@
 import {
-  CalendarDays,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -128,7 +127,6 @@ export function CalendarModal({
   const googleConnection = useCalendarStore((s) => s.googleConnection);
   const hasLoaded = useCalendarStore((s) => s.hasLoaded);
   const revision = useCalendarStore((s) => s.revision);
-  const lastChange = useCalendarStore((s) => s.lastChange);
   const autoMeetingStatus = useCalendarStore((s) => s.autoMeetingStatus);
   const setAutoMeetingStatus = useCalendarStore((s) => s.setAutoMeetingStatus);
   const reminderMinutes = useCalendarStore((s) => s.reminderMinutes);
@@ -600,37 +598,60 @@ export function CalendarModal({
       <div className={styles.dialog} onClick={(e) => e.stopPropagation()}>
         <header className={styles.header}>
           <div className={styles.titleGroup}>
-            <span className={styles.titleIcon} aria-hidden="true">
-              <CalendarDays size={18} />
-            </span>
-            <div>
-              <h2 className={styles.titleText}>Calendário — {serverName}</h2>
-              <span className={styles.subtitle}>
-                {loading && hasLoaded
-                  ? 'Atualizando agenda…'
-                  : lastChange && lastChange.action !== 'synced'
-                    ? `Atualizado em tempo real às ${formatTimeLabel(lastChange.at)} · ${
-                        lastChange.action === 'cancelled'
-                          ? `Reunião${lastChange.title ? ` "${lastChange.title}"` : ''} cancelada`
-                          : lastChange.action === 'updated'
-                            ? `Reunião${lastChange.title ? ` "${lastChange.title}"` : ''} alterada`
-                            : `Nova reunião${lastChange.title ? ` "${lastChange.title}"` : ''}`
-                      }`
-                    : 'Atualização em tempo real · Salas e mesas reserváveis'}
+            <h2 className={styles.titleText}>Calendário · {serverName}</h2>
+            {googleConnection.connected ? (
+              <span className={styles.googlePill}>
+                <span
+                  className={`${styles.googleDot} ${styles.googleDotOn}`}
+                  aria-hidden="true"
+                />
+                <span>Google Agenda conectado</span>
               </span>
-            </div>
+            ) : googleConnection.configured ? (
+              <button
+                type="button"
+                className={styles.googlePillBtn}
+                onClick={() => void handleConnectGoogle()}
+              >
+                <span className={styles.googleDot} aria-hidden="true" />
+                <span>Conectar Google Agenda</span>
+              </button>
+            ) : null}
           </div>
 
           <div className={styles.headerActions}>
             {mode.kind === 'browse' ? (
-              <button
-                type="button"
-                className={styles.primaryBtn}
-                onClick={() => openCreateForm()}
-              >
-                <Plus size={15} />
-                Nova reunião
-              </button>
+              <>
+                <div className={styles.viewTabs} role="tablist">
+                  {(
+                    [
+                      ['day', 'Dia'],
+                      ['week', 'Semana'],
+                      ['month', 'Mês'],
+                      ['upcoming', 'Próximas'],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={view === id}
+                      className={`${styles.viewTab} ${view === id ? styles.viewTabActive : ''}`}
+                      onClick={() => setView(id)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className={styles.primaryBtn}
+                  onClick={() => openCreateForm()}
+                >
+                  <Plus size={14} strokeWidth={1.75} />
+                  Nova reunião
+                </button>
+              </>
             ) : (
               <button
                 type="button"
@@ -646,146 +667,110 @@ export function CalendarModal({
               aria-label="Fechar calendário"
               onClick={onClose}
             >
-              <X size={18} />
+              <X size={16} strokeWidth={1.5} />
             </button>
           </div>
         </header>
 
-        <div className={styles.googleBar}>
-          <div className={styles.googleInfo}>
-            <span
-              className={`${styles.googleDot} ${googleConnection.connected ? styles.googleDotOn : ''}`}
-              aria-hidden="true"
-            />
-            {googleConnection.connected ? (
-              <>
-                <span>
-                  Google Agenda vinculado:{' '}
-                  <strong>{googleConnection.googleEmail}</strong>
-                </span>
-                <button
-                  type="button"
-                  className={styles.secondaryBtn}
-                  disabled={syncingGoogle}
-                  onClick={() => void handleSyncGoogle()}
-                >
-                  <RefreshCw size={12} />
-                  {syncingGoogle ? 'Sincronizando…' : 'Sincronizar'}
-                </button>
-                <button
-                  type="button"
-                  className={styles.dangerBtn}
-                  disabled={syncingGoogle}
-                  onClick={() => void handleDisconnectGoogle()}
-                >
-                  Desconectar
-                </button>
-              </>
-            ) : googleConnection.configured ? (
-              <>
-                <span>
-                  Conecte seu Google Agenda para ver seus eventos do Google/Meet
-                  aqui (sem bloquear salas do sistema).
-                </span>
-                <button
-                  type="button"
-                  className={styles.secondaryBtn}
-                  onClick={() => void handleConnectGoogle()}
-                >
-                  Conectar Google Agenda
-                </button>
-              </>
-            ) : (
+        {googleConnection.connected ? (
+          <div className={styles.googleBar}>
+            <div className={styles.googleInfo}>
               <span>
-                Google Agenda: configure <code>GOOGLE_CLIENT_ID</code> /{' '}
-                <code>GOOGLE_CLIENT_SECRET</code> no servidor para ativar o
-                vínculo OAuth.
+                Google Agenda: <strong>{googleConnection.googleEmail}</strong>
               </span>
-            )}
-          </div>
-
-          <div className={styles.prefControls}>
-            <label className={styles.autoToggle}>
-              <span>Lembrete:</span>
-              <select
-                className={styles.reminderSelect}
-                aria-label="Antecedência do lembrete de reunião"
-                value={reminderMinutes}
-                onChange={(e) => {
-                  const parsed = Number(e.target.value);
-                  if (isReminderOption(parsed)) setReminderMinutes(parsed);
-                }}
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                disabled={syncingGoogle}
+                onClick={() => void handleSyncGoogle()}
               >
-                {MEETING_REMINDER_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {formatReminderLabel(opt)}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className={styles.autoToggle}>
-              <input
-                type="checkbox"
-                checked={autoMeetingStatus}
-                onChange={(e) => setAutoMeetingStatus(e.target.checked)}
-              />
-              Status automático &ldquo;Em reunião&rdquo;
-            </label>
+                <RefreshCw size={12} strokeWidth={1.5} />
+                {syncingGoogle ? 'Sincronizando…' : 'Sincronizar'}
+              </button>
+              <button
+                type="button"
+                className={styles.dangerBtn}
+                disabled={syncingGoogle}
+                onClick={() => void handleDisconnectGoogle()}
+              >
+                Desconectar
+              </button>
+            </div>
           </div>
-        </div>
+        ) : null}
 
         {mode.kind === 'browse' ? (
           <div className={styles.toolbar}>
             <div className={styles.navGroup}>
-              <button
-                type="button"
-                className={styles.secondaryBtn}
-                onClick={() => setAnchorMs(startOfLocalDay(Date.now()))}
-              >
-                Hoje
-              </button>
-              <button
-                type="button"
-                className={styles.secondaryBtn}
-                aria-label="Período anterior"
-                onClick={() => setAnchorMs((a) => shiftAnchor(a, view, -1))}
-              >
-                <ChevronLeft size={14} />
-              </button>
-              <button
-                type="button"
-                className={styles.secondaryBtn}
-                aria-label="Próximo período"
-                onClick={() => setAnchorMs((a) => shiftAnchor(a, view, 1))}
-              >
-                <ChevronRight size={14} />
-              </button>
+              <div className={styles.navPill}>
+                <button
+                  type="button"
+                  className={styles.navArrowBtn}
+                  aria-label="Período anterior"
+                  onClick={() => setAnchorMs((a) => shiftAnchor(a, view, -1))}
+                >
+                  <ChevronLeft size={14} strokeWidth={1.5} />
+                </button>
+                <button
+                  type="button"
+                  className={styles.todayPillBtn}
+                  onClick={() => setAnchorMs(startOfLocalDay(Date.now()))}
+                >
+                  Hoje
+                </button>
+                <button
+                  type="button"
+                  className={styles.navArrowBtn}
+                  aria-label="Próximo período"
+                  onClick={() => setAnchorMs((a) => shiftAnchor(a, view, 1))}
+                >
+                  <ChevronRight size={14} strokeWidth={1.5} />
+                </button>
+              </div>
               <span className={styles.periodLabel}>
                 {formatPeriodTitle(anchorMs, view)}
               </span>
             </div>
 
-            <div className={styles.viewTabs} role="tablist">
-              {(
-                [
-                  ['day', 'Dia'],
-                  ['week', 'Semana'],
-                  ['month', 'Mês'],
-                  ['upcoming', 'Próximas'],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={view === id}
-                  className={`${styles.viewTab} ${view === id ? styles.viewTabActive : ''}`}
-                  onClick={() => setView(id)}
+            <div className={styles.prefControls}>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={autoMeetingStatus}
+                className={styles.autoToggleBtn}
+                onClick={() => setAutoMeetingStatus(!autoMeetingStatus)}
+              >
+                <span className={styles.autoToggleLabel}>
+                  Status automático: Em reunião
+                </span>
+                <span
+                  className={`${styles.iosTrack} ${autoMeetingStatus ? styles.iosTrackOn : ''}`}
+                  aria-hidden="true"
                 >
-                  {label}
-                </button>
-              ))}
+                  <span
+                    className={`${styles.iosThumb} ${autoMeetingStatus ? styles.iosThumbOn : ''}`}
+                  />
+                </span>
+              </button>
+
+              <label className={styles.reminderPill}>
+                <span className={styles.reminderPrefix}>Lembrete:</span>
+                <select
+                  className={styles.reminderSelect}
+                  aria-label="Antecedência do lembrete de reunião"
+                  value={reminderMinutes}
+                  onChange={(e) => {
+                    const parsed = Number(e.target.value);
+                    if (isReminderOption(parsed)) setReminderMinutes(parsed);
+                  }}
+                >
+                  {MEETING_REMINDER_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {formatReminderLabel(opt)}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
           </div>
         ) : null}

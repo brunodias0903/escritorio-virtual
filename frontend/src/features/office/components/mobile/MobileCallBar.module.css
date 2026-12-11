@@ -165,10 +165,34 @@
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(82px + env(safe-area-inset-bottom) + 8px);
+  bottom: calc(74px + env(safe-area-inset-bottom) + 8px);
   z-index: calc(var(--z-bar) + 3);
   pointer-events: auto;
   max-width: calc(100vw - 16px);
+}
+
+.dockRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.detachedOrb {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-specular), var(--glass-shadow);
+  transition: transform var(--motion-instant) var(--ease-standard);
+}
+
+.detachedOrb:active {
+  transform: scale(0.92);
 }
 
 .pill {
@@ -232,12 +256,21 @@
   background-color: var(--call-on-bg);
 }
 
+.circleNeutralOn {
+  background-color: var(--bg-surface-subtle);
+  color: var(--text-primary);
+}
+
 .circleOff {
   background-color: var(--call-off-bg);
 }
 
 .circleIdle {
-  background-color: var(--bg-control);
+  background-color: var(--bg-surface-subtle);
+}
+
+.circleGhost {
+  background-color: transparent;
 }
 
 .circleActive {

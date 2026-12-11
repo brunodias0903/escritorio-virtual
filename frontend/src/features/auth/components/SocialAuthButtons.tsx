@@ -7,25 +7,17 @@ import { ActionButton } from '@/shared/ui/tamagui';
 
 export type OAuthProvider = 'google';
 
+/** Ícone monocromático do Google conforme Design System Liquid Glass (Stitch 7). */
 function GoogleIcon() {
   return (
-    <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        fill="#EA4335"
-        d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.8-5.4 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.4 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.2-1.6H12Z"
-      />
-      <path
-        fill="#34A853"
-        d="M3.6 7.4l3.2 2.3C7.7 7.6 9.7 6 12 6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.4 14.6 2.5 12 2.5 8.3 2.5 5.1 4.6 3.6 7.4Z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M12 21.5c2.5 0 4.7-.8 6.3-2.3l-2.9-2.4c-.8.6-1.9 1-3.4 1-3.8 0-5.1-2.5-5.4-3.8l-3.2 2.5C4.9 19.3 8.2 21.5 12 21.5Z"
-      />
-      <path
-        fill="#4285F4"
-        d="M21.1 12.2c0-.6-.1-1.1-.2-1.6H12v3.9h5.4c-.3 1.2-1 2.2-2 2.9l2.9 2.4c1.7-1.6 2.8-4 2.8-7.6Z"
-      />
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z" />
     </svg>
   );
 }
@@ -35,6 +27,10 @@ type Props = {
   loginHint?: string;
   /** Rótulo exibido no botão (padrão: "Continuar com Google"). */
   label?: string;
+  /** Posição do separador ("top" ou "bottom"). */
+  dividerPosition?: 'top' | 'bottom';
+  /** Texto do separador. */
+  dividerText?: string;
   /** Callback customizado (útil para testes). */
   onSelectProvider?: (provider: OAuthProvider) => void;
 };
@@ -45,6 +41,8 @@ type Props = {
 export function SocialAuthButtons({
   loginHint,
   label = 'Continuar com Google',
+  dividerPosition = 'top',
+  dividerText = 'ou use seu e-mail',
   onSelectProvider,
 }: Props) {
   const [busy, setBusy] = useState(false);
@@ -66,15 +64,19 @@ export function SocialAuthButtons({
     window.location.href = res.data.url;
   };
 
+  const divider = (
+    <XStack alignItems="center" gap="$3">
+      <Separator flex={1} borderColor="$borderSubtle" />
+      <Text fontFamily="$body" fontSize="$2" color="$textMuted">
+        {dividerText}
+      </Text>
+      <Separator flex={1} borderColor="$borderSubtle" />
+    </XStack>
+  );
+
   return (
-    <YStack gap="$3" width="100%" marginTop="$1">
-      <XStack alignItems="center" gap="$3">
-        <Separator flex={1} borderColor="$borderSubtle" />
-        <Text fontFamily="$body" fontSize="$2" color="$textMuted">
-          Ou continue com
-        </Text>
-        <Separator flex={1} borderColor="$borderSubtle" />
-      </XStack>
+    <YStack gap="$3" width="100%">
+      {dividerPosition === 'top' ? divider : null}
 
       <XStack gap="$2.5">
         <ActionButton
@@ -103,6 +105,8 @@ export function SocialAuthButtons({
           {notice}
         </Text>
       ) : null}
+
+      {dividerPosition === 'bottom' ? divider : null}
     </YStack>
   );
 }

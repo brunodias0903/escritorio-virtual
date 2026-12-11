@@ -119,8 +119,8 @@
   left: max(12px, env(safe-area-inset-left));
   right: max(12px, env(safe-area-inset-right));
   bottom: max(12px, env(safe-area-inset-bottom));
-  height: 60px;
-  padding: 6px;
+  height: 54px;
+  padding: 5px;
   border-radius: var(--radius-pill);
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -136,13 +136,13 @@
 
 .navItem {
   position: relative;
-  height: 48px;
+  height: 44px;
   border-radius: var(--radius-pill);
-  display: flex;
-  flex-direction: column;
+  display: inline-flex;
+  flex-direction: row;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 6px;
   color: var(--text-muted);
   transition:
     background-color var(--motion-fast) var(--ease-standard),
@@ -159,18 +159,14 @@
   color: var(--on-primary);
 }
 
-.navIconWrap {
+.navAvatarWrap {
   position: relative;
-  width: 28px;
-  height: 22px;
-  border-radius: var(--radius-pill);
+  width: 20px;
+  height: 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-}
-
-.navIconActive {
-  color: inherit;
+  flex-shrink: 0;
 }
 
 .navLabel {
@@ -182,8 +178,8 @@
 
 .statusDot {
   position: absolute;
-  right: 1px;
-  bottom: -1px;
+  right: -2px;
+  bottom: -2px;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -192,8 +188,8 @@
 
 .badge {
   position: absolute;
-  top: 2px;
-  right: 8px;
+  top: 4px;
+  right: 6px;
   min-width: 17px;
   padding: 1px 5px;
   border-radius: var(--radius-pill);

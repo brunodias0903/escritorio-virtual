@@ -8,7 +8,7 @@ import { Field } from '@/shared/ui/Field';
 
 import { validateLogin } from '../model/validation';
 import styles from './AuthForm.module.css';
-import { LockIcon, MailIcon } from './AuthIcons';
+import { LockIcon } from './AuthIcons';
 import { SocialAuthButtons } from './SocialAuthButtons';
 
 export type PendingGoogleMfa = {
@@ -102,24 +102,30 @@ export function LocalLoginForm({
 
   return (
     <form className={styles.form} onSubmit={(e) => void submit(e)} noValidate>
-      <div className={styles.header}>
-        <h2 className={styles.title}>Entrar</h2>
-        <p className={styles.subtitle}>
-          {pendingGoogleMfa
-            ? 'Confirme a verificação em duas etapas para concluir o acesso com Google'
-            : 'Acesse com seu nome de usuário ou e-mail e senha'}
-        </p>
-      </div>
+      {pendingGoogleMfa ? (
+        <div className={styles.header}>
+          <h2 className={styles.title}>Verificação em 2 etapas</h2>
+          <p className={styles.subtitle}>
+            Confirme a verificação em duas etapas para concluir o acesso com
+            Google
+          </p>
+        </div>
+      ) : (
+        <SocialAuthButtons
+          loginHint={login.includes('@') ? login : undefined}
+          dividerPosition="bottom"
+          dividerText="ou use seu e-mail"
+        />
+      )}
 
       {!pendingGoogleMfa ? (
         <>
           <Field
-            label="Nome de usuário ou e-mail"
+            label="E-mail ou usuário"
             value={login}
             onChange={setLogin}
             autoComplete="username"
-            placeholder="seu.nome@executive.com.br"
-            leadingIcon={<MailIcon />}
+            placeholder="bruno@empresa.com.br"
             variant="auth"
             fullWidth
           />
@@ -130,8 +136,7 @@ export function LocalLoginForm({
             onChange={setPassword}
             type="password"
             autoComplete="current-password"
-            placeholder="Digite sua senha"
-            leadingIcon={<LockIcon />}
+            placeholder="••••••••"
             variant="auth"
             fullWidth
           />
@@ -210,17 +215,11 @@ export function LocalLoginForm({
 
       <Button
         type="submit"
-        title={busy ? 'Entrando…' : 'Entrar'}
+        title={busy ? 'Entrando…' : 'Entrar no escritório'}
         variant="gradient"
         disabled={busy}
         fullWidth
       />
-
-      {!pendingGoogleMfa ? (
-        <SocialAuthButtons
-          loginHint={login.includes('@') ? login : undefined}
-        />
-      ) : null}
 
       {onRegister && !pendingGoogleMfa ? (
         <div className={styles.links}>
