@@ -604,6 +604,11 @@ export const ERROR_MESSAGES: Record<string, string> = {
     'O e-mail informado não corresponde à conta Google autorizada.',
   invite_required:
     'Este e-mail não está na lista de convidados nem possui assinatura ativa.',
+  empty_file: 'O arquivo selecionado está vazio.',
+  unsupported_file_type: 'Tipo de arquivo não suportado por segurança.',
+  file_too_large: 'O arquivo excede o tamanho máximo permitido.',
+  invalid_file_content:
+    'O conteúdo do arquivo não corresponde ao formato informado.',
   network: 'Não foi possível falar com o servidor.',
 };
 

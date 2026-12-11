@@ -2,13 +2,17 @@ import { randomUUID } from 'node:crypto';
 import {
   CALENDAR_MAX_EVENT_DURATION_MS,
   CALENDAR_MAX_RANGE_MS,
+  MEETING_CHAT_RETENTION_DAYS,
   canManageServer,
   effectiveTiersOf,
+  expandRecurringEvents,
   findActiveSpaceReservation,
   findBookableSpace,
   intervalsOverlap,
   listBookableSpaces,
   normalizeEmail,
+  normalizeRecurrence,
+  toIcsRrule,
   type ActiveSpaceReservation,
   type AttendeeRsvpStatus,
   type BookableSpaceAvailability,
@@ -20,6 +24,9 @@ import {
   type GoogleCalendarConnectionStatus,
   type GoogleSyncResponse,
   type MapId,
+  type MeetingChatMessage,
+  type MeetingChatMessagesResponse,
+  type SendMeetingChatInput,
   type UpdateCalendarEventInput,
 } from '../../shared/domain/index.js';
 import { httpFail, ok, type HttpResult } from '../../shared/result.js';
@@ -90,6 +97,14 @@ export type CalendarServiceDeps = {
   tokenSecret: string;
   appUrl?: string;
   onCalendarChanged?: (notice: CalendarChangeNotice) => void;
+  /** Notifica em tempo real uma nova mensagem ou reação no chat persistido da reunião. */
+  onMeetingChatMessage?: (notice: {
+    serverId: string;
+    eventId: string;
+    message: MeetingChatMessage;
+  }) => void;
+  /** Quantidade de dias que o chat da reunião fica retido antes da limpeza automática. */
+  meetingChatRetentionDays?: number;
   /** Notifica somente o usuário quando um sync em segundo plano do Google Agenda termina. */
   onUserCalendarSynced?: (email: string, serverId: string) => void;
   /** Trata callbacks OAuth iniciados pela tela de login/cadastro ("Continuar com Google"). */
@@ -97,24 +112,35 @@ export type CalendarServiceDeps = {
   now?: () => number;
 };
 
-const enrichEvent = (stored: StoredCalendarEvent): CalendarEvent => {
+const enrichEvent = (
+  stored: StoredCalendarEvent & { occurrenceKey?: string },
+): CalendarEvent => {
   const space =
     stored.map && stored.areaId
       ? findBookableSpace(stored.map, stored.areaId)
       : undefined;
   return {
     ...stored,
+    meetingMode: stored.meetingMode ?? 'remote',
+    inPersonLocation: stored.inPersonLocation ?? null,
+    recurrence: stored.recurrence ?? null,
     attendeeStatuses: stored.attendeeStatuses ?? {},
     spaceName: space ? `${space.name} (${space.mapName})` : null,
   };
 };
 
-const formatSpaceLocation = (
-  map: MapId | null,
-  areaId: string | null,
-): string => {
-  if (!map || !areaId) return 'Escritório Virtual';
-  const space = findBookableSpace(map, areaId);
+const formatEventLocation = (event: {
+  meetingMode?: 'remote' | 'in_person';
+  inPersonLocation?: string | null;
+  map: MapId | null;
+  areaId: string | null;
+}): string => {
+  if (event.meetingMode === 'in_person') {
+    const place = event.inPersonLocation?.trim();
+    return place ? `Presencial — ${place}` : 'Reunião Presencial';
+  }
+  if (!event.map || !event.areaId) return 'Escritório Virtual';
+  const space = findBookableSpace(event.map, event.areaId);
   return space
     ? `Escritório Virtual — ${space.name} (${space.mapName})`
     : 'Escritório Virtual';
@@ -157,6 +183,7 @@ const buildMeetingIcs = (params: {
   endsAt: number;
   organizerEmail: string;
   attendees: readonly string[];
+  rrule?: string | null;
   sequence?: number;
 }): string => {
   const lines = [
@@ -170,6 +197,7 @@ const buildMeetingIcs = (params: {
     `DTSTAMP:${formatIcsDateUtc(Date.now())}`,
     `DTSTART:${formatIcsDateUtc(params.startsAt)}`,
     `DTEND:${formatIcsDateUtc(params.endsAt)}`,
+    ...(params.rrule ? [params.rrule] : []),
     `SUMMARY:${escapeIcsText(params.title)}`,
     `LOCATION:${escapeIcsText(params.location)}`,
     ...(params.description
@@ -231,14 +259,21 @@ export class CalendarService {
     this.spaceCacheRefreshInFlight.add(serverId);
     try {
       const current = this.now();
-      const events = await this.deps.repo.listEventsInRange(
+      const from = current - SPACE_CACHE_PAST_MS;
+      const to = current + SPACE_CACHE_FUTURE_MS;
+      const rawEvents = await this.deps.repo.listEventsInRange(
         serverId,
-        current - SPACE_CACHE_PAST_MS,
-        current + SPACE_CACHE_FUTURE_MS,
+        from,
+        to,
+      );
+      const expanded = expandRecurringEvents(
+        rawEvents.filter((e) => e.map !== null && e.areaId !== null),
+        from,
+        to,
       );
       this.spaceReservationCache.set(serverId, {
         fetchedAt: current,
-        events: events.filter((e) => e.map !== null && e.areaId !== null),
+        events: expanded,
       });
     } finally {
       this.spaceCacheRefreshInFlight.delete(serverId);
@@ -461,7 +496,12 @@ export class CalendarService {
       return httpFail(400, 'invalid_time_range');
     }
 
-    const events = await this.deps.repo.listEventsInRange(serverId, from, to);
+    const rawEvents = await this.deps.repo.listEventsInRange(
+      serverId,
+      from,
+      to,
+    );
+    const events = expandRecurringEvents(rawEvents, from, to);
     const spaces: BookableSpaceAvailability[] = listBookableSpaces().map(
       (space) => {
         const conflicts = events
@@ -541,8 +581,9 @@ export class CalendarService {
       void this.refreshSpaceReservations(serverId).catch(() => {});
     }
 
+    const expandedNative = expandRecurringEvents(nativeEvents, from, to);
     return ok({
-      events: nativeEvents.map(enrichEvent),
+      events: expandedNative.map(enrichEvent),
       googleEvents,
       googleConnection: this.toConnectionStatus(conn),
     });
@@ -551,7 +592,16 @@ export class CalendarService {
   async createEvent(
     claims: SessionClaims,
     serverId: string,
-    input: CreateCalendarEventInput,
+    input: Omit<
+      CreateCalendarEventInput,
+      'meetingMode' | 'inPersonLocation' | 'recurrence'
+    > &
+      Partial<
+        Pick<
+          CreateCalendarEventInput,
+          'meetingMode' | 'inPersonLocation' | 'recurrence'
+        >
+      >,
   ): Promise<HttpResult<CalendarMutationResponse>> {
     if (!(await this.isServerMember(serverId, claims.email))) {
       return httpFail(403, 'forbidden');
@@ -559,11 +609,17 @@ export class CalendarService {
     if (!this.checkWriteLimit(claims.email)) {
       return httpFail(429, 'too_many_attempts');
     }
-    if (
-      input.map &&
-      input.areaId &&
-      !findBookableSpace(input.map, input.areaId)
-    ) {
+    const meetingMode = input.meetingMode ?? 'remote';
+    const nextMap = meetingMode === 'in_person' ? null : (input.map ?? null);
+    const nextAreaId =
+      meetingMode === 'in_person' ? null : (input.areaId ?? null);
+    const nextInPersonLocation =
+      meetingMode === 'in_person'
+        ? input.inPersonLocation?.trim() || null
+        : null;
+    const nextRecurrence = normalizeRecurrence(input.recurrence);
+
+    if (nextMap && nextAreaId && !findBookableSpace(nextMap, nextAreaId)) {
       return httpFail(400, 'invalid_space');
     }
 
@@ -576,8 +632,11 @@ export class CalendarService {
       description: input.description,
       startsAt: input.startsAt,
       endsAt: input.endsAt,
-      map: input.map,
-      areaId: input.areaId,
+      meetingMode,
+      inPersonLocation: nextInPersonLocation,
+      recurrence: nextRecurrence,
+      map: nextMap,
+      areaId: nextAreaId,
       organizerEmail: claims.email,
       attendees,
       createdAt: now,
@@ -596,6 +655,7 @@ export class CalendarService {
       if (conn) {
         try {
           const accessToken = await this.resolveValidAccessToken(conn);
+          const rrule = toIcsRrule(event.recurrence);
           const mirrored = await this.deps.googleClient.createEvent(
             accessToken,
             {
@@ -603,8 +663,9 @@ export class CalendarService {
               description: event.description,
               startsAt: event.startsAt,
               endsAt: event.endsAt,
-              location: formatSpaceLocation(event.map, event.areaId),
+              location: formatEventLocation(event),
               attendees: event.attendees,
+              ...(rrule ? { recurrence: [rrule] } : {}),
             },
           );
           await this.deps.repo.setGoogleLink(
@@ -693,9 +754,30 @@ export class CalendarService {
       return httpFail(400, 'invalid_time_range');
     }
 
-    const nextMap = input.map !== undefined ? input.map : existing.map;
+    const nextMode = input.meetingMode ?? existing.meetingMode ?? 'remote';
+    const nextMap =
+      nextMode === 'in_person'
+        ? null
+        : input.map !== undefined
+          ? input.map
+          : existing.map;
     const nextAreaId =
-      input.areaId !== undefined ? input.areaId : existing.areaId;
+      nextMode === 'in_person'
+        ? null
+        : input.areaId !== undefined
+          ? input.areaId
+          : existing.areaId;
+    const nextInPersonLocation =
+      nextMode === 'in_person'
+        ? input.inPersonLocation !== undefined
+          ? input.inPersonLocation?.trim() || null
+          : (existing.inPersonLocation ?? null)
+        : null;
+    const nextRecurrence =
+      input.recurrence !== undefined
+        ? normalizeRecurrence(input.recurrence)
+        : (existing.recurrence ?? null);
+
     if ((nextMap === null) !== (nextAreaId === null)) {
       return httpFail(400, 'invalid_space');
     }
@@ -713,6 +795,9 @@ export class CalendarService {
       description: input.description ?? existing.description,
       startsAt: nextStartsAt,
       endsAt: nextEndsAt,
+      meetingMode: nextMode,
+      inPersonLocation: nextInPersonLocation,
+      recurrence: nextRecurrence,
       map: nextMap,
       areaId: nextAreaId,
       attendees: nextAttendees,
@@ -737,13 +822,15 @@ export class CalendarService {
       if (conn) {
         try {
           const accessToken = await this.resolveValidAccessToken(conn);
+          const rrule = toIcsRrule(event.recurrence);
           const payload = {
             title: event.title,
             description: event.description,
             startsAt: event.startsAt,
             endsAt: event.endsAt,
-            location: formatSpaceLocation(event.map, event.areaId),
+            location: formatEventLocation(event),
             attendees: event.attendees,
+            recurrence: rrule ? [rrule] : [],
           };
           const mirrored = event.googleEventId
             ? await this.deps.googleClient.updateEvent(
@@ -945,7 +1032,7 @@ export class CalendarService {
   ): void {
     const mailer = this.deps.mailer;
     if (!mailer || recipients.length === 0) return;
-    const location = formatSpaceLocation(event.map, event.areaId);
+    const location = formatEventLocation(event);
     const whenStart = formatPtBrDateTime(event.startsAt);
     const whenEnd = formatPtBrDateTime(event.endsAt);
     const appLink = this.deps.appUrl?.trim() || '';
@@ -953,6 +1040,7 @@ export class CalendarService {
       eventId: event.id,
       method,
       title: event.title,
+      rrule: toIcsRrule(event.recurrence),
       description: [
         event.description,
         appLink ? `Abrir no Escritório Virtual: ${appLink}` : '',
@@ -1163,5 +1251,104 @@ export class CalendarService {
     }
     await this.deps.repo.deleteGoogleConnection(claims.email);
     return ok({ disconnected: true });
+  }
+
+  get meetingChatRetentionDays(): number {
+    return this.deps.meetingChatRetentionDays ?? MEETING_CHAT_RETENTION_DAYS;
+  }
+
+  /** Lista o histórico de chat persistido de uma reunião (expira automaticamente após N dias). */
+  async listMeetingMessages(
+    claims: SessionClaims,
+    serverId: string,
+    eventId: string,
+  ): Promise<HttpResult<MeetingChatMessagesResponse>> {
+    if (!(await this.isServerMember(serverId, claims.email))) {
+      return httpFail(403, 'forbidden');
+    }
+    const event = await this.deps.repo.getEvent(eventId);
+    if (!event || event.serverId !== serverId) {
+      return httpFail(404, 'not_found');
+    }
+    const now = this.now();
+    const messages = await this.deps.repo.listMeetingMessages(eventId, now);
+    const retentionDays = this.meetingChatRetentionDays;
+    const expiresAt =
+      messages.length > 0
+        ? Math.max(...messages.map((m) => m.expiresAt))
+        : event.endsAt + retentionDays * 24 * 60 * 60 * 1000;
+    return ok({
+      eventId,
+      retentionDays,
+      expiresAt,
+      messages,
+    });
+  }
+
+  /** Envia texto e/ou GIF no chat persistido da reunião e notifica os conectados em tempo real. */
+  async sendMeetingMessage(
+    claims: SessionClaims,
+    serverId: string,
+    eventId: string,
+    input: SendMeetingChatInput,
+  ): Promise<
+    HttpResult<{ message: MeetingChatMessage; retentionDays: number }>
+  > {
+    if (!(await this.isServerMember(serverId, claims.email))) {
+      return httpFail(403, 'forbidden');
+    }
+    const event = await this.deps.repo.getEvent(eventId);
+    if (!event || event.status !== 'active' || event.serverId !== serverId) {
+      return httpFail(404, 'not_found');
+    }
+    const now = this.now();
+    const retentionDays = this.meetingChatRetentionDays;
+    const message: MeetingChatMessage = {
+      id: randomUUID(),
+      eventId,
+      serverId,
+      authorEmail: normalizeEmail(claims.email),
+      authorName: claims.name || claims.email,
+      text: input.text.trim(),
+      gifUrl: input.gifUrl ?? null,
+      gifTitle: input.gifTitle ?? null,
+      reactions: [],
+      createdAt: now,
+      expiresAt: now + retentionDays * 24 * 60 * 60 * 1000,
+    };
+    await this.deps.repo.appendMeetingMessage(message);
+    this.deps.onMeetingChatMessage?.({ serverId, eventId, message });
+    return ok({ message, retentionDays });
+  }
+
+  /** Alterna uma reação emoji em uma mensagem do chat de texto da reunião. */
+  async reactMeetingMessage(
+    claims: SessionClaims,
+    serverId: string,
+    eventId: string,
+    messageId: string,
+    emoji: string,
+  ): Promise<HttpResult<{ message: MeetingChatMessage }>> {
+    if (!(await this.isServerMember(serverId, claims.email))) {
+      return httpFail(403, 'forbidden');
+    }
+    const event = await this.deps.repo.getEvent(eventId);
+    if (!event || event.serverId !== serverId) {
+      return httpFail(404, 'not_found');
+    }
+    const updated = await this.deps.repo.toggleMeetingMessageReaction(
+      eventId,
+      messageId,
+      emoji.trim(),
+      normalizeEmail(claims.email),
+      this.now(),
+    );
+    if (!updated) return httpFail(404, 'not_found');
+    this.deps.onMeetingChatMessage?.({
+      serverId,
+      eventId,
+      message: updated,
+    });
+    return ok({ message: updated });
   }
 }

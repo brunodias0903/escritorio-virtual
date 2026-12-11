@@ -21,6 +21,8 @@ export const startServer = (container: AppContainer): RunningServer => {
     office,
     workspace,
     calendar,
+    attachments,
+    resolveUserTiers,
     cluster,
     wsGateway,
     instanceId,
@@ -32,12 +34,17 @@ export const startServer = (container: AppContainer): RunningServer => {
       auth,
       workspace,
       calendar,
+      chatAttachments: {
+        auth,
+        attachments,
+        resolveTiers: resolveUserTiers,
+      },
       allowedOrigins: config.allowedOrigins,
       trustProxy: config.trustProxy,
       onError: logError,
     }),
   );
-  httpServer.requestTimeout = 30_000;
+  httpServer.requestTimeout = 90_000;
   httpServer.headersTimeout = 15_000;
   httpServer.keepAliveTimeout = 65_000;
 

@@ -865,3 +865,132 @@
   border: 1px solid var(--glass-border-danger);
   color: var(--danger-text);
 }
+
+.meetBody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 12px;
+  position: relative;
+}
+
+.meetHeaderBtnActive {
+  background: var(--accent-soft, rgba(99, 102, 241, 0.2));
+  border-color: var(--accent, #6366f1);
+}
+
+.meetChatSidebar {
+  width: 340px;
+  max-width: 38vw;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 12px 12px 0;
+}
+
+.meetChatDrawerMobile {
+  position: absolute;
+  inset: 8px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.meetChatMobileBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--glass-bg-elevated, var(--surface-panel));
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.meetReactionTray {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  border-radius: 999px;
+  background: var(--glass-bg-elevated, var(--surface-panel));
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(22px) saturate(1.4);
+}
+
+.meetReactionBtn {
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    transform 0.14s ease,
+    background 0.14s ease;
+}
+
+.meetReactionBtn:hover {
+  transform: scale(1.24) translateY(-2px);
+  background: var(--surface-muted);
+}
+
+.reactionStageOverlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 24;
+}
+
+.floatingReaction {
+  position: absolute;
+  bottom: 18px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  animation: meetFloatUp 3.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.floatingReactionEmoji {
+  font-size: 34px;
+  line-height: 1;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.28));
+}
+
+.floatingReactionAuthor {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(15, 23, 42, 0.78);
+  backdrop-filter: blur(8px);
+}
+
+@keyframes meetFloatUp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 16px) scale(0.7);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, -18px) scale(1.08);
+  }
+  78% {
+    opacity: 0.96;
+    transform: translate(-50%, -210px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -280px) scale(0.88);
+  }
+}

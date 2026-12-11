@@ -94,6 +94,7 @@ import {
   deskKey,
   effectiveTiersOf,
   errorMessage,
+  findActiveSpaceReservation,
   isNearCall,
   isUnavailableStatus,
   onlineCount,
@@ -275,6 +276,12 @@ export function OfficePage({ session }: { session: Session }) {
   const reminderMinutes = useCalendarStore((s) => s.reminderMinutes);
   const hasUnseenCalendarUpdate = useCalendarStore((s) => s.hasUnseenUpdate);
   const pendingInvites = useCalendarStore((s) => s.pendingInvites);
+  const calendarEvents = useCalendarStore((s) => s.events);
+  const [clockMs, setClockMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setClockMs(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpInitialScope, setHelpInitialScope] = useState<'server' | 'all'>(
     'server',
@@ -1324,6 +1331,30 @@ export function OfficePage({ session }: { session: Session }) {
           }}
           callTitle={callName}
           unreadCount={isMobile ? unread : !wide ? unread : 0}
+          onSendReaction={(emoji) => {
+            sendConnected(
+              { type: 'callReaction', emoji },
+              'Sem conexão com o servidor para reagir na chamada.',
+            );
+          }}
+          activeMeeting={(() => {
+            if (!callId || nearCall) return null;
+            const res = findActiveSpaceReservation(
+              calendarEvents,
+              view.snapshot.map,
+              callId,
+              clockMs,
+            );
+            if (!res) return null;
+            return {
+              eventId: res.eventId,
+              title: res.title,
+              serverId: activeServerId,
+              token: session.token,
+              myEmail: session.user.email,
+            };
+          })()}
+          onNotify={setNotice}
           onOpenChat={
             isMobile
               ? () => persistMobileTab('chat')

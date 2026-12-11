@@ -997,4 +997,94 @@ describe('mesinhas adotáveis', () => {
     });
     expect(unreadEvents.at(-1)!.unread).toBeGreaterThanOrEqual(1);
   });
+
+  it('trata reactChat, votePoll e pinChat em tempo real e devolve chatError quando inválido', async () => {
+    const w = world();
+    const ana = w.connect('ana');
+    const bia = w.connect('bia');
+    await ana.send({
+      type: 'join',
+      token: w.sessionFor('ana@empresa.com', 'Ana'),
+    });
+    await bia.send({
+      type: 'join',
+      token: w.sessionFor('bia@empresa.com', 'Bia'),
+    });
+
+    await ana.send({
+      type: 'chat',
+      channel: 'geral',
+      text: 'Enquete rápida',
+      poll: {
+        question: 'Almoço?',
+        multiSelect: false,
+        options: ['Pizza', 'Sushi'],
+      },
+    });
+    const sent = ana.ofType('chat').at(-1)!;
+    const messageId = sent.message.id;
+
+    await bia.send({
+      type: 'reactChat',
+      channel: 'geral',
+      messageId,
+      emoji: '🔥',
+    });
+    expect(ana.ofType('chatUpdated').at(-1)?.message.reactions).toEqual([
+      { emoji: '🔥', users: ['bia@empresa.com'] },
+    ]);
+
+    await bia.send({
+      type: 'votePoll',
+      channel: 'geral',
+      messageId,
+      optionId: 'opt-1',
+    });
+    expect(
+      ana.ofType('chatUpdated').at(-1)?.message.poll?.options[0]?.votes,
+    ).toEqual(['bia@empresa.com']);
+
+    await ana.send({
+      type: 'pinChat',
+      channel: 'geral',
+      messageId,
+      pinned: true,
+    });
+    expect(ana.ofType('chatUpdated').at(-1)?.message.pinnedBy).toBe(
+      'ana@empresa.com',
+    );
+
+    // Mensagens inválidas disparam chatError
+    await bia.send({
+      type: 'reactChat',
+      channel: 'geral',
+      messageId: 'nao-existe',
+      emoji: '🔥',
+    });
+    expect(bia.ofType('chatError').at(-1)?.code).toBe('not_found');
+
+    await bia.send({
+      type: 'votePoll',
+      channel: 'geral',
+      messageId: 'nao-existe',
+      optionId: 'opt-1',
+    });
+    expect(bia.ofType('chatError').at(-1)?.code).toBe('not_found');
+
+    await bia.send({
+      type: 'pinChat',
+      channel: 'geral',
+      messageId: 'nao-existe',
+      pinned: true,
+    });
+    expect(bia.ofType('chatError').at(-1)?.code).toBe('not_found');
+
+    // Reação ao vivo estilo Google Meet
+    await ana.send({ type: 'callReaction', emoji: '🎉' });
+    expect(ana.ofType('callReaction').at(-1)).toMatchObject({
+      type: 'callReaction',
+      author: 'Ana',
+      emoji: '🎉',
+    });
+  });
 });

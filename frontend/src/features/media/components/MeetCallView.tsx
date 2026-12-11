@@ -1,9 +1,13 @@
+import { MessageSquareText, Smile, X } from 'lucide-react';
 import { useState } from 'react';
 
+import { MeetingChatPanel } from '@/features/calendar/components/MeetingChatPanel';
+import { MEET_REACTION_EMOJIS } from '@/features/chat/model/gifCatalog';
 import { useElementSize } from '@/shared/hooks/useElementSize';
 import { useWindowSize } from '@/shared/hooks/useWindowSize';
 import { Icon } from '@/shared/ui/Icon';
 
+import { useCallReactionStore } from '../model/callReactionStore';
 import type { CallTile } from '../model/callTypes';
 import {
   FOCUS_SIDEBAR_WIDTH,
@@ -31,6 +35,14 @@ export type MeetControlsProps = {
   onLeaveCall: () => void;
 };
 
+export type ActiveCallMeeting = {
+  eventId: string;
+  title: string;
+  serverId: string;
+  token: string;
+  myEmail: string;
+};
+
 type Props = {
   tiles: CallTile[];
   compact: boolean;
@@ -41,6 +53,9 @@ type Props = {
   meetControls?: MeetControlsProps;
   unreadCount?: number;
   onOpenChat?: () => void;
+  onSendReaction?: (emoji: string) => void;
+  activeMeeting?: ActiveCallMeeting | null;
+  onNotify?: (text: string) => void;
 };
 
 function meetTileOrderScore(tile: CallTile): number {
@@ -67,9 +82,15 @@ export function MeetCallView({
   meetControls,
   unreadCount = 0,
   onOpenChat,
+  onSendReaction,
+  activeMeeting,
+  onNotify,
 }: Props) {
   const windowSize = useWindowSize();
   const [stageNode, setStageNode] = useState<HTMLDivElement | null>(null);
+  const [reactionTrayOpen, setReactionTrayOpen] = useState(false);
+  const [meetingChatOpen, setMeetingChatOpen] = useState(false);
+  const floatingReactions = useCallReactionStore((s) => s.items);
   const stageSize = useElementSize(stageNode, {
     width: compact ? windowSize.width : Math.max(320, windowSize.width - 360),
     height: Math.max(240, windowSize.height - 160),
@@ -152,6 +173,20 @@ export function MeetCallView({
             </button>
           ) : null}
 
+          {activeMeeting ? (
+            <button
+              type="button"
+              className={`${styles.meetHeaderBtn} ${meetingChatOpen ? styles.meetHeaderBtnActive : ''} ${compact ? styles.meetHeaderIconBtn : ''}`}
+              aria-label="Abrir chat da reunião"
+              aria-pressed={meetingChatOpen}
+              title="Chat salvo da reunião (com GIFs e reações)"
+              onClick={() => setMeetingChatOpen((v) => !v)}
+            >
+              <MessageSquareText size={16} />
+              {!compact ? <span>Chat da reunião</span> : null}
+            </button>
+          ) : null}
+
           {onOpenChat ? (
             <button
               type="button"
@@ -190,101 +225,176 @@ export function MeetCallView({
         </div>
       ) : null}
 
-      <div ref={setStageNode} className={styles.meetStage}>
-        {pinnedTile ? (
-          <div
-            className={
-              widePresenter
-                ? styles.meetPresenterDesktop
-                : styles.meetPresenterMobile
-            }
-          >
-            <div className={styles.meetPinnedMain}>
-              <Tile
-                tile={pinnedTile}
-                width={Math.max(140, pinnedW)}
-                height={Math.max(96, pinnedH)}
-                meetStyle
-              >
-                <div className={styles.tileActions}>
-                  <TileButton
-                    big={!compact}
-                    icon="pinOff"
-                    label="Desafixar"
-                    onClick={() => onPinChange(null)}
-                  />
+      <div className={styles.meetBody}>
+        <div ref={setStageNode} className={styles.meetStage}>
+          {floatingReactions.length > 0 ? (
+            <div
+              className={styles.reactionStageOverlay}
+              aria-live="polite"
+              aria-atomic="false"
+            >
+              {floatingReactions.map((r) => (
+                <div
+                  key={r.id}
+                  className={styles.floatingReaction}
+                  style={{ left: `${r.xPct}%` }}
+                >
+                  <span className={styles.floatingReactionEmoji}>
+                    {r.emoji}
+                  </span>
+                  <span className={styles.floatingReactionAuthor}>
+                    {r.author.split(' ')[0]}
+                  </span>
                 </div>
-              </Tile>
+              ))}
             </div>
-
-            {sideTiles.length > 0 ? (
-              <div
-                className={
-                  widePresenter
-                    ? styles.meetSideColumn
-                    : styles.meetSideStripMobile
-                }
-              >
-                {sideTiles.map((tile) => {
-                  const thumbW = widePresenter
-                    ? FOCUS_SIDEBAR_WIDTH - TILE_GAP
-                    : 122;
-                  const ratio =
-                    tile.kind === 'screen' ? SCREEN_RATIO : TILE_RATIO;
-                  return (
-                    <Tile
-                      key={tile.key}
-                      tile={tile}
-                      width={thumbW}
-                      height={Math.round(thumbW * ratio)}
-                      meetStyle
-                    >
-                      <div className={styles.tileActions}>
-                        <TileButton
-                          icon="pin"
-                          label={`Fixar ${tile.label}`}
-                          onClick={() => onPinChange(tile.key)}
-                        />
-                      </div>
-                    </Tile>
-                  );
-                })}
-              </div>
-            ) : null}
-          </div>
-        ) : (
-          <div
-            className={`${styles.meetGrid} ${grid.scrollable ? styles.meetGridScroll : ''}`}
-            style={{
-              gap: grid.gap,
-              gridTemplateColumns: `repeat(${grid.columns}, ${grid.tileWidth}px)`,
-            }}
-          >
-            {ordered.map((tile) => (
-              <Tile
-                key={tile.key}
-                tile={tile}
-                width={grid.tileWidth}
-                height={grid.tileHeight}
-                meetStyle
-              >
-                {ordered.length > 1 || tile.kind === 'screen' ? (
+          ) : null}
+          {pinnedTile ? (
+            <div
+              className={
+                widePresenter
+                  ? styles.meetPresenterDesktop
+                  : styles.meetPresenterMobile
+              }
+            >
+              <div className={styles.meetPinnedMain}>
+                <Tile
+                  tile={pinnedTile}
+                  width={Math.max(140, pinnedW)}
+                  height={Math.max(96, pinnedH)}
+                  meetStyle
+                >
                   <div className={styles.tileActions}>
                     <TileButton
-                      icon="pin"
-                      label={`Fixar ${tile.label}`}
-                      onClick={() => onPinChange(tile.key)}
+                      big={!compact}
+                      icon="pinOff"
+                      label="Desafixar"
+                      onClick={() => onPinChange(null)}
                     />
                   </div>
-                ) : null}
-              </Tile>
-            ))}
-          </div>
-        )}
+                </Tile>
+              </div>
+
+              {sideTiles.length > 0 ? (
+                <div
+                  className={
+                    widePresenter
+                      ? styles.meetSideColumn
+                      : styles.meetSideStripMobile
+                  }
+                >
+                  {sideTiles.map((tile) => {
+                    const thumbW = widePresenter
+                      ? FOCUS_SIDEBAR_WIDTH - TILE_GAP
+                      : 122;
+                    const ratio =
+                      tile.kind === 'screen' ? SCREEN_RATIO : TILE_RATIO;
+                    return (
+                      <Tile
+                        key={tile.key}
+                        tile={tile}
+                        width={thumbW}
+                        height={Math.round(thumbW * ratio)}
+                        meetStyle
+                      >
+                        <div className={styles.tileActions}>
+                          <TileButton
+                            icon="pin"
+                            label={`Fixar ${tile.label}`}
+                            onClick={() => onPinChange(tile.key)}
+                          />
+                        </div>
+                      </Tile>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <div
+              className={`${styles.meetGrid} ${grid.scrollable ? styles.meetGridScroll : ''}`}
+              style={{
+                gap: grid.gap,
+                gridTemplateColumns: `repeat(${grid.columns}, ${grid.tileWidth}px)`,
+              }}
+            >
+              {ordered.map((tile) => (
+                <Tile
+                  key={tile.key}
+                  tile={tile}
+                  width={grid.tileWidth}
+                  height={grid.tileHeight}
+                  meetStyle
+                >
+                  {ordered.length > 1 || tile.kind === 'screen' ? (
+                    <div className={styles.tileActions}>
+                      <TileButton
+                        icon="pin"
+                        label={`Fixar ${tile.label}`}
+                        onClick={() => onPinChange(tile.key)}
+                      />
+                    </div>
+                  ) : null}
+                </Tile>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {activeMeeting && meetingChatOpen ? (
+          <aside
+            className={
+              compact ? styles.meetChatDrawerMobile : styles.meetChatSidebar
+            }
+            aria-label="Chat salvo da reunião"
+          >
+            {compact ? (
+              <div className={styles.meetChatMobileBar}>
+                <span>Chat · {activeMeeting.title}</span>
+                <button
+                  type="button"
+                  className={styles.meetHeaderIconBtn}
+                  aria-label="Fechar chat da reunião"
+                  onClick={() => setMeetingChatOpen(false)}
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            ) : null}
+            <MeetingChatPanel
+              eventId={activeMeeting.eventId}
+              serverId={activeMeeting.serverId}
+              token={activeMeeting.token}
+              myEmail={activeMeeting.myEmail}
+              meetingTitle={activeMeeting.title}
+              compact
+              onNotify={onNotify}
+            />
+          </aside>
+        ) : null}
       </div>
 
       {meetControls ? (
         <footer className={styles.meetControlsDock}>
+          {onSendReaction && reactionTrayOpen ? (
+            <div
+              className={styles.meetReactionTray}
+              role="toolbar"
+              aria-label="Enviar reação na chamada"
+            >
+              {MEET_REACTION_EMOJIS.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  className={styles.meetReactionBtn}
+                  aria-label={`Reagir com ${emoji}`}
+                  onClick={() => onSendReaction(emoji)}
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <div
             className={styles.meetControlsPill}
             role="toolbar"
@@ -370,6 +480,26 @@ export function MeetCallView({
                 }
               />
             </button>
+
+            {onSendReaction ? (
+              <button
+                type="button"
+                aria-label="Enviar reação estilo Google Meet"
+                aria-pressed={reactionTrayOpen}
+                title="Reações na chamada"
+                onClick={() => setReactionTrayOpen((v) => !v)}
+                className={`${styles.meetControlBtn} ${reactionTrayOpen ? styles.meetBtnOn : styles.meetBtnIdle}`}
+              >
+                <Smile
+                  size={18}
+                  color={
+                    reactionTrayOpen
+                      ? 'var(--call-on-icon)'
+                      : 'var(--text-icon)'
+                  }
+                />
+              </button>
+            ) : null}
 
             <button
               type="button"

@@ -9,6 +9,7 @@ import {
   type GoogleCalendarConnectionStatus,
   type GoogleCalendarEvent,
   type MapId,
+  type MeetingChatMessage,
 } from '@/shared/domain';
 import { z } from 'zod';
 
@@ -141,6 +142,15 @@ type CalendarState = {
   hasUnseenUpdate: boolean;
   /** Convites de reunião recém-recebidos aguardando resposta imediata em popup. */
   pendingInvites: IncomingMeetingInvite[];
+  /** Mensagens de chat persistidas por reunião (`eventId`), atualizadas em tempo real. */
+  meetingChatByEvent: Record<
+    string,
+    {
+      retentionDays: number;
+      expiresAt: number | null;
+      messages: MeetingChatMessage[];
+    }
+  >;
   autoMeetingStatus: boolean;
   reminderMinutes: MeetingReminderMinutes;
   /** Restaura instantaneamente o cache salvo no navegador ao abrir/trocar de servidor. */
@@ -154,6 +164,15 @@ type CalendarState = {
   }) => void;
   upsertEvent: (event: CalendarEvent) => void;
   removeEvent: (eventId: string) => void;
+  setMeetingChatSnapshot: (
+    eventId: string,
+    payload: {
+      retentionDays: number;
+      expiresAt: number | null;
+      messages: MeetingChatMessage[];
+    },
+  ) => void;
+  upsertMeetingChatMessage: (message: MeetingChatMessage) => void;
   setGoogleConnection: (conn: GoogleCalendarConnectionStatus) => void;
   bumpRevision: () => void;
   applyRemoteChange: (change: RemoteChangeInput) => void;
@@ -175,6 +194,7 @@ export const useCalendarStore = create<CalendarState>((set) => ({
   lastChange: null,
   hasUnseenUpdate: false,
   pendingInvites: [],
+  meetingChatByEvent: {},
   autoMeetingStatus: readAutoMeetingStatusPref(),
   reminderMinutes: readReminderMinutesPref(),
 
@@ -212,7 +232,13 @@ export const useCalendarStore = create<CalendarState>((set) => ({
     set((state) => {
       const sameServer = state.cachedServerId === serverId;
       const nextEvents = sameServer
-        ? mergeByRange(state.events, events, from, to, (e) => e.id)
+        ? mergeByRange(
+            state.events,
+            events,
+            from,
+            to,
+            (e) => e.occurrenceKey ?? `${e.id}:${e.startsAt}`,
+          )
         : [...events].sort(
             (a, b) => a.startsAt - b.startsAt || a.id.localeCompare(b.id),
           );
@@ -277,6 +303,35 @@ export const useCalendarStore = create<CalendarState>((set) => ({
         });
       }
       return { events: nextEvents };
+    }),
+
+  setMeetingChatSnapshot: (eventId, payload) =>
+    set((state) => ({
+      meetingChatByEvent: {
+        ...state.meetingChatByEvent,
+        [eventId]: payload,
+      },
+    })),
+
+  upsertMeetingChatMessage: (message) =>
+    set((state) => {
+      const current = state.meetingChatByEvent[message.eventId];
+      const existing = current?.messages ?? [];
+      const idx = existing.findIndex((m) => m.id === message.id);
+      const nextMsgs =
+        idx >= 0
+          ? existing.map((m, i) => (i === idx ? message : m))
+          : [...existing, message].sort((a, b) => a.createdAt - b.createdAt);
+      return {
+        meetingChatByEvent: {
+          ...state.meetingChatByEvent,
+          [message.eventId]: {
+            retentionDays: current?.retentionDays ?? 30,
+            expiresAt: Math.max(current?.expiresAt ?? 0, message.expiresAt),
+            messages: nextMsgs,
+          },
+        },
+      };
     }),
 
   setGoogleConnection: (googleConnection) =>

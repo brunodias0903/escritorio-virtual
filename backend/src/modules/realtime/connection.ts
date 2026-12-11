@@ -515,6 +515,12 @@ export class Connection {
           message.channel,
           message.text,
           message.threadId,
+          {
+            ...(message.attachmentIds
+              ? { attachmentIds: message.attachmentIds }
+              : {}),
+            ...(message.poll ? { poll: message.poll } : {}),
+          },
         );
         if (!result.ok) {
           // Restrição automática no chat (mute por abuso/ódio): remove a mesa do usuário.
@@ -620,6 +626,93 @@ export class Connection {
           },
           message.channel,
           message.messageId,
+        );
+        if (!result.ok) return send({ type: 'chatError', code: result.error });
+        const recipients = await this.chatRecipients(
+          claims.email,
+          result.value.emails,
+          result.value.restrictedAccess,
+        );
+        return cluster.dispatch(id, [
+          {
+            to: 'all',
+            message: { type: 'chatUpdated', message: result.value.message },
+            ...(recipients ? { emails: recipients } : {}),
+          },
+        ]);
+      }
+
+      case 'reactChat': {
+        const tiers = await this.effectiveTiers(claims);
+        const result = await chat.toggleReaction(
+          {
+            email: claims.email,
+            name: player.name,
+            color: player.color,
+            tier: tiers[0] ?? 'tester',
+            tiers,
+          },
+          message.channel,
+          message.messageId,
+          message.emoji,
+        );
+        if (!result.ok) return send({ type: 'chatError', code: result.error });
+        const recipients = await this.chatRecipients(
+          claims.email,
+          result.value.emails,
+          result.value.restrictedAccess,
+        );
+        return cluster.dispatch(id, [
+          {
+            to: 'all',
+            message: { type: 'chatUpdated', message: result.value.message },
+            ...(recipients ? { emails: recipients } : {}),
+          },
+        ]);
+      }
+
+      case 'votePoll': {
+        const tiers = await this.effectiveTiers(claims);
+        const result = await chat.votePoll(
+          {
+            email: claims.email,
+            name: player.name,
+            color: player.color,
+            tier: tiers[0] ?? 'tester',
+            tiers,
+          },
+          message.channel,
+          message.messageId,
+          message.optionId,
+        );
+        if (!result.ok) return send({ type: 'chatError', code: result.error });
+        const recipients = await this.chatRecipients(
+          claims.email,
+          result.value.emails,
+          result.value.restrictedAccess,
+        );
+        return cluster.dispatch(id, [
+          {
+            to: 'all',
+            message: { type: 'chatUpdated', message: result.value.message },
+            ...(recipients ? { emails: recipients } : {}),
+          },
+        ]);
+      }
+
+      case 'pinChat': {
+        const tiers = await this.effectiveTiers(claims);
+        const result = await chat.setPinned(
+          {
+            email: claims.email,
+            name: player.name,
+            color: player.color,
+            tier: tiers[0] ?? 'tester',
+            tiers,
+          },
+          message.channel,
+          message.messageId,
+          message.pinned,
         );
         if (!result.ok) return send({ type: 'chatError', code: result.error });
         const recipients = await this.chatRecipients(
@@ -846,6 +939,43 @@ export class Connection {
             ? { type: 'media', zone, url: access.url, token: access.token }
             : { type: 'mediaUnavailable' },
         );
+      }
+
+      case 'callReaction': {
+        const playersInMap = office.playersIn(
+          player.map,
+          undefined,
+          this.serverId,
+        );
+        const mapObj = office.mapOf(player.map, this.serverId);
+        const senderZone = callKey(mapObj, player, playersInMap);
+        const recipients = new Set<string>([claims.email]);
+        if (senderZone) {
+          for (const other of playersInMap) {
+            if (!other.email) continue;
+            if (callKey(mapObj, other, playersInMap) === senderZone) {
+              recipients.add(other.email);
+            }
+          }
+        }
+        const reactionMsg = {
+          type: 'callReaction' as const,
+          id: `${id}:${this.now()}:${Math.random().toString(36).slice(2, 7)}`,
+          from: id,
+          author: player.name,
+          emoji: message.emoji,
+          at: this.now(),
+        };
+        await cluster.dispatch(id, [
+          {
+            to: 'all',
+            serverId: this.serverId,
+            map: player.map,
+            emails: [...recipients],
+            message: reactionMsg,
+          },
+        ]);
+        return;
       }
     }
   }

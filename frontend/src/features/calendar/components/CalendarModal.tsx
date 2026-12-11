@@ -1,4 +1,5 @@
 import {
+  Building2,
   Calendar,
   Check,
   ChevronLeft,
@@ -9,6 +10,7 @@ import {
   MapPin,
   Plus,
   RefreshCw,
+  Repeat,
   Trash2,
   Users,
   Video,
@@ -20,12 +22,14 @@ import { calendarApi } from '@/app/api';
 import { useDeskStore } from '@/features/desks/model/deskStore';
 import {
   errorMessage,
+  formatRecurrenceSummary,
   listBookableSpaces,
   normalizeEmail,
   type AttendeeRsvpStatus,
   type BookableSpaceAvailability,
   type CalendarEvent,
   type MapId,
+  type MeetingMode,
   type Person,
   type Session,
 } from '@/shared/domain';
@@ -53,6 +57,7 @@ import {
   isReminderOption,
 } from '../model/meetingReminder';
 import styles from './CalendarModal.module.css';
+import { MeetingChatPanel } from './MeetingChatPanel';
 import { SpacePreviewThumb } from './SpacePreviewThumb';
 
 const RSVP_LABELS: Record<AttendeeRsvpStatus, string> = {
@@ -107,18 +112,28 @@ const formatPeriodTitle = (
       weekday: 'short',
       day: '2-digit',
       month: 'long',
+      year: 'numeric',
     }).format(d);
   }
   if (view === 'week') {
     const days = buildWeekDays(anchorMs);
-    const fmt = new Intl.DateTimeFormat('pt-BR', {
+    const startDate = new Date(days[0]!);
+    const endDate = new Date(days[6]!);
+    const sameYear = startDate.getFullYear() === endDate.getFullYear();
+    const fmtStart = new Intl.DateTimeFormat('pt-BR', {
       day: '2-digit',
       month: 'short',
+      ...(sameYear ? {} : { year: 'numeric' }),
     });
-    return `${fmt.format(new Date(days[0]!))} – ${fmt.format(new Date(days[6]!))}`;
+    const fmtEnd = new Intl.DateTimeFormat('pt-BR', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+    return `${fmtStart.format(startDate)} – ${fmtEnd.format(endDate)}`;
   }
   if (view === 'upcoming') {
-    return 'Próximos 30 dias';
+    return `Próximos 30 dias · ${d.getFullYear()}`;
   }
   return new Intl.DateTimeFormat('pt-BR', {
     month: 'long',
@@ -174,6 +189,13 @@ export function CalendarModal({
     map: MapId;
     areaId: string;
   } | null>(null);
+  const [meetingMode, setMeetingMode] = useState<MeetingMode>('remote');
+  const [inPersonLocation, setInPersonLocation] = useState('');
+  const [isRecurring, setIsRecurring] = useState(false);
+  const [recurrenceDays, setRecurrenceDays] = useState<number[]>([
+    1, 2, 3, 4, 5,
+  ]);
+  const [recurrenceUntilStr, setRecurrenceUntilStr] = useState('');
   const [selectedAttendees, setSelectedAttendees] = useState<string[]>([]);
   const [customAttendee, setCustomAttendee] = useState('');
   const [syncToGoogle, setSyncToGoogle] = useState(false);
@@ -264,9 +286,11 @@ export function CalendarModal({
     Number.isFinite(formEndsAt) &&
     formEndsAt > formStartsAt;
 
-  // Verifica disponibilidade de todas as salas/mesas sempre que data/hora mudam no formulário.
+  // Verifica disponibilidade de todas as salas/mesas sempre que data/hora mudam no formulário (apenas remoto).
   useEffect(() => {
-    if (mode.kind !== 'form' || !formTimeValid) return;
+    if (mode.kind !== 'form' || !formTimeValid || meetingMode !== 'remote') {
+      return;
+    }
     let alive = true;
     const timer = window.setTimeout(() => {
       setCheckingSpaces(true);
@@ -290,6 +314,7 @@ export function CalendarModal({
     };
   }, [
     mode.kind,
+    meetingMode,
     formTimeValid,
     formStartsAt,
     formEndsAt,
@@ -318,6 +343,11 @@ export function CalendarModal({
     setDateStr(toLocalDateInput(startTs));
     setStartTimeStr(toLocalTimeInput(startTs));
     setEndTimeStr(toLocalTimeInput(endTs));
+    setMeetingMode('remote');
+    setInPersonLocation('');
+    setIsRecurring(false);
+    setRecurrenceDays([new Date(startTs).getDay()]);
+    setRecurrenceUntilStr('');
     setSelectedSpace(null);
     setSelectedAttendees([]);
     setCustomAttendee('');
@@ -332,6 +362,19 @@ export function CalendarModal({
     setDateStr(toLocalDateInput(event.startsAt));
     setStartTimeStr(toLocalTimeInput(event.startsAt));
     setEndTimeStr(toLocalTimeInput(event.endsAt));
+    setMeetingMode(event.meetingMode ?? 'remote');
+    setInPersonLocation(event.inPersonLocation ?? '');
+    if (event.recurrence && event.recurrence.byDay.length > 0) {
+      setIsRecurring(true);
+      setRecurrenceDays([...event.recurrence.byDay]);
+      setRecurrenceUntilStr(
+        event.recurrence.until ? toLocalDateInput(event.recurrence.until) : '',
+      );
+    } else {
+      setIsRecurring(false);
+      setRecurrenceDays([new Date(event.startsAt).getDay()]);
+      setRecurrenceUntilStr('');
+    }
     setSelectedSpace(
       event.map && event.areaId
         ? { map: event.map, areaId: event.areaId }
@@ -342,6 +385,15 @@ export function CalendarModal({
     setSyncToGoogle(Boolean(event.googleEventId));
     setError('');
     setMode({ kind: 'form', editing: event });
+  };
+
+  const toggleRecurrenceDay = (day: number) => {
+    setRecurrenceDays((prev) => {
+      if (prev.includes(day)) {
+        return prev.length > 1 ? prev.filter((d) => d !== day) : prev;
+      }
+      return [...prev, day].sort((a, b) => a - b);
+    });
   };
 
   const toggleAttendee = (email: string) => {
@@ -376,7 +428,11 @@ export function CalendarModal({
       setError('O horário de término precisa ser posterior ao início.');
       return;
     }
-    if (selectedSpace) {
+    if (isRecurring && recurrenceDays.length === 0) {
+      setError('Escolha pelo menos um dia da semana para a recorrência.');
+      return;
+    }
+    if (meetingMode === 'remote' && selectedSpace) {
       const target = availability.find(
         (s) => s.map === selectedSpace.map && s.areaId === selectedSpace.areaId,
       );
@@ -391,13 +447,30 @@ export function CalendarModal({
     setSubmitting(true);
     setError('');
 
+    const untilMs =
+      isRecurring && recurrenceUntilStr
+        ? parseLocalDateTime(recurrenceUntilStr, '23:59')
+        : null;
+    const recurrence = isRecurring
+      ? {
+          freq: 'weekly' as const,
+          byDay: recurrenceDays,
+          until: untilMs && Number.isFinite(untilMs) ? untilMs : null,
+          tzOffsetMin: -new Date().getTimezoneOffset(),
+        }
+      : null;
+
     const payload = {
       title: title.trim(),
       description: description.trim(),
       startsAt: formStartsAt,
       endsAt: formEndsAt,
-      map: selectedSpace?.map ?? null,
-      areaId: selectedSpace?.areaId ?? null,
+      meetingMode,
+      inPersonLocation:
+        meetingMode === 'in_person' ? inPersonLocation.trim() || null : null,
+      recurrence,
+      map: meetingMode === 'remote' ? (selectedSpace?.map ?? null) : null,
+      areaId: meetingMode === 'remote' ? (selectedSpace?.areaId ?? null) : null,
       attendees: selectedAttendees,
       syncToGoogle,
     };
@@ -543,7 +616,12 @@ export function CalendarModal({
       <span className={styles.eventChipTitle}>{item.title}</span>
       <span className={styles.eventChipMeta}>
         {formatTimeRange(item.startsAt, item.endsAt, item.allDay)}
-        {item.spaceName ? ` · ${item.spaceName}` : ''}
+        {item.source === 'system' && item.event.recurrence ? ' · ↻' : ''}
+        {item.source === 'system' && item.event.meetingMode === 'in_person'
+          ? ` · Presencial${item.event.inPersonLocation ? ` (${item.event.inPersonLocation})` : ''}`
+          : item.spaceName
+            ? ` · ${item.spaceName}`
+            : ''}
         {item.source === 'google' ? ' · Google Agenda' : ''}
       </span>
     </button>
@@ -974,10 +1052,44 @@ export function CalendarModal({
                       </span>
                     </div>
 
-                    {liveItem.source === 'system' && liveItem.spaceName ? (
+                    {liveItem.source === 'system' &&
+                    liveItem.event.recurrence ? (
+                      <div className={styles.detailMetaRow}>
+                        <Repeat size={15} />
+                        <span>
+                          Recorrente:{' '}
+                          <strong>
+                            {formatRecurrenceSummary(liveItem.event.recurrence)}
+                          </strong>
+                          {liveItem.event.recurrence.until
+                            ? ` até ${new Intl.DateTimeFormat('pt-BR').format(new Date(liveItem.event.recurrence.until))}`
+                            : ''}
+                        </span>
+                      </div>
+                    ) : null}
+
+                    {liveItem.source === 'system' &&
+                    liveItem.event.meetingMode === 'in_person' ? (
+                      <div className={styles.detailMetaRow}>
+                        <Building2 size={15} />
+                        <span>
+                          Reunião presencial:{' '}
+                          <strong>
+                            {liveItem.event.inPersonLocation ||
+                              'Local não informado'}
+                          </strong>
+                        </span>
+                      </div>
+                    ) : null}
+
+                    {liveItem.source === 'system' &&
+                    liveItem.event.meetingMode !== 'in_person' &&
+                    liveItem.spaceName ? (
                       <div className={styles.detailMetaRow}>
                         <MapPin size={15} />
-                        <span>Espaço reservado: {liveItem.spaceName}</span>
+                        <span>
+                          Remoto · Espaço reservado: {liveItem.spaceName}
+                        </span>
                       </div>
                     ) : null}
 
@@ -1089,6 +1201,17 @@ export function CalendarModal({
                       </p>
                     ) : null}
                   </div>
+
+                  {liveItem.source === 'system' ? (
+                    <MeetingChatPanel
+                      eventId={liveItem.event.id}
+                      serverId={serverId}
+                      token={session.token}
+                      myEmail={session.user.email}
+                      meetingTitle={liveItem.title}
+                      onNotify={onNotify}
+                    />
+                  ) : null}
 
                   <div className={styles.detailActions}>
                     {liveItem.source === 'system' &&
@@ -1242,96 +1365,244 @@ export function CalendarModal({
                 </div>
               </div>
 
-              <div className={styles.field}>
-                <div className={styles.spaceSectionHeader}>
-                  <span className={styles.fieldLabel}>
-                    Sala ou mesa no escritório (opcional)
-                  </span>
-                  <span className={styles.spaceCount}>
-                    {checkingSpaces
-                      ? 'Verificando disponibilidade…'
-                      : `${availableCount} de ${availability.length} disponíveis neste horário`}
-                  </span>
-                </div>
-
-                <div className={styles.spaceGrid}>
+              <div className={styles.recurrenceBox}>
+                <div className={styles.recurrenceHeader}>
+                  <div className={styles.recurrenceTitleWrap}>
+                    <Repeat size={15} aria-hidden="true" />
+                    <div>
+                      <div className={styles.fieldLabel}>
+                        Reunião recorrente
+                      </div>
+                      <span className={styles.spaceMeta}>
+                        Repete automaticamente no mesmo horário nos dias
+                        escolhidos (ex.: Daily às 08:30).
+                      </span>
+                    </div>
+                  </div>
                   <button
                     type="button"
-                    className={`${styles.spaceCard} ${selectedSpace === null ? styles.spaceCardSelected : ''}`}
-                    onClick={() => setSelectedSpace(null)}
+                    role="switch"
+                    aria-checked={isRecurring}
+                    aria-label="Ativar reunião recorrente"
+                    className={styles.switchControlBtn}
+                    onClick={() => setIsRecurring((prev) => !prev)}
                   >
-                    <div
-                      className={styles.spaceThumbPlaceholder}
+                    <span
+                      className={`${styles.iosTrack} ${isRecurring ? styles.iosTrackOn : ''}`}
                       aria-hidden="true"
                     >
-                      <Calendar size={22} />
-                      <span>Somente agenda</span>
-                    </div>
-                    <div className={styles.spaceCardTop}>
-                      <span className={styles.spaceName}>
-                        Sem sala vinculada
-                      </span>
-                      <span className={styles.spaceStatusFree}>Livre</span>
-                    </div>
-                    <span className={styles.spaceMeta}>
-                      Apenas no calendário (não reserva mesa)
+                      <span
+                        className={`${styles.iosThumb} ${isRecurring ? styles.iosThumbOn : ''}`}
+                      />
                     </span>
                   </button>
+                </div>
 
-                  {availability.map((space) => {
-                    const isSelected =
-                      selectedSpace?.map === space.map &&
-                      selectedSpace?.areaId === space.areaId;
-                    const firstConflict = space.conflicts[0];
-                    return (
+                {isRecurring ? (
+                  <div className={styles.recurrenceBody}>
+                    <div className={styles.recurrencePresets}>
                       <button
-                        key={`${space.map}:${space.areaId}`}
                         type="button"
-                        disabled={!space.available}
-                        className={`${styles.spaceCard} ${isSelected ? styles.spaceCardSelected : ''} ${!space.available ? styles.spaceCardBusy : ''}`}
-                        onClick={() =>
-                          setSelectedSpace({
-                            map: space.map,
-                            areaId: space.areaId,
-                          })
-                        }
+                        className={`${styles.presetBtn} ${recurrenceDays.join(',') === '1,2,3,4,5' ? styles.presetBtnActive : ''}`}
+                        onClick={() => setRecurrenceDays([1, 2, 3, 4, 5])}
                       >
-                        <SpacePreviewThumb
-                          map={space.map}
-                          areaId={space.areaId}
-                          desks={desks}
-                          height={84}
-                        />
-                        <div className={styles.spaceCardTop}>
-                          <span className={styles.spaceName}>{space.name}</span>
-                          <span
-                            className={
-                              space.available
-                                ? styles.spaceStatusFree
-                                : styles.spaceStatusBusy
-                            }
-                          >
-                            {space.available ? 'Disponível' : 'Ocupada'}
-                          </span>
-                        </div>
-                        <span className={styles.spaceMeta}>
-                          {space.mapName}
-                          {space.capacity
-                            ? ` · ${space.capacity} lugares`
-                            : ' · Sala privada'}
-                        </span>
-                        {!space.available && firstConflict ? (
-                          <span className={styles.spaceStatusBusy}>
-                            {formatTimeLabel(firstConflict.startsAt)}–
-                            {formatTimeLabel(firstConflict.endsAt)} (
-                            {firstConflict.title})
-                          </span>
-                        ) : null}
+                        Dias úteis (Seg–Sex)
                       </button>
-                    );
-                  })}
+                      <button
+                        type="button"
+                        className={`${styles.presetBtn} ${recurrenceDays.join(',') === '0,1,2,3,4,5,6' ? styles.presetBtnActive : ''}`}
+                        onClick={() => setRecurrenceDays([0, 1, 2, 3, 4, 5, 6])}
+                      >
+                        Todos os dias
+                      </button>
+                    </div>
+                    <div
+                      className={styles.weekdayPills}
+                      role="group"
+                      aria-label="Dias da semana da recorrência"
+                    >
+                      {WEEKDAY_SHORT.map((label, dayIdx) => {
+                        const active = recurrenceDays.includes(dayIdx);
+                        return (
+                          <button
+                            key={label}
+                            type="button"
+                            aria-pressed={active}
+                            className={`${styles.weekdayPill} ${active ? styles.weekdayPillActive : ''}`}
+                            onClick={() => toggleRecurrenceDay(dayIdx)}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className={styles.recurrenceUntilRow}>
+                      <label
+                        className={styles.fieldLabel}
+                        htmlFor="cal-recurrence-until"
+                      >
+                        Repetir até (opcional)
+                      </label>
+                      <input
+                        id="cal-recurrence-until"
+                        type="date"
+                        className={styles.input}
+                        min={dateStr}
+                        value={recurrenceUntilStr}
+                        onChange={(e) => setRecurrenceUntilStr(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className={styles.field}>
+                <div className={styles.modeSwitchRow}>
+                  <span className={styles.fieldLabel}>Formato da reunião</span>
+                  <div
+                    className={styles.modeSegmented}
+                    role="radiogroup"
+                    aria-label="Formato da reunião"
+                  >
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={meetingMode === 'remote'}
+                      className={`${styles.modeSegmentBtn} ${meetingMode === 'remote' ? styles.modeSegmentBtnActive : ''}`}
+                      onClick={() => setMeetingMode('remote')}
+                    >
+                      <Video size={14} aria-hidden="true" />
+                      <span>Remoto</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={meetingMode === 'in_person'}
+                      className={`${styles.modeSegmentBtn} ${meetingMode === 'in_person' ? styles.modeSegmentBtnActive : ''}`}
+                      onClick={() => {
+                        setMeetingMode('in_person');
+                        setSelectedSpace(null);
+                      }}
+                    >
+                      <Building2 size={14} aria-hidden="true" />
+                      <span>Presencial</span>
+                    </button>
+                  </div>
                 </div>
               </div>
+
+              {meetingMode === 'in_person' ? (
+                <div className={styles.field}>
+                  <label
+                    className={styles.fieldLabel}
+                    htmlFor="cal-in-person-loc"
+                  >
+                    Local presencial
+                  </label>
+                  <input
+                    id="cal-in-person-loc"
+                    type="text"
+                    className={styles.input}
+                    maxLength={140}
+                    placeholder="Ex.: Sala Rio Madeira, 3º andar"
+                    value={inPersonLocation}
+                    onChange={(e) => setInPersonLocation(e.target.value)}
+                  />
+                </div>
+              ) : (
+                <div className={styles.field}>
+                  <div className={styles.spaceSectionHeader}>
+                    <span className={styles.fieldLabel}>
+                      Sala ou mesa online no escritório (opcional)
+                    </span>
+                    <span className={styles.spaceCount}>
+                      {checkingSpaces
+                        ? 'Verificando disponibilidade…'
+                        : `${availableCount} de ${availability.length} disponíveis neste horário`}
+                    </span>
+                  </div>
+
+                  <div className={styles.spaceGrid}>
+                    <button
+                      type="button"
+                      className={`${styles.spaceCard} ${selectedSpace === null ? styles.spaceCardSelected : ''}`}
+                      onClick={() => setSelectedSpace(null)}
+                    >
+                      <div
+                        className={styles.spaceThumbPlaceholder}
+                        aria-hidden="true"
+                      >
+                        <Calendar size={22} />
+                        <span>Somente agenda</span>
+                      </div>
+                      <div className={styles.spaceCardTop}>
+                        <span className={styles.spaceName}>
+                          Sem sala vinculada
+                        </span>
+                        <span className={styles.spaceStatusFree}>Livre</span>
+                      </div>
+                      <span className={styles.spaceMeta}>
+                        Apenas no calendário (não reserva mesa)
+                      </span>
+                    </button>
+
+                    {availability.map((space) => {
+                      const isSelected =
+                        selectedSpace?.map === space.map &&
+                        selectedSpace?.areaId === space.areaId;
+                      const firstConflict = space.conflicts[0];
+                      return (
+                        <button
+                          key={`${space.map}:${space.areaId}`}
+                          type="button"
+                          disabled={!space.available}
+                          className={`${styles.spaceCard} ${isSelected ? styles.spaceCardSelected : ''} ${!space.available ? styles.spaceCardBusy : ''}`}
+                          onClick={() =>
+                            setSelectedSpace({
+                              map: space.map,
+                              areaId: space.areaId,
+                            })
+                          }
+                        >
+                          <SpacePreviewThumb
+                            map={space.map}
+                            areaId={space.areaId}
+                            desks={desks}
+                            height={84}
+                          />
+                          <div className={styles.spaceCardTop}>
+                            <span className={styles.spaceName}>
+                              {space.name}
+                            </span>
+                            <span
+                              className={
+                                space.available
+                                  ? styles.spaceStatusFree
+                                  : styles.spaceStatusBusy
+                              }
+                            >
+                              {space.available ? 'Disponível' : 'Ocupada'}
+                            </span>
+                          </div>
+                          <span className={styles.spaceMeta}>
+                            {space.mapName}
+                            {space.capacity
+                              ? ` · ${space.capacity} lugares`
+                              : ' · Sala privada'}
+                          </span>
+                          {!space.available && firstConflict ? (
+                            <span className={styles.spaceStatusBusy}>
+                              {formatTimeLabel(firstConflict.startsAt)}–
+                              {formatTimeLabel(firstConflict.endsAt)} (
+                              {firstConflict.title})
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <div className={styles.field}>
                 <label className={styles.fieldLabel} htmlFor="cal-desc">

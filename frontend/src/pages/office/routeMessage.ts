@@ -2,6 +2,7 @@ import { useAccessibilityStore } from '@/features/accessibility/accessibilitySto
 import { useCalendarStore } from '@/features/calendar/model/calendarStore';
 import { useChatStore } from '@/features/chat/model/chatStore';
 import { useDeskStore } from '@/features/desks/model/deskStore';
+import { useCallReactionStore } from '@/features/media/model/callReactionStore';
 import type { MediaAccess } from '@/features/media/model/callTypes';
 import type { OfficeWorld } from '@/features/office/model/officeWorld';
 import { usePeopleStore } from '@/features/office/model/peopleStore';
@@ -156,6 +157,16 @@ export function routeServerMessage(
       }
       break;
     }
+    case 'meetingChat':
+      useCalendarStore.getState().upsertMeetingChatMessage(message.message);
+      break;
+    case 'callReaction':
+      useCallReactionStore.getState().push({
+        id: message.id,
+        author: message.author,
+        emoji: message.emoji,
+      });
+      break;
     case 'channelOpened':
       chat.addChannel(message.channel);
       chat.setActive(message.channel.id);

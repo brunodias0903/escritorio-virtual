@@ -1,5 +1,14 @@
-import type { ChatRepository } from '../../../modules/chat/chat.repository.js';
-import type { ChatMessage } from '../../../shared/domain/index.js';
+import type {
+  AttachmentRecord,
+  AttachmentRepository,
+  ChatRepository,
+} from '../../../modules/chat/chat.repository.js';
+import type {
+  ChatAttachment,
+  ChatMessage,
+  ChatPoll,
+  ChatReaction,
+} from '../../../shared/domain/index.js';
 
 export class MemoryChatRepository implements ChatRepository {
   private readonly messages: ChatMessage[] = [];
@@ -18,6 +27,11 @@ export class MemoryChatRepository implements ChatRepository {
     patch: {
       text?: string;
       mentions?: string[];
+      attachments?: ChatAttachment[];
+      reactions?: ChatReaction[];
+      poll?: ChatPoll | null;
+      pinnedAt?: number | null;
+      pinnedBy?: string | null;
       editedAt?: number;
       deletedAt?: number;
     },
@@ -29,9 +43,28 @@ export class MemoryChatRepository implements ChatRepository {
       ...prev,
       ...(patch.text !== undefined ? { text: patch.text } : {}),
       ...(patch.mentions !== undefined ? { mentions: patch.mentions } : {}),
+      ...(patch.attachments !== undefined
+        ? { attachments: patch.attachments }
+        : {}),
+      ...(patch.reactions !== undefined ? { reactions: patch.reactions } : {}),
       ...(patch.editedAt !== undefined ? { editedAt: patch.editedAt } : {}),
       ...(patch.deletedAt !== undefined ? { deletedAt: patch.deletedAt } : {}),
     };
+    if (patch.poll === null) {
+      delete next.poll;
+    } else if (patch.poll !== undefined) {
+      next.poll = patch.poll;
+    }
+    if (patch.pinnedAt === null) {
+      delete next.pinnedAt;
+    } else if (patch.pinnedAt !== undefined) {
+      next.pinnedAt = patch.pinnedAt;
+    }
+    if (patch.pinnedBy === null) {
+      delete next.pinnedBy;
+    } else if (patch.pinnedBy !== undefined) {
+      next.pinnedBy = patch.pinnedBy;
+    }
     this.messages[idx] = next;
     return { ...next };
   }
@@ -64,5 +97,46 @@ export class MemoryChatRepository implements ChatRepository {
       unread: fresh.length,
       mentions: fresh.filter((m) => m.mentions.includes(email)).length,
     };
+  }
+}
+
+export class MemoryAttachmentRepository implements AttachmentRepository {
+  private readonly records = new Map<string, AttachmentRecord>();
+
+  async create(record: AttachmentRecord): Promise<void> {
+    this.records.set(record.id, { ...record });
+  }
+
+  async get(id: string): Promise<AttachmentRecord | null> {
+    const found = this.records.get(id);
+    return found ? { ...found } : null;
+  }
+
+  async findBySha256(sha256: string): Promise<AttachmentRecord | null> {
+    for (const rec of this.records.values()) {
+      if (rec.sha256 === sha256) return { ...rec };
+    }
+    return null;
+  }
+
+  async listByIds(ids: readonly string[]): Promise<AttachmentRecord[]> {
+    const out: AttachmentRecord[] = [];
+    for (const id of ids) {
+      const rec = this.records.get(id);
+      if (rec) out.push({ ...rec });
+    }
+    return out;
+  }
+
+  async bindToMessage(
+    ids: readonly string[],
+    messageId: string,
+  ): Promise<void> {
+    for (const id of ids) {
+      const rec = this.records.get(id);
+      if (rec) {
+        this.records.set(id, { ...rec, messageId });
+      }
+    }
   }
 }

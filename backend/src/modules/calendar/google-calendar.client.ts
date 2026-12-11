@@ -21,6 +21,7 @@ export type GoogleMirrorPayload = {
   endsAt: number;
   location: string | null;
   attendees: string[];
+  recurrence?: string[];
 };
 
 export type GoogleCreatedEvent = {
@@ -322,6 +323,9 @@ export class HttpGoogleCalendarClient implements GoogleCalendarClient {
         ...(payload.location ? { location: payload.location } : {}),
         start: { dateTime: new Date(payload.startsAt).toISOString() },
         end: { dateTime: new Date(payload.endsAt).toISOString() },
+        ...(payload.recurrence && payload.recurrence.length > 0
+          ? { recurrence: payload.recurrence }
+          : {}),
         attendees: payload.attendees.map((email) => ({ email })),
       }),
     });
@@ -352,6 +356,7 @@ export class HttpGoogleCalendarClient implements GoogleCalendarClient {
           location: payload.location ?? '',
           start: { dateTime: new Date(payload.startsAt).toISOString() },
           end: { dateTime: new Date(payload.endsAt).toISOString() },
+          ...(payload.recurrence ? { recurrence: payload.recurrence } : {}),
           attendees: payload.attendees.map((email) => ({ email })),
         }),
       },

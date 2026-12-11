@@ -1,4 +1,13 @@
-import { ArrowLeft, GripVertical, Hash, Lock, Plus } from 'lucide-react';
+import {
+  ArrowLeft,
+  GripVertical,
+  Hash,
+  Lock,
+  Pin,
+  Plus,
+  Search,
+  X,
+} from 'lucide-react';
 import {
   useEffect,
   useRef,
@@ -79,6 +88,9 @@ export function SlackChatView({
   } | null>(null);
   const [mode, setMode] = useState<'none' | 'channel' | 'person'>('none');
   const [newChannel, setNewChannel] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [pinsOpen, setPinsOpen] = useState(false);
   const [dragChannelId, setDragChannelId] = useState<string | null>(null);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
   const [reordering, setReordering] = useState(false);
@@ -131,9 +143,33 @@ export function SlackChatView({
   const messages = activeId ? allMessages[activeId] : undefined;
   const title = channel ? channelTitle(channel, me) : '';
   const prefix = channel?.kind === 'dm' ? '@' : '#';
-  const rows = groupMessages(messages ?? []);
+  const pinnedMessages = (messages ?? []).filter(
+    (m) => Boolean(m.pinnedAt) && !m.deletedAt,
+  );
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const visibleMessages = normalizedSearch
+    ? (messages ?? []).filter((m) => {
+        if (m.deletedAt) return false;
+        const attNames = (m.attachments ?? []).map((a) => a.name).join(' ');
+        const pollText = m.poll
+          ? `${m.poll.question} ${m.poll.options.map((o) => o.label).join(' ')}`
+          : '';
+        return `${m.author} ${m.text} ${attNames} ${pollText}`
+          .toLowerCase()
+          .includes(normalizedSearch);
+      })
+    : (messages ?? []);
+  const rows = groupMessages(visibleMessages);
   const lastMessageId = messages?.[messages.length - 1]?.id;
   const others: Person[] = people.filter((p) => p.email !== me);
+
+  const [prevActiveId, setPrevActiveId] = useState(activeId);
+  if (prevActiveId !== activeId) {
+    setPrevActiveId(activeId);
+    setSearchOpen(false);
+    setSearchQuery('');
+    setPinsOpen(false);
+  }
 
   useEffect(() => {
     const node = listRef.current;
@@ -479,33 +515,140 @@ export function SlackChatView({
         <div className={styles.chatArea}>
           {channel ? (
             <>
-              {thread || channel.topic ? (
-                <div className={styles.chatHeader}>
-                  {thread ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={closeThread}
-                        className={styles.back}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 5,
-                        }}
-                      >
-                        <ArrowLeft size={14} aria-hidden={true} />
-                        <span>Voltar</span>
-                      </button>
+              <div className={styles.chatHeader}>
+                {thread ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={closeThread}
+                      className={styles.back}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                      }}
+                    >
+                      <ArrowLeft size={14} aria-hidden={true} />
+                      <span>Voltar</span>
+                    </button>
+                    <span className={styles.chatTitle}>
+                      Thread em {prefix}
+                      {title}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <div className={styles.chatHeaderMeta}>
                       <span className={styles.chatTitle}>
-                        Thread em {prefix}
+                        {prefix}
                         {title}
                       </span>
-                    </>
-                  ) : (
-                    <div className={styles.chatHeaderMeta}>
-                      <span className={styles.chatTopic}>{channel.topic}</span>
+                      {channel.topic ? (
+                        <span className={styles.chatTopic}>
+                          {channel.topic}
+                        </span>
+                      ) : null}
                     </div>
-                  )}
+                    <div className={styles.chatHeaderTools}>
+                      {pinnedMessages.length > 0 ? (
+                        <button
+                          type="button"
+                          className={`${styles.headerToolBtn} ${pinsOpen ? styles.headerToolBtnActive : ''}`}
+                          onClick={() => setPinsOpen((v) => !v)}
+                          aria-label="Ver mensagens fixadas"
+                          title="Mensagens fixadas"
+                        >
+                          <Pin size={13} />
+                          <span>{pinnedMessages.length}</span>
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        className={`${styles.headerToolBtn} ${searchOpen ? styles.headerToolBtnActive : ''}`}
+                        onClick={() => {
+                          setSearchOpen((v) => !v);
+                          if (searchOpen) setSearchQuery('');
+                        }}
+                        aria-label="Buscar nesta conversa"
+                        title="Buscar mensagens, códigos e arquivos"
+                      >
+                        <Search size={13} />
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {!thread && searchOpen ? (
+                <div className={styles.searchBar}>
+                  <Search size={13} aria-hidden="true" />
+                  <input
+                    type="search"
+                    className={styles.searchInput}
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Buscar texto, código ou arquivo…"
+                    aria-label="Buscar nesta conversa"
+                    autoFocus
+                  />
+                  {searchQuery ? (
+                    <button
+                      type="button"
+                      className={styles.searchClearBtn}
+                      aria-label="Limpar busca"
+                      onClick={() => setSearchQuery('')}
+                    >
+                      <X size={13} />
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {!thread && pinsOpen && pinnedMessages.length > 0 ? (
+                <div
+                  className={styles.pinnedDrawer}
+                  aria-label="Mensagens fixadas"
+                >
+                  <div className={styles.pinnedDrawerHeader}>
+                    <span>
+                      <Pin size={11} aria-hidden="true" /> Fixadas (
+                      {pinnedMessages.length})
+                    </span>
+                    <button
+                      type="button"
+                      className={styles.searchClearBtn}
+                      aria-label="Fechar mensagens fixadas"
+                      onClick={() => setPinsOpen(false)}
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                  {pinnedMessages.map((pm) => (
+                    <div key={pm.id} className={styles.pinnedItem}>
+                      <div className={styles.pinnedItemText}>
+                        <strong>{pm.author}:</strong>{' '}
+                        {pm.text ||
+                          pm.poll?.question ||
+                          pm.attachments?.[0]?.name ||
+                          'Anexo'}
+                      </div>
+                      <button
+                        type="button"
+                        className={styles.unpinBtn}
+                        onClick={() =>
+                          activeId &&
+                          send({
+                            type: 'pinChat',
+                            channel: activeId,
+                            messageId: pm.id,
+                            pinned: false,
+                          })
+                        }
+                      >
+                        Desafixar
+                      </button>
+                    </div>
+                  ))}
                 </div>
               ) : null}
 
@@ -517,6 +660,26 @@ export function SlackChatView({
                       message={row.message}
                       showHeader={row.showHeader}
                       me={me}
+                      token={token}
+                      serverId={activeServerId}
+                      onReact={(messageId, emoji) =>
+                        activeId &&
+                        send({
+                          type: 'reactChat',
+                          channel: activeId,
+                          messageId,
+                          emoji,
+                        })
+                      }
+                      onVotePoll={(messageId, optionId) =>
+                        activeId &&
+                        send({
+                          type: 'votePoll',
+                          channel: activeId,
+                          messageId,
+                          optionId,
+                        })
+                      }
                       onEdit={(messageId, text) =>
                         activeId &&
                         send({
@@ -538,8 +701,9 @@ export function SlackChatView({
                   ))
                 ) : rows.length === 0 ? (
                   <p className={styles.empty}>
-                    Nenhuma mensagem em {prefix}
-                    {title}. Comece a conversa!
+                    {normalizedSearch
+                      ? `Nenhum resultado encontrado para "${searchQuery}".`
+                      : `Nenhuma mensagem em ${prefix}${title}. Comece a conversa!`}
                   </p>
                 ) : (
                   rows.map((row) => (
@@ -548,7 +712,36 @@ export function SlackChatView({
                       message={row.message}
                       showHeader={row.showHeader}
                       me={me}
+                      token={token}
+                      serverId={activeServerId}
                       onOpenThread={startThread}
+                      onReact={(messageId, emoji) =>
+                        activeId &&
+                        send({
+                          type: 'reactChat',
+                          channel: activeId,
+                          messageId,
+                          emoji,
+                        })
+                      }
+                      onVotePoll={(messageId, optionId) =>
+                        activeId &&
+                        send({
+                          type: 'votePoll',
+                          channel: activeId,
+                          messageId,
+                          optionId,
+                        })
+                      }
+                      onPin={(messageId, pinned) =>
+                        activeId &&
+                        send({
+                          type: 'pinChat',
+                          channel: activeId,
+                          messageId,
+                          pinned,
+                        })
+                      }
                       onEdit={(messageId, text) =>
                         activeId &&
                         send({
@@ -616,18 +809,26 @@ export function SlackChatView({
                       ? 'Responder na thread…'
                       : `Mensagem em ${prefix}${title}...`
                   }
+                  channelId={activeId}
+                  serverId={activeServerId}
+                  token={token}
+                  onNotify={onNotify}
                   onTyping={(typing) => {
                     if (!activeId) return;
                     send({ type: 'typing', channel: activeId, typing });
                   }}
-                  onSend={(text) => {
+                  onSend={(payload) => {
                     if (!activeId) return;
                     setError(null);
                     send({
                       type: 'chat',
                       channel: activeId,
-                      text,
+                      text: payload.text,
                       ...(thread ? { threadId: thread.rootId } : {}),
+                      ...(payload.attachmentIds?.length
+                        ? { attachmentIds: payload.attachmentIds }
+                        : {}),
+                      ...(payload.poll ? { poll: payload.poll } : {}),
                     });
                   }}
                 />

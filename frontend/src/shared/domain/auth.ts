@@ -588,6 +588,11 @@ export const ERROR_MESSAGES: Record<string, string> = {
     'Não foi possível concluir o acesso com o Google. Tente novamente.',
   google_auth_email_mismatch:
     'O e-mail informado não corresponde à conta Google autorizada.',
+  empty_file: 'O arquivo selecionado está vazio.',
+  unsupported_file_type: 'Este tipo de arquivo não é permitido por segurança.',
+  file_too_large: 'O arquivo excede o tamanho máximo permitido.',
+  invalid_file_content:
+    'O conteúdo do arquivo não corresponde ao formato informado.',
   network: 'Não foi possível falar com o servidor.',
 };
 

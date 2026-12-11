@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useWindowSize } from '@/shared/hooks/useWindowSize';
 import { Icon } from '@/shared/ui/Icon';
 
+import { useCallReactionStore } from '../model/callReactionStore';
 import type { CallTile } from '../model/callTypes';
 import {
   MOBILE_CHIP_HEIGHT,
@@ -14,9 +15,13 @@ import {
 } from '../model/tileLayout';
 import { Tile, TileButton } from './CallTileCard';
 import styles from './CallTiles.module.css';
-import { MeetCallView, type MeetControlsProps } from './MeetCallView';
+import {
+  MeetCallView,
+  type ActiveCallMeeting,
+  type MeetControlsProps,
+} from './MeetCallView';
 
-export type { MeetControlsProps } from './MeetCallView';
+export type { ActiveCallMeeting, MeetControlsProps } from './MeetCallView';
 
 export type CallTilesProps = {
   tiles: CallTile[];
@@ -37,6 +42,11 @@ export type CallTilesProps = {
   /** Mensagens não lidas para o atalho de chat no mobile. */
   unreadCount?: number;
   onOpenChat?: () => void;
+  /** Envia uma reação flutuante estilo Google Meet para todos na chamada. */
+  onSendReaction?: (emoji: string) => void;
+  /** Reunião agendada ativa na sala atual (habilita chat persistido da reunião na chamada). */
+  activeMeeting?: ActiveCallMeeting | null;
+  onNotify?: (text: string) => void;
 };
 
 /** Ordena participantes priorizando tela compartilhada, câmera ligada e quem está falando. */
@@ -71,8 +81,12 @@ export function CallTiles({
   meetControls,
   unreadCount = 0,
   onOpenChat,
+  onSendReaction,
+  activeMeeting,
+  onNotify,
 }: CallTilesProps) {
   const { height: windowHeight } = useWindowSize();
+  const floatingReactions = useCallReactionStore((s) => s.items);
   const [internalMeetExpanded, setInternalMeetExpanded] = useState(false);
   const [pinnedKey, setPinnedKey] = useState<string | null>(null);
   const [collapsedScreens, setCollapsedScreens] = useState<
@@ -155,9 +169,34 @@ export function CallTiles({
         meetControls={meetControls}
         unreadCount={unreadCount}
         onOpenChat={onOpenChat}
+        onSendReaction={onSendReaction}
+        activeMeeting={activeMeeting}
+        onNotify={onNotify}
       />
     );
   }
+
+  const reactionOverlay =
+    floatingReactions.length > 0 ? (
+      <div
+        className={styles.reactionStageOverlay}
+        aria-live="polite"
+        aria-atomic="false"
+      >
+        {floatingReactions.map((r) => (
+          <div
+            key={r.id}
+            className={styles.floatingReaction}
+            style={{ left: `${r.xPct}%` }}
+          >
+            <span className={styles.floatingReactionEmoji}>{r.emoji}</span>
+            <span className={styles.floatingReactionAuthor}>
+              {r.author.split(' ')[0]}
+            </span>
+          </div>
+        ))}
+      </div>
+    ) : null;
 
   const openMeetPinned = (key: string) => {
     onSpotlightChange?.(null);
@@ -202,6 +241,7 @@ export function CallTiles({
 
     return (
       <div className={styles.layer}>
+        {reactionOverlay}
         <div className={styles.mobileCallDock}>
           <div className={styles.mobileStrip}>
             {sorted.map((tile) => (
@@ -324,6 +364,7 @@ export function CallTiles({
 
   return (
     <div className={styles.layer}>
+      {reactionOverlay}
       {topCarouselCount > 0 ? (
         <div
           className={styles.carouselWrap}
