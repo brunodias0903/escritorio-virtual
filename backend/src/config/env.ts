@@ -19,6 +19,12 @@ export type SmtpConfig = {
   from: string;
 };
 
+export type PushConfig = {
+  publicKey: string;
+  privateKey: string;
+  subject: string;
+};
+
 export type MediaConfig = {
   /** Endereço público do LiveKit que o navegador/app usa, ex.: wss://virtual-office.exemplo.com/livekit */
   url: string;
@@ -53,6 +59,8 @@ export type AppConfig = {
   smtp: SmtpConfig | null;
   /** Integração opcional com Google Agenda (OAuth 2.0). */
   googleCalendar: GoogleCalendarConfig | null;
+  /** Web Push VAPID. Sem configuração, o app segue sem push em segundo plano. */
+  push: PushConfig | null;
   warnings: string[];
 };
 
@@ -88,6 +96,24 @@ export const loadConfig = (
   const access = parseAccountAccess(env.ACCOUNT_DOMAINS, env.ALLOWED_EMAILS);
   const warnings: string[] = [];
   let sessionSecret = env.SESSION_SECRET ?? '';
+  const vapidValues = [
+    env.VAPID_PUBLIC_KEY?.trim(),
+    env.VAPID_PRIVATE_KEY?.trim(),
+    env.VAPID_SUBJECT?.trim(),
+  ];
+  const hasAnyVapidValue = vapidValues.some(Boolean);
+  const push = vapidValues.every(Boolean)
+    ? {
+        publicKey: vapidValues[0]!,
+        privateKey: vapidValues[1]!,
+        subject: vapidValues[2]!,
+      }
+    : null;
+  if (hasAnyVapidValue && !push) {
+    warnings.push(
+      'Web Push incompleto: defina VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY e VAPID_SUBJECT juntos.',
+    );
+  }
 
   if (production) {
     if (sessionSecret.length < 32) {
@@ -165,6 +191,7 @@ export const loadConfig = (
               : {}),
           }
         : null,
+    push,
     warnings,
   };
 };

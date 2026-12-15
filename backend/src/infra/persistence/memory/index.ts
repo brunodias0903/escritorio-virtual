@@ -8,6 +8,7 @@ export {
 export { MemoryDeskRepository } from './desk.repository.js';
 export { MemoryEmailCodeRepository } from './email-code.repository.js';
 export { MemoryProfileRepository } from './profile.repository.js';
+export { MemoryPushSubscriptionRepository } from './push.repository.js';
 export { MemoryRateLimiter } from './rate-limiter.js';
 export { MemoryReadStateRepository } from './read-state.repository.js';
 export { MemoryRevocations } from './revocations.js';

@@ -21,6 +21,7 @@ export const startServer = (container: AppContainer): RunningServer => {
     office,
     workspace,
     calendar,
+    push,
     attachments,
     resolveUserTiers,
     cluster,
@@ -34,6 +35,7 @@ export const startServer = (container: AppContainer): RunningServer => {
       auth,
       workspace,
       calendar,
+      push,
       chatAttachments: {
         auth,
         attachments,

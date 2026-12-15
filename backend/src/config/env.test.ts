@@ -124,6 +124,28 @@ describe('loadConfig', () => {
     ]);
   });
 
+  it('lê as chaves VAPID e avisa quando a configuração está incompleta', () => {
+    expect(
+      loadConfig({
+        VAPID_PUBLIC_KEY: 'public',
+        VAPID_PRIVATE_KEY: 'private',
+        VAPID_SUBJECT: 'mailto:admin@empresa.com',
+      }),
+    ).toMatchObject({
+      push: {
+        publicKey: 'public',
+        privateKey: 'private',
+        subject: 'mailto:admin@empresa.com',
+      },
+    });
+    expect(loadConfig({ VAPID_PUBLIC_KEY: 'public' })).toMatchObject({
+      push: null,
+      warnings: expect.arrayContaining([
+        expect.stringContaining('Web Push incompleto'),
+      ]),
+    });
+  });
+
   it('lê o SMTP com usuário, senha, porta e TLS', () => {
     expect(
       loadConfig({

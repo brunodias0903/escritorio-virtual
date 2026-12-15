@@ -504,6 +504,15 @@ export class PgServerRepository implements ServerRepository {
     return rows.length > 0;
   }
 
+  async listMemberEmails(serverId: string): Promise<string[]> {
+    const { rows } = await this.db.query(
+      `SELECT LOWER(user_email) AS email FROM server_members WHERE server_id = $1
+       UNION SELECT LOWER(owner_email) AS email FROM servers WHERE id = $1`,
+      [serverId],
+    );
+    return (rows as { email: string }[]).map((row) => row.email);
+  }
+
   async countMembers(serverId: string): Promise<number> {
     const { rows } = await this.db.query(
       `SELECT COUNT(*)::int AS total FROM server_members WHERE server_id = $1`,

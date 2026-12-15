@@ -29,6 +29,9 @@ import {
   effectiveNotificationCounts,
   useNotificationPrefsStore,
 } from '@/features/chat/model/notificationPrefsStore';
+import { ChatMessageToastStack } from '@/features/notifications/components/ChatMessageToastStack';
+import type { ChatToastNotice } from '@/features/notifications/components/ChatMessageToast';
+import { PushSetupPrompt } from '@/features/notifications/components/PushSetupPrompt';
 import { DeskEditor } from '@/features/desks/components/DeskEditor';
 import { myDesk, useDeskStore } from '@/features/desks/model/deskStore';
 import { CallTiles } from '@/features/media/components/CallTiles';
@@ -100,6 +103,7 @@ import {
   onlineCount,
   resolveMap,
   type Appearance,
+  type ChatMessage,
   type DeskInfo,
   type Direction,
   type Point,
@@ -108,6 +112,7 @@ import {
 } from '@/shared/domain';
 import { useElementSize } from '@/shared/hooks/useElementSize';
 import { useWindowSize } from '@/shared/hooks/useWindowSize';
+import { makeNotificationPhoto } from '@/shared/lib/photo';
 import { playNotifyChime, unlockNotifyAudio } from '@/shared/lib/notifySound';
 import {
   showPwaNotification,
@@ -230,14 +235,14 @@ export function OfficePage({ session }: { session: Session }) {
     wideRef.current = wide;
   }, [wide]);
 
-  const persistMobileTab = (next: MobileNavTab) => {
+  const persistMobileTab = useCallback((next: MobileNavTab) => {
     try {
       window.localStorage.setItem(MOBILE_TAB_KEY, next);
     } catch {
       // ignore storage errors
     }
     setMobileTab(next);
-  };
+  }, []);
 
   const panelOpen = useChatStore((state) => state.panelOpen);
   const setPanelOpen = useChatStore((state) => state.setPanelOpen);
@@ -260,6 +265,11 @@ export function OfficePage({ session }: { session: Session }) {
   /** Câmera ampliada em destaque centralizado na parte inferior ('self' ou tile.key). */
   const [spotlightKey, setSpotlightKey] = useState<string | null>(null);
   const [meetExpanded, setMeetExpanded] = useState(false);
+  const [chatToasts, setChatToasts] = useState<ChatToastNotice[]>([]);
+  const pendingPushTargetRef = useRef<{
+    serverId: string;
+    channelId: string;
+  } | null>(null);
   const [walkTarget, setWalkTarget] = useState<Point | null>(null);
   const [zoom, setZoom] = useState(() => readSavedZoom());
   useEffect(() => {
@@ -310,27 +320,92 @@ export function OfficePage({ session }: { session: Session }) {
     deskId: string;
     action: 'adopt' | 'release' | 'lock';
   } | null>(null);
+  const [editingDeskId, setEditingDeskId] = useState<string | null>(null);
+  const [movingDeskId, setMovingDeskId] = useState<string | null>(null);
+  const [notice, setNoticeState] = useState('');
+  const [noticeTone, setNoticeTone] = useState<'danger' | 'success' | 'info'>(
+    'info',
+  );
+  const [incomingNudge, setIncomingNudge] = useState<IncomingNudge | null>(
+    null,
+  );
+  const [nudgeCooldowns, setNudgeCooldowns] = useState<Record<string, number>>(
+    {},
+  );
+  const [pantryExitPrompt, setPantryExitPrompt] = useState<
+    'coffee' | 'lunch' | null
+  >(null);
+  const [sidebarTab, setSidebarTab] = useState<SidebarTab>(() =>
+    readSavedSidebarTab(),
+  );
 
-  const handleSelectServer = (id: string) => {
-    if (id === activeServerId) return;
-    setSwitchingServer(true);
-    setMeetExpanded(false);
-    setSpotlightKey(null);
-    setPendingDeskAction(null);
-    setServerSettingsOpen(false);
-    setEditingDeskId(null);
-    setMovingDeskId(null);
-    setPantryExitPrompt(null);
-    setIncomingNudge(null);
-    setNudgeCooldowns({});
-    useChatStore.getState().reset();
-    useDeskStore.getState().reset();
-    usePeopleStore.getState().reset();
-    useCalendarStore.getState().reset();
-    selectServer(id);
-    const target = servers.find((s) => s.id === id);
-    if (target) setNotice(`Servidor ativo: ${target.name}`);
-  };
+  const setNotice = useCallback(
+    (text: string, tone: 'danger' | 'success' | 'info' = 'info') => {
+      setNoticeTone(tone);
+      setNoticeState(text);
+    },
+    [],
+  );
+
+  const persistSidebarOpen = useCallback(
+    (open: boolean) => {
+      try {
+        window.localStorage.setItem(SIDEBAR_OPEN_KEY, String(open));
+      } catch {
+        // ignore storage errors
+      }
+      setPanelOpen(open);
+    },
+    [setPanelOpen],
+  );
+
+  const handleSelectServer = useCallback(
+    (id: string) => {
+      if (id === activeServerId) return;
+      setSwitchingServer(true);
+      setMeetExpanded(false);
+      setSpotlightKey(null);
+      setPendingDeskAction(null);
+      setServerSettingsOpen(false);
+      setEditingDeskId(null);
+      setMovingDeskId(null);
+      setPantryExitPrompt(null);
+      setIncomingNudge(null);
+      setNudgeCooldowns({});
+      useChatStore.getState().reset();
+      useDeskStore.getState().reset();
+      usePeopleStore.getState().reset();
+      useCalendarStore.getState().reset();
+      selectServer(id);
+      const target = servers.find((s) => s.id === id);
+      if (target) setNotice(`Servidor ativo: ${target.name}`);
+    },
+    [activeServerId, selectServer, servers, setNotice],
+  );
+
+  const openChatTarget = useCallback(
+    (serverId: string, channelId: string) => {
+      if (!servers.some((server) => server.id === serverId)) return;
+      pendingPushTargetRef.current = { serverId, channelId };
+      if (serverId !== activeServerId) {
+        handleSelectServer(serverId);
+        return;
+      }
+      useChatStore.getState().setActive(channelId);
+      setSidebarTab('channels');
+      persistSidebarOpen(true);
+      if (isMobile) persistMobileTab('chat');
+      pendingPushTargetRef.current = null;
+    },
+    [
+      activeServerId,
+      handleSelectServer,
+      isMobile,
+      persistMobileTab,
+      persistSidebarOpen,
+      servers,
+    ],
+  );
 
   useEffect(() => {
     if (!switchingServer) return;
@@ -358,46 +433,41 @@ export function OfficePage({ session }: { session: Session }) {
       alive = false;
     };
   }, [session.token, activeServerId, setServerSettings, setServers]);
-  const [editingDeskId, setEditingDeskId] = useState<string | null>(null);
-  const [movingDeskId, setMovingDeskId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!serversReady) return;
+    const url = new URL(window.location.href);
+    const serverId = url.searchParams.get('serverId');
+    const channelId = url.searchParams.get('channelId');
+    if (!serverId || !channelId) return;
+    window.history.replaceState(null, '', `${url.pathname}${url.hash}`);
+    if (!servers.some((server) => server.id === serverId)) return;
+    let alive = true;
+    void Promise.resolve().then(() => {
+      if (!alive) return;
+      pendingPushTargetRef.current = { serverId, channelId };
+      if (serverId !== activeServerId) {
+        handleSelectServer(serverId);
+      } else {
+        openChatTarget(serverId, channelId);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [
+    serversReady,
+    servers,
+    activeServerId,
+    handleSelectServer,
+    openChatTarget,
+  ]);
   const [previewDesk, setPreviewDesk] = useState<DeskInfo | null>(null);
-  const [notice, setNoticeState] = useState('');
-  const [noticeTone, setNoticeTone] = useState<'danger' | 'success' | 'info'>(
-    'info',
-  );
-  const setNotice = useCallback(
-    (text: string, tone: 'danger' | 'success' | 'info' = 'info') => {
-      setNoticeTone(tone);
-      setNoticeState(text);
-    },
-    [setNoticeTone, setNoticeState],
-  );
-  const [incomingNudge, setIncomingNudge] = useState<IncomingNudge | null>(
-    null,
-  );
-  const [nudgeCooldowns, setNudgeCooldowns] = useState<Record<string, number>>(
-    {},
-  );
   const nudgeCounterRef = useRef(0);
-  const [pantryExitPrompt, setPantryExitPrompt] = useState<
-    'coffee' | 'lunch' | null
-  >(null);
   const reachedPantryRef = useRef(false);
   const desks = useDeskStore((state) => state.desks);
   const allPeople = usePeopleStore((state) => state.people);
   const [peopleQuery, setPeopleQuery] = useState('');
-  const [sidebarTab, setSidebarTab] = useState<SidebarTab>(() =>
-    readSavedSidebarTab(),
-  );
-
-  const persistSidebarOpen = (open: boolean) => {
-    try {
-      window.localStorage.setItem(SIDEBAR_OPEN_KEY, String(open));
-    } catch {
-      // ignore storage errors
-    }
-    setPanelOpen(open);
-  };
 
   const persistSidebarTab = (next: SidebarTab) => {
     try {
@@ -422,8 +492,6 @@ export function OfficePage({ session }: { session: Session }) {
   const themeColors = useThemeStore((s) => s.colors);
   const themeCustomized = useThemeStore((s) => s.customized);
   const themeHydratedRef = useRef(false);
-  const prevUnreadRef = useRef(notifyCounts.totalUnread);
-  const prevMentionsRef = useRef(notifyCounts.totalMentions);
 
   // Carrega o tema salvo na conta ao entrar (sincroniza entre dispositivos).
   useEffect(() => {
@@ -465,10 +533,6 @@ export function OfficePage({ session }: { session: Session }) {
     return () => window.clearTimeout(timer);
   }, [session.token, themePresetId, themeMode, themeColors, themeCustomized]);
 
-  const myStatus = view.snapshot.players.find(
-    (p) => p.id === view.snapshot.meId,
-  )?.status;
-
   // Desbloqueia AudioContext no primeiro toque/tecla (necessário em PWA mobile).
   useEffect(() => {
     const unlock = () => unlockNotifyAudio();
@@ -502,7 +566,6 @@ export function OfficePage({ session }: { session: Session }) {
 
   useEffect(() => {
     const effectiveTotal = notifyCounts.totalUnread;
-    const effectiveMentions = notifyCounts.totalMentions;
     const tabTitle =
       activeServerName === APP_NAME
         ? APP_NAME
@@ -510,35 +573,10 @@ export function OfficePage({ session }: { session: Session }) {
     document.title =
       effectiveTotal > 0 ? `(${effectiveTotal}) ${tabTitle}` : tabTitle;
     syncAppBadge(effectiveTotal);
-
-    if (!isUnavailableStatus(myStatus)) {
-      if (effectiveMentions > prevMentionsRef.current) {
-        playNotifyChime('mention');
-        void showPwaNotification({
-          title: `Nova menção em ${activeServerName}`,
-          body: 'Você foi mencionado ou recebeu uma mensagem prioritária.',
-          tag: 'office-mention',
-        });
-      } else if (effectiveTotal > prevUnreadRef.current) {
-        playNotifyChime('message');
-        void showPwaNotification({
-          title: `Nova mensagem em ${activeServerName}`,
-          body: `Você tem ${effectiveTotal} mensagem(ns) não lida(s).`,
-          tag: 'office-message',
-        });
-      }
-    }
-    prevUnreadRef.current = effectiveTotal;
-    prevMentionsRef.current = effectiveMentions;
     return () => {
       document.title = APP_NAME;
     };
-  }, [
-    notifyCounts.totalUnread,
-    notifyCounts.totalMentions,
-    myStatus,
-    activeServerName,
-  ]);
+  }, [notifyCounts.totalUnread, activeServerName]);
 
   // Restaura como o usuário deixou a sidebar (aberta/fechada) ou usa `wide` na primeira vez.
   useEffect(() => {
@@ -568,6 +606,76 @@ export function OfficePage({ session }: { session: Session }) {
     }
   }, [activeServerId, active, allChannels]);
 
+  const handleIncomingChatMessage = useCallback(
+    (incoming: ChatMessage) => {
+      if (
+        incoming.authorId.toLowerCase() === session.user.email.toLowerCase()
+      ) {
+        return;
+      }
+      const channel = allChannels.find((item) => item.id === incoming.channel);
+      if (!channel) return;
+      const isDirect = channel.kind === 'dm';
+      const isMention = incoming.mentions.some(
+        (email) => email.toLowerCase() === session.user.email.toLowerCase(),
+      );
+      const shouldNotify =
+        notifyMode === 'all' ||
+        (notifyMode === 'mentions_and_dms' && (isDirect || isMention)) ||
+        (notifyMode === 'mentions_only' && isMention) ||
+        (notifyMode === 'dms_only' && isDirect);
+      if (!shouldNotify || document.visibilityState !== 'visible') return;
+      if (chatVisible && active === incoming.channel) return;
+
+      playNotifyChime(isMention ? 'mention' : 'message');
+      const sender = usePeopleStore
+        .getState()
+        .people.find(
+          (person) =>
+            person.email.toLowerCase() === incoming.authorId.toLowerCase(),
+        );
+      const notice: ChatToastNotice = {
+        id: `${activeServerId}:${incoming.id}`,
+        serverId: activeServerId,
+        serverName: activeServerName,
+        channelId: incoming.channel,
+        channelName: channel.name,
+        channelKind: channel.kind,
+        senderId: incoming.authorId,
+        senderName: incoming.author,
+        text:
+          incoming.text.trim() ||
+          (incoming.poll
+            ? `Enquete: ${incoming.poll.question}`
+            : incoming.attachments?.length
+              ? 'Enviou um anexo'
+              : 'Nova mensagem'),
+        appearance: sender?.appearance,
+      };
+      setChatToasts((current) =>
+        [...current.filter((item) => item.id !== notice.id), notice].slice(-3),
+      );
+      window.setTimeout(() => {
+        setChatToasts((current) =>
+          current.filter((item) => item.id !== notice.id),
+        );
+      }, 9000);
+    },
+    [
+      active,
+      activeServerId,
+      activeServerName,
+      allChannels,
+      chatVisible,
+      notifyMode,
+      session.user.email,
+    ],
+  );
+  const handleIncomingChatMessageRef = useRef(handleIncomingChatMessage);
+  useEffect(() => {
+    handleIncomingChatMessageRef.current = handleIncomingChatMessage;
+  }, [handleIncomingChatMessage]);
+
   useEffect(() => {
     if (!serversReady) return;
     const chatState = useChatStore.getState();
@@ -580,6 +688,32 @@ export function OfficePage({ session }: { session: Session }) {
       token: session.token,
       serverId: activeServerId,
       onMessage: (message) => {
+        if (message.type === 'chat') {
+          handleIncomingChatMessageRef.current(message.message);
+        }
+        if (message.type === 'channels') {
+          const pending = pendingPushTargetRef.current;
+          if (pending?.serverId === activeServerId) {
+            if (
+              message.channels.some(
+                (channel) => channel.id === pending.channelId,
+              )
+            ) {
+              useChatStore.getState().setActive(pending.channelId);
+              setSidebarTab('channels');
+              useChatStore.getState().setPanelOpen(true);
+              try {
+                window.localStorage.setItem(SIDEBAR_OPEN_KEY, 'true');
+              } catch {
+                // Preferência opcional.
+              }
+              if (isMobileViewport(window.innerWidth, window.innerHeight)) {
+                persistMobileTab('chat');
+              }
+            }
+            pendingPushTargetRef.current = null;
+          }
+        }
         if (message.type === 'init') {
           setSwitchingServer(false);
           setPendingDeskAction(null);
@@ -754,6 +888,7 @@ export function OfficePage({ session }: { session: Session }) {
     socketReconnectNonce,
     world,
     keyboard,
+    persistMobileTab,
     setNotice,
   ]);
 
@@ -765,7 +900,43 @@ export function OfficePage({ session }: { session: Session }) {
     healthUrl: `${API_URL}/api/healthz`,
   });
   const me = view.snapshot.players.find((p) => p.id === view.snapshot.meId);
+  const myAppearance = me?.appearance;
+  const meId = me?.id;
   const map = resolveMap(view.snapshot.map, Object.values(desks));
+
+  useEffect(() => {
+    const appearance = myAppearance;
+    if (
+      status !== 'open' ||
+      !meId ||
+      !appearance?.photo ||
+      appearance.notificationPhoto
+    ) {
+      return;
+    }
+    let alive = true;
+    void makeNotificationPhoto(appearance.photo).then((notificationPhoto) => {
+      if (!alive || !notificationPhoto) return;
+      const updatedAppearance: Appearance = {
+        ...appearance,
+        notificationPhoto,
+      };
+      if (
+        socketRef.current?.send({
+          type: 'appearance',
+          appearance: updatedAppearance,
+        })
+      ) {
+        world.apply(
+          { type: 'appearance', id: meId, appearance: updatedAppearance },
+          performance.now(),
+        );
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [meId, myAppearance, status, world]);
 
   useEffect(() => {
     if (!movingDeskId) return;
@@ -1781,6 +1952,22 @@ export function OfficePage({ session }: { session: Session }) {
           onDone={() => setAskEmailPrefs(false)}
         />
       ) : null}
+
+      <PushSetupPrompt token={session.token} notifyMode={notifyMode} />
+      <ChatMessageToastStack
+        notices={chatToasts}
+        onDismiss={(id) =>
+          setChatToasts((current) =>
+            current.filter((notice) => notice.id !== id),
+          )
+        }
+        onOpen={(notice) => {
+          setChatToasts((current) =>
+            current.filter((item) => item.id !== notice.id),
+          );
+          openChatTarget(notice.serverId, notice.channelId);
+        }}
+      />
 
       {switchingServer ? (
         <div
