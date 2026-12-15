@@ -62,13 +62,15 @@ export function Typography({
   ...props
 }: Props) {
   const style = TEXT_STYLES[variant];
+  // Os tokens guardam line-height como multiplicador CSS, não como pixels.
+  const lineHeight = style.lineHeight;
   return (
     <Text
       {...props}
       fontFamily={FONT_FAMILIES[variant]}
       fontSize={style.fontSize}
       fontWeight={String(style.fontWeight)}
-      lineHeight={Math.round(style.fontSize * style.lineHeight)}
+      lineHeight={lineHeight}
       letterSpacing={style.letterSpacing}
       color={TEXT_COLORS[tone]}
       textTransform={'textTransform' in style ? style.textTransform : 'none'}
