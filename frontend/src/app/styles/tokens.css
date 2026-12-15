@@ -60,6 +60,10 @@
   --on-primary: #0b0c10;
   --accent-hover: #e4e4e7;
   --accent-active: #d4d4d8;
+  /* Alias semântico para componentes que chamam a ação principal de primary. */
+  --primary: var(--accent);
+  --primary-hover: var(--accent-hover);
+  --primary-active: var(--accent-active);
   --accent-strong: #ffffff;
   --accent-chip: #22252e;
   --accent-disabled: #2e323d;

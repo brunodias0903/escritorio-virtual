@@ -2,6 +2,8 @@ import { Bell, BellOff, Check, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import type { ChatNotifyMode } from '@/features/chat/model/notificationPrefsStore';
+import { ActionButton, IconButton } from '@/shared/ui/tamagui';
+import { Typography } from '@/shared/ui/tamagui/Typography';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import styles from './PushSetupPrompt.module.css';
 
@@ -98,65 +100,81 @@ export function PushSetupPrompt({
     <>
       {shouldShow ? (
         <aside className={styles.prompt} aria-live="polite">
-          <button
-            type="button"
+          <IconButton
             className={styles.close}
+            variant="ghost"
+            size="md"
+            icon={<X size={16} />}
             aria-label="Dispensar aviso de notificações"
-            onClick={dismiss}
-          >
-            <X size={16} />
-          </button>
+            onPress={dismiss}
+          />
           <div className={styles.heading}>
             <span className={styles.icon} aria-hidden="true">
               <Bell size={18} />
             </span>
-            <div>
-              <strong>Não perca mensagens</strong>
-              <p>Receba avisos deste servidor mesmo fora do app.</p>
+            <div className={styles.headingText}>
+              <Typography
+                className={styles.title}
+                variant="label"
+                tone="primary"
+                role="heading"
+                aria-level={2}
+              >
+                Não perca mensagens
+              </Typography>
+              <Typography
+                className={styles.description}
+                variant="bodySm"
+                tone="muted"
+              >
+                Receba avisos deste servidor mesmo fora do app.
+              </Typography>
             </div>
           </div>
           {push.permission === 'denied' ? (
-            <p className={styles.status}>
+            <Typography className={styles.status} variant="bodySm" tone="muted">
               A permissão foi bloqueada no navegador. Libere-a nas configurações
               do site para continuar.
-            </p>
+            </Typography>
           ) : push.permission === 'unsupported' ? (
-            <p className={styles.status}>
+            <Typography className={styles.status} variant="bodySm" tone="muted">
               Este navegador ou contexto não oferece Push. Use HTTPS e consulte
               o guia para ver as opções disponíveis.
-            </p>
+            </Typography>
           ) : push.config && !push.config.enabled ? (
-            <p className={styles.status}>
+            <Typography className={styles.status} variant="bodySm" tone="muted">
               O servidor ainda não configurou o envio Push. Você pode consultar
               o guia de ativação.
-            </p>
+            </Typography>
           ) : null}
-          {message ? <p className={styles.status}>{message}</p> : null}
+          {message ? (
+            <Typography className={styles.status} variant="bodySm" tone="muted">
+              {message}
+            </Typography>
+          ) : null}
           <div className={styles.actions}>
-            <button
-              type="button"
-              className={styles.primary}
-              onClick={() => void activate()}
+            <ActionButton
+              variant="primary"
+              size="lg"
+              onPress={() => void activate()}
               disabled={!canEnable || push.busy}
             >
               {push.busy ? 'Ativando…' : 'Ativar notificações'}
-            </button>
-            <button
-              type="button"
-              className={styles.secondary}
-              onClick={openGuide}
-            >
+            </ActionButton>
+            <ActionButton variant="secondary" size="lg" onPress={openGuide}>
               Como habilitar
-            </button>
+            </ActionButton>
           </div>
         </aside>
       ) : !push.subscribed ? (
-        <button
-          type="button"
+        <IconButton
           className={styles.reopen}
+          variant="default"
+          size="md"
+          icon={<BellOff size={18} />}
           aria-label="Configurar notificações"
           title="Configurar notificações"
-          onClick={() => {
+          onPress={() => {
             setDismissed(false);
             try {
               window.localStorage.removeItem(DISMISSED_KEY);
@@ -164,20 +182,18 @@ export function PushSetupPrompt({
               // Armazenamento local opcional.
             }
           }}
-        >
-          <BellOff size={18} />
-        </button>
+        />
       ) : (
-        <button
-          type="button"
-          className={`${styles.reopen} ${styles.active}`}
+        <IconButton
+          className={styles.reopen}
+          variant="accent"
+          size="md"
+          icon={<Check size={18} />}
           aria-label="Notificações ativadas neste dispositivo"
           title="Notificações ativadas neste dispositivo"
-          onClick={() => void push.disable()}
+          onPress={() => void push.disable()}
           disabled={push.busy}
-        >
-          <Check size={18} />
-        </button>
+        />
       )}
 
       {guideOpen ? (
@@ -199,14 +215,14 @@ export function PushSetupPrompt({
                 <span className={styles.eyebrow}>GUIA DE CONFIGURAÇÃO</span>
                 <h2 id="push-guide-title">Habilite as notificações</h2>
               </div>
-              <button
-                type="button"
+              <IconButton
                 className={styles.close}
+                variant="ghost"
+                size="md"
+                icon={<X size={18} />}
                 aria-label="Fechar guia"
-                onClick={() => setGuideOpen(false)}
-              >
-                <X size={18} />
-              </button>
+                onPress={() => setGuideOpen(false)}
+              />
             </header>
             <div className={styles.guideContent}>
               <p>
@@ -246,17 +262,20 @@ export function PushSetupPrompt({
               </p>
             </div>
             <footer className={styles.dialogFooter}>
-              <button
-                type="button"
-                className={styles.primary}
-                onClick={() => {
+              <ActionButton
+                variant="primary"
+                size="lg"
+                fullWidth
+                onPress={() => {
                   setGuideOpen(false);
                   if (push.permission !== 'denied') void activate();
                 }}
-                disabled={!canEnable || push.busy}
+                disabled={
+                  push.busy || (push.permission !== 'denied' && !canEnable)
+                }
               >
                 {push.permission === 'denied' ? 'Entendi' : 'Ativar agora'}
-              </button>
+              </ActionButton>
             </footer>
           </section>
         </div>

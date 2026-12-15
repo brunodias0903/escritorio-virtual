@@ -17,4 +17,5 @@ export { StatusBadge, type StatusBadgeTone } from './StatusBadge';
 export { SurfaceCard, type SurfaceCardVariant } from './SurfaceCard';
 export { TextAreaField } from './TextAreaField';
 export { TextField } from './TextField';
+export { Typography } from './Typography';
 export { SettingSwitchRow, ToggleSwitch } from './ToggleSwitch';

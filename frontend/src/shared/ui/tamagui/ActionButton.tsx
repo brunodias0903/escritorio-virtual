@@ -112,21 +112,24 @@ export function ActionButton({
   const palette = VARIANT_STYLES[variant];
   const dims = SIZE_STYLES[size];
   const isDisabled = disabled || loading;
+  const backgroundColor = isDisabled ? '$bgControl' : palette.bg;
+  const borderColor = isDisabled ? '$borderSubtle' : palette.borderColor;
+  const foregroundColor = isDisabled ? '$textPrimary' : palette.textColor;
 
   return (
     <Button
       ref={ref}
       disabled={isDisabled}
-      backgroundColor={palette.bg}
-      color={palette.textColor}
-      borderColor={palette.borderColor}
+      backgroundColor={backgroundColor}
+      color={foregroundColor}
+      borderColor={borderColor}
       borderWidth={1}
       borderRadius="$pill"
       minHeight={dims.minHeight}
       paddingHorizontal={dims.px}
       paddingVertical={0}
       width={fullWidth ? '100%' : undefined}
-      opacity={isDisabled ? 0.5 : 1}
+      opacity={1}
       cursor={isDisabled ? 'not-allowed' : 'pointer'}
       style={{
         transition:
@@ -138,10 +141,10 @@ export function ActionButton({
         alignItems="center"
         justifyContent="center"
         gap="$2"
-        style={{ color: palette.cssColor }}
+        style={{ color: isDisabled ? 'var(--text-primary)' : palette.cssColor }}
       >
         {loading ? (
-          <Spinner size="small" color={palette.textColor} />
+          <Spinner size="small" color={foregroundColor} />
         ) : (
           (icon ?? null)
         )}
@@ -149,7 +152,7 @@ export function ActionButton({
           fontFamily="$body"
           fontSize={dims.fontSize}
           fontWeight="600"
-          color={palette.textColor}
+          color={foregroundColor}
           whiteSpace="nowrap"
         >
           {children}
