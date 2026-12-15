@@ -1,4 +1,5 @@
 import { SIZES } from '@design-system';
+import { Moon, Sun } from 'lucide-react';
 import {
   useEffect,
   useRef,
@@ -8,6 +9,7 @@ import {
 } from 'react';
 
 import { SlackChatView } from '@/features/chat/components/SlackChatView';
+import { useThemeStore } from '@/features/theme/themeStore';
 import type { OfficeSend } from '@/pages/office/routeMessage';
 import {
   canCreateServer,
@@ -41,9 +43,17 @@ const STATUS_COLORS: Record<Status, string> = {
   available: 'var(--status-available)',
   meeting: 'var(--status-meeting)',
   busy: 'var(--status-busy)',
-  coffee: '#e07a4b',
-  lunch: '#f39c12',
+  coffee: 'var(--status-break)',
+  lunch: 'var(--status-break)',
   away: 'var(--status-away)',
+};
+
+const serverInitials = (name: string): string => {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0]!.charAt(0)}${parts[1]!.charAt(0)}`.toUpperCase();
+  }
+  return (name.trim().slice(0, 2) || 'EV').toUpperCase();
 };
 
 type Props = {
@@ -53,6 +63,7 @@ type Props = {
   serverIcon?: string | null;
   servers?: WorkspaceServer[];
   activeServerId?: string;
+  unreadByServer?: Record<string, { unread: number; mentions: number }>;
   onSelectServer?: (id: string) => void;
   onReorderServers?: (orderedIds: string[]) => void;
   session: Session;
@@ -60,7 +71,7 @@ type Props = {
   userTiers?: readonly AccountTier[];
   status: Status;
   appearance: Appearance | undefined;
-  /** Tela larga: sidebar encaixa à esquerda do mapa com redimensionamento. */
+  /** Tela larga: rail e painel flutuam descolados sobre o mapa. */
   wide: boolean;
   open: boolean;
   tab: SidebarTab;
@@ -90,7 +101,6 @@ type Props = {
   hasActiveMeeting?: boolean;
   hasUnseenCalendarUpdate?: boolean;
   onOpenCalendar?: () => void;
-  onExit: () => void;
   onNotify: (text: string) => void;
   send: OfficeSend;
 };
@@ -99,19 +109,19 @@ function RailButton({
   icon,
   label,
   active,
-  danger = false,
+  compact = false,
   badge,
   badgeAlert = false,
-  rotated = false,
+  meetingDot = false,
   onClick,
 }: {
   icon: IconName;
   label: string;
   active: boolean;
-  danger?: boolean;
+  compact?: boolean;
   badge?: string;
   badgeAlert?: boolean;
-  rotated?: boolean;
+  meetingDot?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -121,24 +131,18 @@ function RailButton({
         aria-label={label}
         aria-pressed={active}
         onClick={onClick}
-        className={`${styles.railBtn} ${active ? styles.railBtnActive : ''} ${danger ? styles.railBtnDanger : ''}`}
+        className={`${styles.railBtn} ${compact ? styles.railBtnCompact : ''} ${active ? styles.railBtnActive : ''}`}
       >
-        <span
-          className={`${styles.railIconWrap} ${rotated ? styles.railIconRotated : ''}`}
-        >
+        <span className={styles.railIconWrap}>
           <Icon
             name={icon}
-            size={20}
-            color={
-              danger
-                ? 'var(--danger-text)'
-                : active
-                  ? '#ffffff'
-                  : 'var(--text-icon)'
-            }
+            size={compact ? 16 : 19}
+            color={active ? 'var(--text-primary)' : 'currentColor'}
           />
         </span>
-        {badge ? (
+        {meetingDot ? (
+          <span className={styles.badgeMeetingDot} aria-hidden="true" />
+        ) : badge ? (
           <span
             className={`${styles.badge} ${badgeAlert ? styles.badgeAlert : ''}`}
           >
@@ -151,16 +155,18 @@ function RailButton({
 }
 
 /**
- * Sidebar esquerda inspirada no Slack + Discord:
- * - Ícone do servidor abre a aba de canais do servidor;
- * - Botão de mensagens abre exclusivamente as Mensagens diretas (DMs);
- * - Painel expansível e redimensionável com animações fluidas de abertura, recolhimento e 2 colunas.
+ * Shell lateral flutuante estilo Apple iOS 27 Liquid Glass + Gather Town:
+ * - Trilho esquerdo em cápsula flutuante (56px) com servidores, indicador verde no servidor ativo,
+ *   Chat, Pessoas, Calendário, alternador Claro/Escuro e Perfil;
+ * - Clicar novamente no servidor selecionado ou na aba ativa expande/recolhe o painel;
+ * - Painel flutuante concêntrico (340px, raio 26px) deixando >70% do mapa livre.
  */
 export function WorkspaceSidebar({
   serverName,
   serverIcon,
   servers = [],
   activeServerId = 'default',
+  unreadByServer = {},
   onSelectServer,
   onReorderServers,
   session,
@@ -196,11 +202,12 @@ export function WorkspaceSidebar({
   hasActiveMeeting = false,
   hasUnseenCalendarUpdate = false,
   onOpenCalendar,
-  onExit,
   onNotify,
   send,
 }: Props) {
   const { t } = useI18n();
+  const themeMode = useThemeStore((s) => s.mode);
+  const toggleThemeMode = useThemeStore((s) => s.toggleMode);
   const userTiers =
     userTiersProp ??
     effectiveTiersOf(
@@ -216,15 +223,15 @@ export function WorkspaceSidebar({
   const dragging = useRef(false);
 
   const isChatTab = tab === 'channels';
-  const isWideChat = wide && open && isChatTab;
-  const targetWidth = isWideChat ? 'clamp(520px, 46vw, 760px)' : `${width}px`;
+  const targetWidth = `${width}px`;
 
   useEffect(() => {
     const onMove = (event: globalThis.PointerEvent) => {
       if (!dragging.current) return;
+      const offset = SIZES.edgeFloat * 2 + SIZES.railWidth;
       const next = Math.min(
         MAX_WIDTH,
-        Math.max(MIN_WIDTH, event.clientX - SIZES.railWidth),
+        Math.max(MIN_WIDTH, event.clientX - offset),
       );
       setWidth(next);
     };
@@ -264,14 +271,12 @@ export function WorkspaceSidebar({
     id: string;
     name: string;
     icon: string | null;
-    accentColor?: string;
   }> =
     servers.length > 0
       ? servers.map((srv) => ({
           id: srv.id,
           name: srv.name,
           icon: srv.icon ?? null,
-          accentColor: srv.id === 'default' ? undefined : srv.accentColor,
         }))
       : [
           {
@@ -324,18 +329,32 @@ export function WorkspaceSidebar({
 
   const rail = (
     <nav className={styles.rail} aria-label="Servidores e navegação">
-      {/* Topo: servidor (canais e DMs) e pessoas */}
       <div className={styles.railGroup}>
         {railServers.map((srv) => {
           const isSelected = srv.id === activeServerId;
           const srvIcon = isSelected ? (serverIcon ?? srv.icon) : srv.icon;
           const isDragging = dragServerId === srv.id;
           const isDropTarget = dropServerId === srv.id;
+          const otherCounts = !isSelected ? unreadByServer[srv.id] : undefined;
+          const otherMentions = otherCounts?.mentions ?? 0;
+          const otherUnread = otherCounts?.unread ?? 0;
+          const otherBadge =
+            otherMentions > 0
+              ? `@${otherMentions}`
+              : otherUnread > 0
+                ? String(otherUnread)
+                : undefined;
+          const tipLabel = isSelected
+            ? `${srv.name} (ativo — clique para ${open ? 'recolher' : 'expandir'})`
+            : otherBadge
+              ? `${srv.name} (${otherMentions > 0 ? `${otherMentions} menções` : `${otherUnread} não lidas`})`
+              : srv.name;
           return (
-            <Tip key={srv.id} label={srv.name} placement="right">
+            <Tip key={srv.id} label={tipLabel} placement="right">
               <button
                 type="button"
                 aria-label={`Servidor ${srv.name}`}
+                aria-current={isSelected ? 'page' : undefined}
                 aria-pressed={isSelected}
                 draggable={canReorderServers}
                 onDragStart={(e) => handleServerDragStart(e, srv.id)}
@@ -349,22 +368,17 @@ export function WorkspaceSidebar({
                   setDropServerId(null);
                 }}
                 className={`${styles.serverBadge} ${isSelected ? styles.serverBadgeOpen : ''} ${isDragging ? styles.serverBadgeDragging : ''} ${isDropTarget ? styles.serverBadgeDropTarget : ''}`}
-                style={
-                  srvIcon || !srv.accentColor
-                    ? undefined
-                    : { background: srv.accentColor }
-                }
                 onClick={() => {
-                  if (!isSelected || srv.id !== 'default') {
-                    onSelectServer?.(srv.id);
+                  if (isSelected) {
+                    onToggleOpen();
+                    return;
                   }
-                  onSelectTab('channels');
+                  onSelectServer?.(srv.id);
+                  if (!open || tab !== 'channels') {
+                    onSelectTab('channels');
+                  }
                 }}
               >
-                <span
-                  className={`${styles.serverPill} ${isSelected ? styles.serverPillActive : ''}`}
-                  aria-hidden="true"
-                />
                 {srvIcon ? (
                   <img
                     src={srvIcon}
@@ -373,7 +387,7 @@ export function WorkspaceSidebar({
                   />
                 ) : (
                   <span className={styles.serverLetter}>
-                    {srv.name.charAt(0).toUpperCase()}
+                    {serverInitials(srv.name)}
                   </span>
                 )}
                 {isSelected && serverBadge ? (
@@ -381,6 +395,13 @@ export function WorkspaceSidebar({
                     className={`${styles.badge} ${totalMentions > 0 ? styles.badgeAlert : ''}`}
                   >
                     {serverBadge}
+                  </span>
+                ) : !isSelected && otherBadge ? (
+                  <span
+                    className={`${styles.badge} ${styles.badgeAlert}`}
+                    aria-label={`${otherUnread} mensagens não lidas em ${srv.name}`}
+                  >
+                    {otherBadge}
                   </span>
                 ) : null}
               </button>
@@ -408,17 +429,26 @@ export function WorkspaceSidebar({
               }
             }}
           >
-            <Icon name="plus" size={16} color="var(--accent-link)" />
+            <Icon name="plus" size={16} color="currentColor" />
           </button>
         </Tip>
 
         <div className={styles.railDivider} />
 
         <RailButton
+          icon="chat"
+          label="Chat e canais"
+          active={open && tab === 'channels'}
+          badge={!open ? serverBadge : undefined}
+          badgeAlert={totalMentions > 0}
+          onClick={() => onSelectTab('channels')}
+        />
+        <RailButton
           icon="people"
           label={`Pessoas (${online} online)`}
           active={open && tab === 'people'}
           badge={online > 0 ? String(online) : undefined}
+          badgeAlert={open && tab === 'people'}
           onClick={() => onSelectTab('people')}
         />
         {onOpenCalendar ? (
@@ -432,10 +462,7 @@ export function WorkspaceSidebar({
                   : 'Calendário de reuniões'
             }
             active={calendarOpen}
-            badge={
-              hasActiveMeeting || hasUnseenCalendarUpdate ? '●' : undefined
-            }
-            badgeAlert={hasActiveMeeting || hasUnseenCalendarUpdate}
+            meetingDot={hasActiveMeeting || hasUnseenCalendarUpdate}
             onClick={onOpenCalendar}
           />
         ) : null}
@@ -449,8 +476,33 @@ export function WorkspaceSidebar({
         ) : null}
       </div>
 
-      {/* Rodapé: perfil com avatar, recolher barra e sair */}
       <div className={styles.railGroup}>
+        <Tip
+          label={
+            themeMode === 'dark'
+              ? 'Alternar para modo claro'
+              : 'Alternar para modo escuro'
+          }
+          placement="right"
+        >
+          <button
+            type="button"
+            aria-label={
+              themeMode === 'dark'
+                ? 'Alternar para modo claro'
+                : 'Alternar para modo escuro'
+            }
+            onClick={toggleThemeMode}
+            className={`${styles.railBtn} ${styles.railBtnCompact}`}
+          >
+            {themeMode === 'dark' ? (
+              <Sun size={16} strokeWidth={1.5} aria-hidden={true} />
+            ) : (
+              <Moon size={16} strokeWidth={1.5} aria-hidden={true} />
+            )}
+          </button>
+        </Tip>
+
         <Tip label="Perfil e conta" placement="right">
           <button
             type="button"
@@ -466,23 +518,6 @@ export function WorkspaceSidebar({
             />
           </button>
         </Tip>
-
-        <div className={styles.railDivider} />
-
-        <RailButton
-          icon="chevronRight"
-          label={open ? 'Recolher barra lateral' : 'Expandir barra lateral'}
-          active={false}
-          rotated={open}
-          onClick={onToggleOpen}
-        />
-        <RailButton
-          icon="exit"
-          label="Sair"
-          active={false}
-          danger
-          onClick={onExit}
-        />
       </div>
     </nav>
   );
@@ -504,6 +539,9 @@ export function WorkspaceSidebar({
         <header className={styles.header}>
           <div className={styles.headerTitle}>
             <span className={styles.workspaceName}>{headerLabel}</span>
+            {tab === 'people' ? (
+              <span className={styles.onlinePill}>{online} online</span>
+            ) : null}
           </div>
           <div className={styles.headerActions}>
             {canConfigureServer && tab === 'channels' ? (
@@ -514,22 +552,20 @@ export function WorkspaceSidebar({
                   aria-label={t('sidebar.serverSettings')}
                   onClick={onOpenServerSettings}
                 >
-                  <Icon name="settings" size={16} color="var(--text-icon)" />
+                  <Icon name="settings" size={16} color="currentColor" />
                 </button>
               </Tip>
             ) : null}
-            {!wide ? (
-              <Tip label="Fechar painel" placement="bottom-end">
-                <button
-                  type="button"
-                  className={styles.headerBtn}
-                  aria-label="Fechar painel"
-                  onClick={onClose}
-                >
-                  <Icon name="chevronLeft" size={17} color="var(--text-icon)" />
-                </button>
-              </Tip>
-            ) : null}
+            <Tip label="Recolher painel" placement="bottom-end">
+              <button
+                type="button"
+                className={styles.headerBtn}
+                aria-label="Fechar painel"
+                onClick={onClose}
+              >
+                <Icon name="chevronLeft" size={16} color="currentColor" />
+              </button>
+            </Tip>
           </div>
         </header>
 
@@ -538,7 +574,7 @@ export function WorkspaceSidebar({
             <SlackChatView
               send={send}
               section="all"
-              expanded={isWideChat}
+              expanded={false}
               userTier={userTiers[0] ?? 'tester'}
               userTiers={userTiers}
               token={session.token}
@@ -563,7 +599,7 @@ export function WorkspaceSidebar({
         </div>
       </div>
 
-      {wide && open && !isWideChat ? (
+      {wide && open ? (
         <div
           role="separator"
           aria-orientation="vertical"

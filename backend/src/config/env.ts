@@ -37,6 +37,8 @@ export type AppConfig = {
   access: AccountAccess;
   /** Postgres: contas, canais, chat e mesas. Sem ele, tudo fica em memória. */
   databaseUrl: string | undefined;
+  /** Diretório de armazenamento de anexos deduplicados do chat (opcional). */
+  uploadDir: string | undefined;
   /** Redis/Valkey: limites compartilhados, revogações e várias instâncias. Opcional. */
   redisUrl: string | undefined;
   /** LiveKit (voz e vídeo). Sem ele, o escritório funciona sem chamadas. */
@@ -127,6 +129,7 @@ export const loadConfig = (
     adminEmails: list(env.ADMIN_EMAILS).map(normalizeEmail),
     access,
     databaseUrl: env.DATABASE_URL || undefined,
+    uploadDir: env.UPLOAD_DIR?.trim() || undefined,
     redisUrl: env.REDIS_URL || undefined,
     media:
       env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET

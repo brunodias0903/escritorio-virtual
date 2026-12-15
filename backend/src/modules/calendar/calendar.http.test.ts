@@ -252,4 +252,64 @@ describe('handleCalendarRoutes', () => {
     });
     expect(notFound?.status).toBe(404);
   });
+
+  it('cobre rota POST /api/calendar/events/:id/rsvp com sucesso, 400 e 405', async () => {
+    const { auth, calendar, token } = await setup(false);
+    const brunoReg = await auth.register(
+      {
+        email: 'bruno@empresa.com',
+        fullName: 'Bruno Dias',
+        nickname: 'bruno',
+        role: 'Dev',
+        password: 'Password123!',
+        acceptedTerms: true,
+      },
+      '127.0.0.1',
+    );
+    if (!brunoReg.ok) throw new Error('register bruno failed');
+    const anaAuth = `Bearer ${token}`;
+    const brunoAuth = `Bearer ${brunoReg.value.token}`;
+
+    const created = await handleCalendarRoutes(auth, calendar, {
+      method: 'POST',
+      path: '/api/calendar/events',
+      authorization: anaAuth,
+      body: {
+        title: 'Daily',
+        startsAt: 10_000_000,
+        endsAt: 11_800_000,
+        attendees: ['bruno@empresa.com'],
+      },
+      ip: '127.0.0.1',
+    });
+    expect(created?.status).toBe(201);
+    const eventId = (created?.body as { event: { id: string } }).event.id;
+
+    const wrongMethod = await handleCalendarRoutes(auth, calendar, {
+      method: 'GET',
+      path: `/api/calendar/events/${eventId}/rsvp`,
+      authorization: brunoAuth,
+      body: undefined,
+      ip: '127.0.0.1',
+    });
+    expect(wrongMethod?.status).toBe(405);
+
+    const invalidBody = await handleCalendarRoutes(auth, calendar, {
+      method: 'POST',
+      path: `/api/calendar/events/${eventId}/rsvp`,
+      authorization: brunoAuth,
+      body: { status: 'invalido' },
+      ip: '127.0.0.1',
+    });
+    expect(invalidBody?.status).toBe(400);
+
+    const accepted = await handleCalendarRoutes(auth, calendar, {
+      method: 'POST',
+      path: `/api/calendar/events/${eventId}/rsvp`,
+      authorization: brunoAuth,
+      body: { status: 'accepted' },
+      ip: '127.0.0.1',
+    });
+    expect(accepted?.status).toBe(200);
+  });
 });

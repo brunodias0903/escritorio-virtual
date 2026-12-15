@@ -39,6 +39,8 @@ type Props = {
   onHoverArea?: (areaId: string | null) => void;
   /** Avisa qual sala/mesa reservada foi tocada em telas touch para alternar o balão. */
   onTapArea?: (areaId: string) => void;
+  /** Prefixo único para IDs de `<pattern>` quando o mapa é renderizado em miniaturas. */
+  idPrefix?: string;
 };
 
 const INK = '#1e191d';
@@ -52,16 +54,20 @@ export function MapLayer({
   onTapDesk,
   onHoverArea,
   onTapArea,
+  idPrefix = '',
 }: Props) {
   const map = resolveMap(mapId, Object.values(desks));
   const walls = wallTiles(map);
+  const woodId = `${idPrefix}wood`;
+  const carpetId = `${idPrefix}carpet`;
+  const rugId = `${idPrefix}rug`;
 
   return (
     <g>
       <defs>
         {/* Carpete Corporativo Modular Cinza-Grafite Quente (Andar 1 / Recepção — humano e aconchegante, sem aspecto hospitalar) */}
         <pattern
-          id="wood"
+          id={woodId}
           width={TILE}
           height={TILE}
           patternUnits="userSpaceOnUse"
@@ -79,7 +85,7 @@ export function MapLayer({
 
         {/* Carpete Corporativo Modular Azul-Ardósia (Andar 2 — Placas alternadas) */}
         <pattern
-          id="carpet"
+          id={carpetId}
           width={TILE}
           height={TILE}
           patternUnits="userSpaceOnUse"
@@ -94,7 +100,12 @@ export function MapLayer({
         </pattern>
 
         {/* Tapete Corporativo Verde-Sálvia para Salas de Reunião */}
-        <pattern id="rug" width={16} height={16} patternUnits="userSpaceOnUse">
+        <pattern
+          id={rugId}
+          width={16}
+          height={16}
+          patternUnits="userSpaceOnUse"
+        >
           <rect width={16} height={16} fill="#59804b" />
           <rect x={0} y={0} width={8} height={8} fill="#628a53" />
           <rect x={8} y={8} width={8} height={8} fill="#628a53" />
@@ -104,7 +115,7 @@ export function MapLayer({
       <rect
         width={map.width}
         height={map.height}
-        fill={map.floor === 'wood' ? 'url(#wood)' : 'url(#carpet)'}
+        fill={map.floor === 'wood' ? `url(#${woodId})` : `url(#${carpetId})`}
       />
 
       {map.rugs.map((rug) => (
@@ -153,6 +164,7 @@ export function MapLayer({
             locked={info?.config.locked ?? false}
             ownerKind={ownerKind}
             reserved={reservedAreas[area.id]}
+            rugId={rugId}
           />
         );
       })}
@@ -538,11 +550,13 @@ function AreaFloor({
   locked,
   ownerKind = 'free',
   reserved,
+  rugId = 'rug',
 }: {
   area: Area;
   locked: boolean;
   ownerKind?: 'free' | 'mine' | 'other';
   reserved?: ReservedAreaState;
+  rugId?: string;
 }) {
   if (area.desk) {
     const color =
@@ -603,7 +617,7 @@ function AreaFloor({
         y={area.y}
         width={area.w}
         height={area.h}
-        fill="url(#rug)"
+        fill={`url(#${rugId})`}
       />
       <rect
         x={area.x + 2}

@@ -5,6 +5,7 @@ import {
   FONT_WEIGHTS,
   LETTER_SPACINGS,
   LINE_HEIGHTS,
+  MONOCHROME_THEME_COLORS,
   MOTION,
   RADII,
   SIZES,
@@ -21,10 +22,11 @@ import {
 import { describe, expect, it } from 'vitest';
 
 describe('Design System (@voffice/design-system)', () => {
-  it('define DM Sans como fonte padrão e expõe escala tipográfica completa', () => {
-    expect(FONT_FAMILIES.sans).toContain('DM Sans');
-    expect(FONT_FAMILIES.display).toContain('DM Sans');
-    expect(FONT_FAMILIES.nativeSans).toBe('DMSans');
+  it('define Instrument Sans, Plus Jakarta Sans e Source Code Pro na escala tipográfica', () => {
+    expect(FONT_FAMILIES.sans).toContain('Instrument Sans');
+    expect(FONT_FAMILIES.display).toContain('Plus Jakarta Sans');
+    expect(FONT_FAMILIES.mono).toContain('Source Code Pro');
+    expect(FONT_FAMILIES.nativeSans).toBe('InstrumentSans');
 
     expect(TYPOGRAPHY.sizes).toEqual(FONT_SIZES);
     expect(TYPOGRAPHY.weights).toEqual(FONT_WEIGHTS);
@@ -39,96 +41,113 @@ describe('Design System (@voffice/design-system)', () => {
     expect(TEXT_STYLES.overline.textTransform).toBe('uppercase');
   });
 
-  it('expõe tokens de movimento, elevação, raios, espaçamento e dimensões', () => {
+  it('expõe tokens de movimento, raios concêntricos Liquid Glass, blur, espaçamento e dimensões', () => {
     expect(MOTION.durations.smooth).toBeGreaterThan(MOTION.durations.fast);
     expect(MOTION.easings.emphasized).toContain('cubic-bezier');
-    expect(RADII['3xl']).toBe(20);
-    expect(BLUR.md).toBe(12);
-    expect(SIZES.railWidth).toBe(60);
+    expect(RADII.popover).toBe(22);
+    expect(RADII.panel).toBe(26);
+    expect(RADII.sheet).toBe(28);
+    expect(RADII.mobileSheet).toBe(32);
+    expect(RADII.pill).toBe(9999);
+    expect(BLUR.lg).toBe(28);
+    expect(BLUR.xl).toBe(32);
+    expect(SIZES.edgeFloat).toBe(16);
+    expect(SIZES.railWidth).toBe(56);
+    expect(SIZES.sidebarDefault).toBe(340);
     expect(SPACING[4]).toBe(16);
     expect(Z_INDEX.modal).toBeGreaterThan(Z_INDEX.panelOverlay);
   });
 
-  it('resolve tokens completos para todos os presets e para tema customizado', () => {
+  it('resolve tokens monocromáticos Liquid Glass para qualquer preset legado nos modos dark e light', () => {
     for (const preset of THEME_PRESETS) {
-      const tokens = resolveThemeTokens(preset.id, preset.colors, false);
-      expect(tokens.typography.families.sans).toContain('DM Sans');
-      expect(tokens.motion.durations.smooth).toBe(MOTION.durations.smooth);
-      expect(tokens.shadows.xl).toContain('rgba');
-      expect(tokens.shadows.focus).toContain('0 0 0 3px');
-      expect(tokens.bg.surfaceGlass).toContain('rgba');
-      expect(tokens.feedback.dangerBg).toContain('rgba');
-    }
-
-    const base = findPreset('default');
-    const custom = resolveThemeTokens(
-      'default',
-      { ...base.colors, accent: '#ff5500' },
-      true,
-    );
-    expect(custom.accent.main).toBe('#ff5500');
-    expect(custom.gradient.server).toContain('#ff5500');
-  });
-
-  it('garante contraste WCAG AA (>= 4.5:1) em todos os presets nos modos claro e escuro', () => {
-    for (const preset of THEME_PRESETS) {
-      for (const mode of ['light', 'dark'] as const) {
+      for (const mode of ['dark', 'light'] as const) {
         const tokens = resolveThemeTokens(
           preset.id,
           preset.colors,
           false,
           mode,
         );
-        expect(
-          contrastRatio(tokens.text.primary, tokens.bg.surface),
-        ).toBeGreaterThanOrEqual(4.5);
-        expect(
-          contrastRatio(tokens.text.primary, tokens.bg.control),
-        ).toBeGreaterThanOrEqual(4.5);
-        expect(
-          contrastRatio(tokens.text.primary, tokens.bg.input),
-        ).toBeGreaterThanOrEqual(4.5);
-        expect(
-          contrastRatio(tokens.text.muted, tokens.bg.surfaceElevated),
-        ).toBeGreaterThanOrEqual(4.5);
-
-        if (mode === 'light') {
-          expect(
-            contrastRatio('#ffffff', tokens.accent.main),
-          ).toBeGreaterThanOrEqual(4.5);
-          expect(
-            contrastRatio(tokens.accent.link, tokens.bg.surfaceElevated),
-          ).toBeGreaterThanOrEqual(4.5);
-        }
+        expect(tokens.mode).toBe(mode);
+        expect(tokens.typography.families.sans).toContain('Instrument Sans');
+        expect(tokens.typography.families.display).toContain(
+          'Plus Jakarta Sans',
+        );
+        expect(tokens.motion.durations.smooth).toBe(MOTION.durations.smooth);
+        expect(tokens.glass.bg).toContain('rgba');
+        expect(tokens.glass.blur).toContain('blur(');
+        expect(tokens.glass.specular).toContain('inset');
+        expect(tokens.shadows.xl).toContain('rgba');
+        expect(tokens.shadows.focus).toContain('0 0 0 3px');
+        expect(tokens.feedback.dangerBg.length).toBeGreaterThan(0);
+        expect(tokens.accent.main).toBe(MONOCHROME_THEME_COLORS[mode].accent);
       }
     }
   });
 
-  it('aplica variáveis CSS de cores, tipografia, movimento e sombras em :root', () => {
+  it('garante contraste WCAG AA (>= 4.5:1) nos modos claro e escuro', () => {
+    const base = findPreset('monochrome');
+    for (const mode of ['light', 'dark'] as const) {
+      const tokens = resolveThemeTokens('monochrome', base.colors, false, mode);
+      expect(
+        contrastRatio(tokens.text.primary, tokens.bg.surface),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(tokens.text.primary, tokens.bg.control),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(tokens.text.primary, tokens.bg.input),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(tokens.text.muted, tokens.bg.surfaceElevated),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(tokens.accent.onPrimary, tokens.accent.main),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(tokens.accent.link, tokens.bg.surfaceElevated),
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('aplica variáveis CSS Liquid Glass, cores monocromáticas, tipografia e dataset.theme em :root', () => {
     const applied: Record<string, string> = {};
+    const dataset: Record<string, string> = {};
     const prevDocument = globalThis.document;
     globalThis.document = {
       documentElement: {
+        dataset,
         style: {
           setProperty: (name: string, value: string) => {
             applied[name] = value;
           },
         },
       },
+      querySelector: () => null,
     } as unknown as Document;
 
     try {
-      const preset = findPreset('default');
-      const tokens = resolveThemeTokens('default', preset.colors, false);
+      const tokens = resolveThemeTokens(
+        'monochrome',
+        MONOCHROME_THEME_COLORS.dark,
+        false,
+        'dark',
+      );
       applyThemeCssVariables(tokens);
 
-      expect(applied['--font-sans']).toContain('DM Sans');
+      expect(dataset.theme).toBe('dark');
+      expect(applied['--font-sans']).toContain('Instrument Sans');
+      expect(applied['--font-display']).toContain('Plus Jakarta Sans');
+      expect(applied['--font-mono']).toContain('Source Code Pro');
       expect(applied['--text-md']).toBe('14px');
-      expect(applied['--motion-smooth']).toBe('280ms');
+      expect(applied['--motion-smooth']).toBe(`${MOTION.durations.smooth}ms`);
       expect(applied['--ease-emphasized']).toBe(MOTION.easings.emphasized);
-      expect(applied['--shadow-xl']).toBe(tokens.shadows.xl);
-      expect(applied['--radius-3xl']).toBe('20px');
-      expect(applied['--blur-md']).toBe('12px');
+      expect(applied['--glass-bg']).toBe(tokens.glass.bg);
+      expect(applied['--glass-blur']).toBe(tokens.glass.blur);
+      expect(applied['--on-primary']).toBe(tokens.accent.onPrimary);
+      expect(applied['--radius-panel']).toBe('26px');
+      expect(applied['--radius-sheet']).toBe('28px');
+      expect(applied['--edge-float']).toBe('16px');
+      expect(applied['--rail-width']).toBe('56px');
     } finally {
       globalThis.document = prevDocument;
     }

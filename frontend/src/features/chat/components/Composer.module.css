@@ -1,49 +1,79 @@
 .wrapper {
   position: relative;
   flex-shrink: 0;
+  padding: 8px;
+  padding-top: 4px;
+}
+
+.wrapperDrag .composerCard {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-glow);
+}
+
+.dropHint {
+  margin-bottom: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background-color: var(--accent-mention-bg);
+  border: 1px dashed var(--accent);
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-align: center;
+}
+
+.hiddenFileInput {
+  display: none;
 }
 
 .mentions {
   position: absolute;
-  left: 10px;
-  right: 10px;
+  left: 8px;
+  right: 8px;
   bottom: 100%;
-  margin-bottom: 4px;
-  max-height: 300px;
+  margin-bottom: 6px;
+  max-height: 260px;
   display: flex;
   flex-direction: column;
-  padding: 6px 0;
-  border-radius: var(--radius-lg);
-  background-color: var(--bg-surface-elevated);
-  border: 1px solid var(--border-accent);
-  box-shadow: var(--shadow-lg), var(--shadow-inner);
+  padding: 6px;
+  border-radius: var(--radius-popover);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-specular), var(--glass-shadow);
   z-index: var(--z-popup);
   animation: dsPopoverIn var(--motion-normal) var(--ease-emphasized);
 }
 
 .mentionsTitle {
-  color: var(--text-placeholder);
-  font-size: 11px;
-  font-weight: 700;
-  padding: 0 12px 4px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--font-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 4px 10px 6px;
 }
 
 .mentionsList {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
+  gap: 2px;
 }
 
 .mention {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 12px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
   text-align: left;
+  transition: background-color var(--motion-fast) var(--ease-standard);
 }
 
 .mention:hover {
-  background-color: rgba(255, 255, 255, 0.06);
+  background-color: var(--bg-hover-overlay);
 }
 
 .avatarWrap {
@@ -70,8 +100,8 @@
 
 .mentionName {
   color: var(--text-primary);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--text-base);
+  font-weight: var(--font-semibold);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -79,38 +109,253 @@
 
 .mentionDetail {
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.composer {
+/* --- Popover de Código / Enquete acima do composer --- */
+.toolPopover {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 100%;
+  margin-bottom: 6px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--glass-bg-sheet);
+  backdrop-filter: var(--glass-blur-sheet);
+  -webkit-backdrop-filter: var(--glass-blur-sheet);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-specular), var(--glass-shadow-sheet);
   display: flex;
+  flex-direction: column;
   gap: 8px;
-  padding: 10px;
-  border-top: 1px solid var(--border-subtle);
+  z-index: calc(var(--z-popup) + 2);
 }
 
-.input {
+.toolPopoverHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.toolPopoverTitle {
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.toolCloseBtn {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.codeMetaRow {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.toolSelect,
+.toolInput,
+.codeTextarea {
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 13px;
+  padding: 7px 10px;
+}
+
+.toolSelect {
+  min-width: 115px;
+}
+
+.toolInput {
   flex: 1;
   min-width: 0;
-  padding: 10px 12px;
+}
+
+.codeTextarea {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.45;
+  resize: vertical;
+  min-height: 96px;
+}
+
+.pollOptsEditor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pollOptRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.addOptBtn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface-subtle);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background-color: var(--bg-input);
   color: var(--text-primary);
-  font-size: 16px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pollCheckRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.toolFooter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.toolCancelBtn {
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.toolPrimaryBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent);
+  color: var(--on-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* --- Anexos aguardando envio --- */
+.pendingStrip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.pendingChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 11.5px;
+}
+
+.pendingName {
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.pendingSize {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.pendingRemove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.pendingRemove:hover {
+  color: var(--danger-text);
+}
+
+.spin {
+  animation: spinAnim 0.9s linear infinite;
+}
+
+@keyframes spinAnim {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* --- Composer principal multilinha + toolbar --- */
+.composerCard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 8px 6px 12px;
+  border-radius: 18px;
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
   transition:
     border-color var(--motion-fast) var(--ease-standard),
-    background-color var(--motion-fast) var(--ease-standard),
     box-shadow var(--motion-fast) var(--ease-standard);
 }
 
-.input:focus {
-  background-color: var(--bg-input-hover);
+.composerCard:focus-within {
   border-color: var(--accent);
   box-shadow: var(--shadow-focus);
+}
+
+.input {
+  width: 100%;
+  min-width: 0;
+  padding: 2px 4px 2px 0;
+  border: none;
+  background-color: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: var(--text-base);
+  line-height: 1.4;
+  resize: none;
+  max-height: 110px;
+}
+
+.input:focus {
   outline: none;
 }
 
@@ -118,22 +363,158 @@
   color: var(--text-placeholder);
 }
 
-.send {
-  padding: 0 15px;
-  border-radius: var(--radius-md);
-  background-color: var(--accent);
-  color: var(--text-primary);
-  font-weight: var(--font-semibold);
-  font-size: var(--text-base);
+.toolbarRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.toolBtns {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.toolBtn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-icon);
+  background: transparent;
+  cursor: pointer;
   transition:
     background-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard);
+}
+
+.toolBtn:hover:not(:disabled) {
+  background-color: var(--bg-hover-overlay);
+  color: var(--text-primary);
+}
+
+.toolBtnActive {
+  background-color: var(--bg-surface-subtle);
+  color: var(--text-primary);
+}
+
+.send {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  background-color: var(--accent);
+  color: var(--on-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition:
+    opacity var(--motion-fast) var(--ease-standard),
     transform var(--motion-instant) var(--ease-standard);
 }
 
-.send:hover {
-  background-color: var(--accent-hover);
+.send:hover:not(:disabled) {
+  opacity: 0.9;
 }
 
-.send:active {
-  transform: scale(0.96);
+.send:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.sendDisabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+/* --- Barra de gravação de áudio estilo WhatsApp/Slack --- */
+.recordingBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 12px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--danger-border);
+}
+
+.recDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background-color: #ef4444;
+  flex-shrink: 0;
+  animation: recPulse 1s ease-in-out infinite;
+}
+
+@keyframes recPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.recTimer {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  min-width: 34px;
+}
+
+.recWave {
+  flex: 1;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.recWaveBar {
+  flex: 1;
+  min-width: 2px;
+  border-radius: 999px;
+  background-color: #ef4444;
+  opacity: 0.85;
+}
+
+.recCancelBtn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--danger-bg);
+  color: var(--danger-text);
+  cursor: pointer;
+}
+
+.recSendBtn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--accent);
+  color: var(--on-primary);
+  cursor: pointer;
+}
+
+@media (max-width: 700px) {
+  .input,
+  .toolInput,
+  .toolSelect,
+  .codeTextarea {
+    font-size: 16px;
+  }
 }

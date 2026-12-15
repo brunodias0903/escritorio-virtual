@@ -56,7 +56,7 @@ export function EmailPrefsPrompt({ token, onDone }: Props) {
               justifyContent="center"
               flexShrink={0}
             >
-              <Bell size={16} color="#ffffff" aria-hidden={true} />
+              <Bell size={16} color="var(--on-primary)" aria-hidden={true} />
             </YStack>
             <YStack flex={1} gap="$0.5" alignItems="flex-start">
               <Text

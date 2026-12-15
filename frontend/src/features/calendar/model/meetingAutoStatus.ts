@@ -41,10 +41,13 @@ export const findActiveMeetingKey = (
   for (const event of events) {
     if (event.status !== 'active') continue;
     if (event.startsAt > now || event.endsAt <= now) continue;
-    const isParticipant =
-      normalizeEmail(event.organizerEmail) === me ||
-      event.attendees.some((email) => normalizeEmail(email) === me);
-    if (isParticipant) activeIds.push(`sys:${event.id}`);
+    const isOrganizer = normalizeEmail(event.organizerEmail) === me;
+    const isAttendee = event.attendees.some(
+      (email) => normalizeEmail(email) === me,
+    );
+    if (!isOrganizer && !isAttendee) continue;
+    if (!isOrganizer && event.attendeeStatuses?.[me] === 'declined') continue;
+    activeIds.push(`sys:${event.id}`);
   }
 
   for (const gEvent of googleEvents) {

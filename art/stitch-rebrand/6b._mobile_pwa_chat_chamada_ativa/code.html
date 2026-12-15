@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="pt-BR" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Escritório Virtual — Mobile Chat + Chamada Ativa</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config">
+      /** @type {import('tailwindcss').Config} */
+      globalThis.tailwind = globalThis.tailwind || {};
+      globalThis.tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              'status-online': '#10B981',
+              'status-busy': '#EF4444',
+              'status-break': '#F59E0B',
+              'status-meeting': '#8B5CF6',
+              'light-canvas': '#F4F5F7',
+              'light-surface': '#FFFFFF',
+              'light-surface-elevated': '#F8FAFC',
+              'light-surface-subtle': '#E2E8F0',
+              'light-primary': '#111318',
+              'light-on-primary': '#FFFFFF',
+              'light-on-surface': '#0F172A',
+              'light-on-surface-muted': '#64748B',
+              'light-outline': '#CBD5E1',
+              'light-danger-surface': '#FEE2E2',
+              'light-on-danger': '#B91C1C',
+              'dark-canvas': '#090A0D',
+              'dark-surface': '#111318',
+              'dark-surface-elevated': '#181A20',
+              'dark-surface-subtle': '#22252E',
+              'dark-primary': '#FFFFFF',
+              'dark-on-primary': '#0B0C10',
+              'dark-on-surface': '#F4F4F5',
+              'dark-on-surface-muted': '#A1A1AA',
+              'dark-outline': '#2E323D',
+              'dark-danger-surface': '#3B181C',
+              'dark-on-danger': '#FCA5A5',
+            },
+            borderRadius: {
+              sm: '8px',
+              DEFAULT: '12px',
+              md: '16px',
+              popover: '22px',
+              panel: '26px',
+              sheet: '28px',
+              'mobile-sheet': '32px',
+              full: '9999px',
+            },
+            spacing: {
+              'gutter-xs': '4px',
+              'gutter-sm': '8px',
+              'gutter-md': '16px',
+              'gutter-lg': '24px',
+              'gutter-xl': '32px',
+              'edge-float': '16px',
+              'rail-width': '56px',
+              'panel-width': '340px',
+            },
+            fontFamily: {
+              display: ['"Plus Jakarta Sans"', 'sans-serif'],
+              headline: ['"Plus Jakarta Sans"', 'sans-serif'],
+              title: ['"Plus Jakarta Sans"', 'sans-serif'],
+              body: ['"Instrument Sans"', 'sans-serif'],
+              label: ['"Instrument Sans"', 'sans-serif'],
+              mono: ['"Source Code Pro"', 'monospace'],
+            },
+            fontSize: {
+              'display-lg': [
+                '40px',
+                {
+                  lineHeight: '46px',
+                  letterSpacing: '-0.75px',
+                  fontWeight: '700',
+                },
+              ],
+              'display-lg-mobile': [
+                '28px',
+                {
+                  lineHeight: '34px',
+                  letterSpacing: '-0.5px',
+                  fontWeight: '700',
+                },
+              ],
+              'headline-lg': [
+                '24px',
+                {
+                  lineHeight: '30px',
+                  letterSpacing: '-0.4px',
+                  fontWeight: '600',
+                },
+              ],
+              'headline-md': [
+                '18px',
+                {
+                  lineHeight: '24px',
+                  letterSpacing: '-0.2px',
+                  fontWeight: '600',
+                },
+              ],
+              'title-sm': [
+                '15px',
+                {
+                  lineHeight: '20px',
+                  letterSpacing: '-0.1px',
+                  fontWeight: '600',
+                },
+              ],
+              'body-md': [
+                '14px',
+                { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' },
+              ],
+              'body-sm': [
+                '13px',
+                { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' },
+              ],
+              'label-lg': [
+                '13px',
+                { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' },
+              ],
+              'label-sm': [
+                '11px',
+                {
+                  lineHeight: '14px',
+                  letterSpacing: '0.2px',
+                  fontWeight: '500',
+                },
+              ],
+              'mono-sm': [
+                '11px',
+                { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' },
+              ],
+            },
+            transitionDuration: {
+              'state-change': '120ms',
+              'surface-enter': '240ms',
+              'surface-exit': '160ms',
+            },
+            transitionDelay: {
+              'state-change': '0ms',
+              'surface-enter': '0ms',
+              'surface-exit': '0ms',
+            },
+            transitionTimingFunction: {
+              'state-change': 'ease-out',
+              'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+              'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+            },
+          },
+        },
+      };
+      if (typeof module !== 'undefined')
+        module.exports = globalThis.tailwind.config;
+    </script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;family=Source+Code+Pro:wght@500&amp;display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      .liquid-glass {
+        background: rgba(24, 26, 32, 0.74);
+        backdrop-filter: blur(28px) saturate(140%);
+        -webkit-backdrop-filter: blur(28px) saturate(140%);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.22),
+          0 16px 36px -10px rgba(0, 0, 0, 0.55);
+      }
+    </style>
+  </head>
+  <body class="bg-dark-canvas text-dark-on-surface font-body antialiased">
+    <div
+      class="relative min-h-[884px] w-full bg-dark-canvas flex flex-col justify-between p-gutter-md gap-gutter-sm"
+      data-stitch-vh="min-h-[884px]===min-h-screen"
+    >
+      <!-- Top Floating Glass Header + Slim Active Call Strip -->
+      <header class="flex flex-col gap-gutter-sm z-20">
+        <div
+          class="flex items-center justify-between px-gutter-md py-2.5 rounded-full liquid-glass"
+        >
+          <h1
+            data-design-text-token="title-sm"
+            class="font-title text-title-sm text-dark-on-surface"
+          >
+            Chat · Escritório Principal
+          </h1>
+          <button
+            type="button"
+            aria-label="Nova conversa"
+            class="w-7 h-7 rounded-full bg-dark-surface-subtle border border-dark-outline text-dark-on-surface flex items-center justify-center"
+          >
+            <svg
+              class="w-4 h-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M5 12h14M12 5v14"></path>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Slim Liquid Glass Active Call Strip -->
+        <div
+          class="flex items-center justify-between px-gutter-md py-2 rounded-full liquid-glass"
+        >
+          <button
+            type="button"
+            class="flex items-center gap-gutter-sm text-left"
+          >
+            <span class="w-2 h-2 rounded-full bg-status-online shrink-0"></span>
+            <span
+              data-design-text-token="label-sm"
+              class="font-label text-label-sm text-dark-on-surface"
+              >Sala de Reunião 1 · Voltar ao mapa</span
+            >
+          </button>
+          <button
+            type="button"
+            aria-label="Alternar microfone"
+            class="w-7 h-7 rounded-full bg-dark-primary text-dark-on-primary flex items-center justify-center shrink-0"
+          >
+            <svg
+              class="w-3.5 h-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path
+                d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"
+              ></path>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Channel Pills -->
+        <div class="flex items-center gap-gutter-xs overflow-x-auto pb-1">
+          <button
+            type="button"
+            class="px-3 py-1 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm shrink-0"
+          >
+            <span data-design-text-token="label-sm"># geral</span>
+          </button>
+          <button
+            type="button"
+            class="px-3 py-1 rounded-full bg-dark-surface-elevated border border-dark-outline text-dark-on-surface-muted font-label text-label-sm shrink-0"
+          >
+            <span data-design-text-token="label-sm"># produto · 3</span>
+          </button>
+          <button
+            type="button"
+            class="px-3 py-1 rounded-full bg-dark-surface-elevated border border-dark-outline text-dark-on-surface-muted font-label text-label-sm shrink-0"
+          >
+            <span data-design-text-token="label-sm">Mensagens</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Crisp, Calm Chat Feed Surface -->
+      <main
+        class="flex-1 rounded-panel bg-dark-surface border border-dark-outline p-gutter-md flex flex-col justify-end gap-gutter-md overflow-y-auto"
+      >
+        <div class="flex items-start gap-gutter-sm">
+          <img
+            src="https://lh3.googleusercontent.com/aida/ALJJyrD0SUzljwxBfgIErlrh-9WxvazgDacg5_sL9lWRFZITN8A1VOm7o_yyn9q9aRFPa0ltbaqf4M-lVTum2SDo3vE7RGBlTO8qWRi3QsBQXFb8WGupCR0GJxOH1M9XQzd_xI6Sb52T58P-8vi0tC-mJBCMD4nDs_zhsmK6mXk900Im9Cz3slgLv9rmvN1PaFZM3fZyR980vnQ7UzCLEOwMgae9lg0q_yxEHeTmcqBTXtxxRvs-NDO9AbgP"
+            alt="Mariana Silva"
+            class="w-8 h-8 rounded-full object-cover shrink-0"
+          />
+          <div class="flex-1 flex flex-col gap-gutter-xs">
+            <div class="flex items-baseline justify-between">
+              <span
+                data-design-text-token="label-lg"
+                class="font-label text-label-lg text-dark-on-surface"
+                >Mariana Silva</span
+              >
+              <span
+                data-design-text-token="mono-sm"
+                class="font-mono text-mono-sm text-dark-on-surface-muted tabular-nums"
+                >10:14</span
+              >
+            </div>
+            <p
+              data-design-text-token="body-sm"
+              class="font-body text-body-sm text-dark-on-surface/90 text-pretty"
+            >
+              O protótipo da nova navegação já está na Sala 1 para revisão antes
+              da daily.
+            </p>
+            <div class="flex items-center gap-gutter-xs">
+              <span
+                data-design-text-token="mono-sm"
+                class="px-2 py-0.5 rounded-full bg-dark-surface-subtle border border-dark-outline font-mono text-mono-sm tabular-nums"
+                >👍 4</span
+              >
+              <span
+                data-design-text-token="label-sm"
+                class="px-2 py-0.5 rounded-full bg-dark-surface-elevated border border-dark-outline text-dark-on-surface-muted font-label text-label-sm"
+                >2 respostas</span
+              >
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-start gap-gutter-sm">
+          <img
+            src="https://lh3.googleusercontent.com/aida/ALJJyrBl-M4z9oBGnjeNjezKFORu5XOSHwt8v2JypyBwV8E003Do6w0mBBw_rpQ8T0Ydd9YrSL9IP0LO6_4Me1p16NWyVv92zHlBQdshInfCCpqEeLX555JKctcB-NXDSVNr87MmZmlM_mWn6YacIjb6Ug45ObCncBtubvnuEPBg9xjPRAMStWhYqByicpwCXTTrrjtCD1CMBL3Gay9o_vp1WgDMm_fJzG9qwXExwgADys8PgT6I2Y4"
+            alt="Lucas Mendes"
+            class="w-8 h-8 rounded-full object-cover shrink-0"
+          />
+          <div class="flex-1 flex flex-col gap-gutter-xs">
+            <div class="flex items-baseline justify-between">
+              <span
+                data-design-text-token="label-lg"
+                class="font-label text-label-lg text-dark-on-surface"
+                >Lucas Mendes</span
+              >
+              <span
+                data-design-text-token="mono-sm"
+                class="font-mono text-mono-sm text-dark-on-surface-muted tabular-nums"
+                >10:18</span
+              >
+            </div>
+            <p
+              data-design-text-token="body-sm"
+              class="font-body text-body-sm text-dark-on-surface/90 text-pretty"
+            >
+              Entrando agora! Já compartilho as métricas da semana.
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-gutter-xs">
+          <span
+            class="w-1.5 h-1.5 rounded-full bg-dark-on-surface-muted"
+          ></span>
+          <span
+            data-design-text-token="label-sm"
+            class="font-label text-label-sm text-dark-on-surface-muted"
+            >Ana está digitando...</span
+          >
+        </div>
+      </main>
+
+      <!-- Floating Message Composer + Detached 4-Tab Bottom Bar -->
+      <footer class="flex flex-col gap-gutter-sm z-20">
+        <div
+          class="flex items-center gap-gutter-sm px-gutter-md py-2 rounded-full bg-dark-surface-elevated border border-dark-outline"
+        >
+          <input
+            type="text"
+            placeholder="Mensagem em #geral..."
+            aria-label="Mensagem em #geral"
+            class="flex-1 bg-transparent border-0 p-0 text-body-sm text-dark-on-surface placeholder:text-dark-on-surface-muted focus:ring-0"
+          />
+          <button
+            type="button"
+            aria-label="Enviar mensagem"
+            class="w-7 h-7 rounded-full bg-dark-primary text-dark-on-primary flex items-center justify-center shrink-0"
+          >
+            <svg
+              class="w-3.5 h-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M5 12h14"></path>
+              <path d="m12 5 7 7-7 7"></path>
+            </svg>
+          </button>
+        </div>
+
+        <nav
+          aria-label="Navegação inferior"
+          class="grid grid-cols-4 p-1.5 rounded-full liquid-glass gap-gutter-xs"
+        >
+          <button
+            type="button"
+            class="py-2 rounded-full text-dark-on-surface-muted flex items-center justify-center"
+          >
+            <span
+              data-design-text-token="label-sm"
+              class="font-label text-label-sm"
+              >Mapa</span
+            >
+          </button>
+          <button
+            type="button"
+            class="relative py-2 rounded-full bg-dark-primary text-dark-on-primary flex items-center justify-center"
+          >
+            <span
+              data-design-text-token="label-sm"
+              class="font-label text-label-sm"
+              >Chat</span
+            >
+          </button>
+          <button
+            type="button"
+            class="relative py-2 rounded-full text-dark-on-surface-muted flex items-center justify-center"
+          >
+            <span
+              data-design-text-token="label-sm"
+              class="font-label text-label-sm"
+              >Pessoas</span
+            >
+            <span
+              data-design-text-token="mono-sm"
+              class="absolute top-1 right-2 px-1 rounded-full bg-dark-surface-elevated border border-dark-outline text-dark-on-surface font-mono text-mono-sm leading-none tabular-nums"
+              >12</span
+            >
+          </button>
+          <button
+            type="button"
+            class="py-2 rounded-full text-dark-on-surface-muted flex items-center justify-center gap-1.5"
+          >
+            <span class="relative">
+              <img
+                src="https://lh3.googleusercontent.com/aida/ALJJyrDqZKgxbnOS8inq-f6MDmkcdyRJX-FzJWYI3eWOveS7IgCQxcurrdu3esv52xAQXP19KTeKD8Kmi-KiItaWpINYcwzsAcOHxHU7hrjpT-nvHEgPjauC-ke3GzYqkrixaNc_xTnjLJjfNHp3_u5qaZ7OuK-6buGSAq3CrkbNwzTjyUZz0-mh90kT2DgqvjtODsKgcNXFXgjEoIED16loIYA8McQGDNr2-FEUDY-3hbWeUjtCASVM"
+                alt="Conta"
+                class="w-5 h-5 rounded-full object-cover"
+              />
+              <span
+                class="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-status-online ring-1 ring-dark-surface"
+              ></span>
+            </span>
+            <span
+              data-design-text-token="label-sm"
+              class="font-label text-label-sm"
+              >Conta</span
+            >
+          </button>
+        </nav>
+      </footer>
+    </div>
+  </body>
+</html>

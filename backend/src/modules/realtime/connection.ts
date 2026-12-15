@@ -515,6 +515,12 @@ export class Connection {
           message.channel,
           message.text,
           message.threadId,
+          {
+            ...(message.attachmentIds
+              ? { attachmentIds: message.attachmentIds }
+              : {}),
+            ...(message.poll ? { poll: message.poll } : {}),
+          },
         );
         if (!result.ok) {
           // Restrição automática no chat (mute por abuso/ódio): remove a mesa do usuário.
@@ -562,13 +568,21 @@ export class Connection {
           if (!allowed.includes(claims.email)) allowed.push(claims.email);
           recipients = allowed;
         }
-        return cluster.dispatch(id, [
+        await cluster.dispatch(id, [
           {
             to: 'all',
             message: { type: 'chat', message: result.value.message },
             ...(recipients ? { emails: recipients } : {}),
           },
         ]);
+        await this.notifyCrossServerUnread(
+          claims.email,
+          message.channel,
+          result.value.message.at,
+          result.value.emails,
+          result.value.restrictedAccess,
+        );
+        return;
       }
 
       case 'editChat': {
@@ -612,6 +626,93 @@ export class Connection {
           },
           message.channel,
           message.messageId,
+        );
+        if (!result.ok) return send({ type: 'chatError', code: result.error });
+        const recipients = await this.chatRecipients(
+          claims.email,
+          result.value.emails,
+          result.value.restrictedAccess,
+        );
+        return cluster.dispatch(id, [
+          {
+            to: 'all',
+            message: { type: 'chatUpdated', message: result.value.message },
+            ...(recipients ? { emails: recipients } : {}),
+          },
+        ]);
+      }
+
+      case 'reactChat': {
+        const tiers = await this.effectiveTiers(claims);
+        const result = await chat.toggleReaction(
+          {
+            email: claims.email,
+            name: player.name,
+            color: player.color,
+            tier: tiers[0] ?? 'tester',
+            tiers,
+          },
+          message.channel,
+          message.messageId,
+          message.emoji,
+        );
+        if (!result.ok) return send({ type: 'chatError', code: result.error });
+        const recipients = await this.chatRecipients(
+          claims.email,
+          result.value.emails,
+          result.value.restrictedAccess,
+        );
+        return cluster.dispatch(id, [
+          {
+            to: 'all',
+            message: { type: 'chatUpdated', message: result.value.message },
+            ...(recipients ? { emails: recipients } : {}),
+          },
+        ]);
+      }
+
+      case 'votePoll': {
+        const tiers = await this.effectiveTiers(claims);
+        const result = await chat.votePoll(
+          {
+            email: claims.email,
+            name: player.name,
+            color: player.color,
+            tier: tiers[0] ?? 'tester',
+            tiers,
+          },
+          message.channel,
+          message.messageId,
+          message.optionId,
+        );
+        if (!result.ok) return send({ type: 'chatError', code: result.error });
+        const recipients = await this.chatRecipients(
+          claims.email,
+          result.value.emails,
+          result.value.restrictedAccess,
+        );
+        return cluster.dispatch(id, [
+          {
+            to: 'all',
+            message: { type: 'chatUpdated', message: result.value.message },
+            ...(recipients ? { emails: recipients } : {}),
+          },
+        ]);
+      }
+
+      case 'pinChat': {
+        const tiers = await this.effectiveTiers(claims);
+        const result = await chat.setPinned(
+          {
+            email: claims.email,
+            name: player.name,
+            color: player.color,
+            tier: tiers[0] ?? 'tester',
+            tiers,
+          },
+          message.channel,
+          message.messageId,
+          message.pinned,
         );
         if (!result.ok) return send({ type: 'chatError', code: result.error });
         const recipients = await this.chatRecipients(
@@ -839,6 +940,43 @@ export class Connection {
             : { type: 'mediaUnavailable' },
         );
       }
+
+      case 'callReaction': {
+        const playersInMap = office.playersIn(
+          player.map,
+          undefined,
+          this.serverId,
+        );
+        const mapObj = office.mapOf(player.map, this.serverId);
+        const senderZone = callKey(mapObj, player, playersInMap);
+        const recipients = new Set<string>([claims.email]);
+        if (senderZone) {
+          for (const other of playersInMap) {
+            if (!other.email) continue;
+            if (callKey(mapObj, other, playersInMap) === senderZone) {
+              recipients.add(other.email);
+            }
+          }
+        }
+        const reactionMsg = {
+          type: 'callReaction' as const,
+          id: `${id}:${this.now()}:${Math.random().toString(36).slice(2, 7)}`,
+          from: id,
+          author: player.name,
+          emoji: message.emoji,
+          at: this.now(),
+        };
+        await cluster.dispatch(id, [
+          {
+            to: 'all',
+            serverId: this.serverId,
+            map: player.map,
+            emails: [...recipients],
+            message: reactionMsg,
+          },
+        ]);
+        return;
+      }
     }
   }
 
@@ -867,5 +1005,61 @@ export class Connection {
     );
     if (!allowed.includes(senderEmail)) allowed.push(senderEmail);
     return allowed;
+  }
+
+  /**
+   * Avisa usuários online conectados em OUTROS servidores que receberam nova
+   * mensagem neste servidor, atualizando o contador/badge no rail lateral.
+   */
+  private async notifyCrossServerUnread(
+    senderEmail: string,
+    channelId: string,
+    messageAt: number,
+    dmEmails?: string[],
+    restrictedAccess?: Parameters<typeof canViewChannel>[0],
+  ): Promise<void> {
+    const { id, office, cluster, chat } = this.deps;
+    const otherServerEmails = new Set<string>();
+    for (const player of office.players.values()) {
+      if (!player.email || player.email === senderEmail) continue;
+      if (office.serverIdOf(player.id) === this.serverId) continue;
+      if (dmEmails && !dmEmails.includes(player.email)) continue;
+      otherServerEmails.add(player.email);
+    }
+    if (otherServerEmails.size === 0) return;
+
+    await Promise.all(
+      [...otherServerEmails].map(async (email) => {
+        if (this.serverId !== 'default' && this.deps.servers) {
+          const member = await this.deps.servers.isMember(this.serverId, email);
+          if (!member) return;
+        }
+        const tiers = await this.tiersForEmail(email);
+        if (
+          restrictedAccess &&
+          !canViewChannel(restrictedAccess, tiers, email)
+        ) {
+          return;
+        }
+        const summary = await chat.unreadSummary(email, this.serverId, tiers, {
+          [channelId]: messageAt - 1,
+        });
+        if (summary.unread <= 0 && summary.mentions <= 0) return;
+        await cluster.dispatch(id, [
+          {
+            to: 'all',
+            serverId: this.serverId,
+            crossServer: true,
+            emails: [email],
+            message: {
+              type: 'serverUnread',
+              serverId: this.serverId,
+              unread: summary.unread,
+              mentions: summary.mentions,
+            },
+          },
+        ]);
+      }),
+    );
   }
 }

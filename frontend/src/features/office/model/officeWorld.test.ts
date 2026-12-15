@@ -65,6 +65,17 @@ describe('OfficeWorld', () => {
     for (let i = 0; i < 20; i++) world.moveMe({ dx: 0, dy: 0 }, 0.05);
   };
 
+  it('caminha até um ponto tocado no mapa e para se o ponto não é navegável', () => {
+    const world = started();
+    expect(world.goToPoint({ x: 15 * 32 + 16, y: 14 * 32 + 16 })).toEqual({
+      x: 15 * 32 + 16,
+      y: 14 * 32 + 16,
+    });
+    expect(world.autoWalking).toBe(true);
+    expect(world.goToPoint({ x: -32, y: -32 })).toBeNull();
+    expect(world.autoWalking).toBe(false);
+  });
+
   it('anda um quadradinho por vez, informa o destino e vira para o lado certo', () => {
     const world = started();
     const next = world.moveMe({ dx: 1, dy: 0 }, 0.05);

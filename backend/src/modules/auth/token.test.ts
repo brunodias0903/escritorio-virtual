@@ -26,8 +26,9 @@ describe('token de sessão', () => {
     const token = signSession(claims, SECRET, 60, NOW);
     expect(verifySession(token, `${SECRET}x`, NOW)).toBeNull();
     const [h, p, s] = token.split('.') as [string, string, string];
+    const flipped = s.startsWith('A') ? 'B' : 'A';
     expect(
-      verifySession(`${h}.${p}.${s.slice(0, -2)}AA`, SECRET, NOW),
+      verifySession(`${h}.${p}.${flipped}${s.slice(1)}`, SECRET, NOW),
     ).toBeNull();
   });
 

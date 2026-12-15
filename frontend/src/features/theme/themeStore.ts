@@ -1,4 +1,5 @@
 import {
+  MONOCHROME_THEME_COLORS,
   THEME_PRESETS,
   applyThemeCssVariables,
   findPreset,
@@ -6,86 +7,109 @@ import {
   type ResolvedThemeTokens,
   type ThemeColors,
   type ThemeMode,
+  type ThemePreference,
   type ThemePreset,
   type ThemePresetId,
 } from '@design-system';
 import { create } from 'zustand';
 
 export {
+  MONOCHROME_THEME_COLORS,
   THEME_PRESETS,
   findPreset,
   resolveThemeTokens,
   type ResolvedThemeTokens,
   type ThemeColors,
   type ThemeMode,
+  type ThemePreference,
   type ThemePreset,
   type ThemePresetId,
 };
 
-const STORAGE_KEY = 'voffice:ui-theme:v1';
+const STORAGE_KEY = 'voffice:ui-theme:v2';
+const LEGACY_STORAGE_KEY = 'voffice:ui-theme:v1';
 
-const DARK_ONLY_PRESETS = new Set<ThemePresetId>([
-  'default',
-  'games',
-  'fantasy',
-  'scifi',
-]);
+export const supportsLightMode = (presetId?: ThemePresetId): boolean => {
+  void presetId;
+  return true;
+};
 
-export const supportsLightMode = (presetId: ThemePresetId): boolean =>
-  !DARK_ONLY_PRESETS.has(presetId);
+const readSystemMode = (): ThemeMode => {
+  if (
+    typeof window === 'undefined' ||
+    typeof window.matchMedia !== 'function'
+  ) {
+    return 'dark';
+  }
+  return window.matchMedia('(prefers-color-scheme: light)').matches
+    ? 'light'
+    : 'dark';
+};
+
+const resolvePreferenceMode = (preference: ThemePreference): ThemeMode =>
+  preference === 'system' ? readSystemMode() : preference;
 
 type SavedTheme = {
   presetId: ThemePresetId;
+  preference: ThemePreference;
   mode: ThemeMode;
   colors: ThemeColors;
   customized: boolean;
 };
 
+const buildThemeState = (preference: ThemePreference): SavedTheme => {
+  const mode = resolvePreferenceMode(preference);
+  return {
+    presetId: 'monochrome',
+    preference,
+    mode,
+    colors: { ...MONOCHROME_THEME_COLORS[mode] },
+    customized: false,
+  };
+};
+
 const loadSavedTheme = (): SavedTheme => {
-  const fallback = findPreset('default');
   if (typeof window === 'undefined') {
-    return {
-      presetId: 'default',
-      mode: 'dark',
-      colors: fallback.colors,
-      customized: false,
-    };
+    return buildThemeState('dark');
   }
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      return {
-        presetId: 'default',
-        mode: 'dark',
-        colors: fallback.colors,
-        customized: false,
-      };
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<SavedTheme>;
+      if (
+        parsed.preference === 'light' ||
+        parsed.preference === 'dark' ||
+        parsed.preference === 'system'
+      ) {
+        return buildThemeState(parsed.preference);
+      }
+      if (parsed.mode === 'light' || parsed.mode === 'dark') {
+        return buildThemeState(parsed.mode);
+      }
     }
-    const parsed = JSON.parse(raw) as Partial<SavedTheme>;
-    const preset = findPreset((parsed.presetId as ThemePresetId) ?? 'default');
-    const mode: ThemeMode =
-      supportsLightMode(preset.id) && parsed.mode === 'light'
-        ? 'light'
-        : 'dark';
-    return {
-      presetId: preset.id,
-      mode,
-      colors: { ...preset.colors },
-      customized: false,
-    };
+    const legacyRaw = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (legacyRaw) {
+      const parsed = JSON.parse(legacyRaw) as Partial<SavedTheme>;
+      if (parsed.mode === 'light') {
+        return buildThemeState('light');
+      }
+    }
   } catch {
-    return {
-      presetId: 'default',
-      mode: 'dark',
-      colors: fallback.colors,
-      customized: false,
-    };
+    // storage indisponível
   }
+  return buildThemeState('dark');
 };
 
 const persistTheme = (state: SavedTheme): void => {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        presetId: 'monochrome',
+        preference: state.preference,
+        mode: state.mode,
+      }),
+    );
   } catch {
     // storage indisponível
   }
@@ -93,9 +117,9 @@ const persistTheme = (state: SavedTheme): void => {
 
 const applyAndSync = (state: SavedTheme): ResolvedThemeTokens => {
   const tokens = resolveThemeTokens(
-    state.presetId,
+    'monochrome',
     state.colors,
-    state.customized,
+    false,
     state.mode,
   );
   applyThemeCssVariables(tokens);
@@ -105,9 +129,15 @@ const applyAndSync = (state: SavedTheme): ResolvedThemeTokens => {
 type ThemeStore = SavedTheme & {
   tokens: ResolvedThemeTokens;
   selectPreset: (id: ThemePresetId, mode?: ThemeMode) => void;
+  setPreference: (preference: ThemePreference) => void;
   setMode: (mode: ThemeMode) => void;
   toggleMode: () => void;
-  hydrate: (saved: Omit<SavedTheme, 'mode'> & { mode?: ThemeMode }) => void;
+  hydrate: (saved: {
+    presetId?: ThemePresetId;
+    mode?: ThemeMode;
+    colors?: ThemeColors;
+    customized?: boolean;
+  }) => void;
   reset: () => void;
 };
 
@@ -117,34 +147,26 @@ const initialTokens = applyAndSync(initial);
 export const useThemeStore = create<ThemeStore>((set) => ({
   ...initial,
   tokens: initialTokens,
-  selectPreset: (id, mode) => {
+  selectPreset: (_id, mode) => {
     set((state) => {
-      const preset = findPreset(id);
-      const requestedMode = mode ?? state.mode;
-      const nextMode: ThemeMode = supportsLightMode(preset.id)
-        ? requestedMode
-        : 'dark';
-      const next: SavedTheme = {
-        presetId: preset.id,
-        mode: nextMode,
-        colors: { ...preset.colors },
-        customized: false,
-      };
+      const nextPref: ThemePreference = mode ?? state.mode;
+      const next = buildThemeState(nextPref);
+      const tokens = applyAndSync(next);
+      persistTheme(next);
+      return { ...next, tokens };
+    });
+  },
+  setPreference: (preference) => {
+    set(() => {
+      const next = buildThemeState(preference);
       const tokens = applyAndSync(next);
       persistTheme(next);
       return { ...next, tokens };
     });
   },
   setMode: (mode) => {
-    set((state) => {
-      const nextMode: ThemeMode = supportsLightMode(state.presetId)
-        ? mode
-        : 'dark';
-      const next: SavedTheme = {
-        ...state,
-        mode: nextMode,
-        customized: false,
-      };
+    set(() => {
+      const next = buildThemeState(mode);
       const tokens = applyAndSync(next);
       persistTheme(next);
       return { ...next, tokens };
@@ -152,13 +174,8 @@ export const useThemeStore = create<ThemeStore>((set) => ({
   },
   toggleMode: () => {
     set((state) => {
-      if (!supportsLightMode(state.presetId)) return state;
       const nextMode: ThemeMode = state.mode === 'dark' ? 'light' : 'dark';
-      const next: SavedTheme = {
-        ...state,
-        mode: nextMode,
-        customized: false,
-      };
+      const next = buildThemeState(nextMode);
       const tokens = applyAndSync(next);
       persistTheme(next);
       return { ...next, tokens };
@@ -166,33 +183,38 @@ export const useThemeStore = create<ThemeStore>((set) => ({
   },
   hydrate: (saved) => {
     set((state) => {
-      const preset = findPreset(saved.presetId);
-      const fallbackMode =
-        saved.mode ?? (preset.id === state.presetId ? state.mode : 'dark');
-      const next: SavedTheme = {
-        presetId: preset.id,
-        mode:
-          supportsLightMode(preset.id) && fallbackMode === 'light'
-            ? 'light'
-            : 'dark',
-        colors: { ...preset.colors },
-        customized: false,
-      };
+      if (state.preference === 'system') {
+        const next = buildThemeState('system');
+        const tokens = applyAndSync(next);
+        return { ...next, tokens };
+      }
+      const nextMode: ThemeMode =
+        saved.mode === 'light' || saved.mode === 'dark'
+          ? saved.mode
+          : state.mode;
+      const next = buildThemeState(nextMode);
       const tokens = applyAndSync(next);
       persistTheme(next);
       return { ...next, tokens };
     });
   },
   reset: () => {
-    const preset = findPreset('default');
-    const next: SavedTheme = {
-      presetId: 'default',
-      mode: 'dark',
-      colors: { ...preset.colors },
-      customized: false,
-    };
+    const next = buildThemeState('dark');
     const tokens = applyAndSync(next);
     persistTheme(next);
     set({ ...next, tokens });
   },
 }));
+
+// Acompanha alterações do tema do sistema operacional quando em modo "Sistema".
+if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+  const mql = window.matchMedia('(prefers-color-scheme: light)');
+  const onSystemThemeChange = () => {
+    const current = useThemeStore.getState();
+    if (current.preference !== 'system') return;
+    current.setPreference('system');
+  };
+  if (typeof mql.addEventListener === 'function') {
+    mql.addEventListener('change', onSystemThemeChange);
+  }
+}

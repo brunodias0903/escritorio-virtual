@@ -80,11 +80,11 @@ const bodyFont = createFont({
     10: -0.8,
   },
   face: {
-    400: { normal: 'DMSans-Regular' },
-    500: { normal: 'DMSans-Medium' },
-    600: { normal: 'DMSans-SemiBold' },
-    700: { normal: 'DMSans-Bold' },
-    800: { normal: 'DMSans-ExtraBold' },
+    400: { normal: 'InstrumentSans-Regular' },
+    500: { normal: 'InstrumentSans-Medium' },
+    600: { normal: 'InstrumentSans-SemiBold' },
+    700: { normal: 'InstrumentSans-Bold' },
+    800: { normal: 'InstrumentSans-Bold' },
   },
 });
 
@@ -217,6 +217,7 @@ export type TamaguiSemanticTheme = {
   textIcon: string;
   textDisabled: string;
   accent: string;
+  onPrimary: string;
   accentHover: string;
   accentActive: string;
   accentStrong: string;
@@ -296,6 +297,7 @@ export const resolvedTokensToTamaguiTheme = (
   textIcon: tokens.text.icon,
   textDisabled: tokens.text.disabled,
   accent: tokens.accent.main,
+  onPrimary: tokens.accent.onPrimary,
   accentHover: tokens.accent.hover,
   accentActive: tokens.accent.active,
   accentStrong: tokens.accent.strong,
@@ -314,7 +316,7 @@ export const resolvedTokensToTamaguiTheme = (
   dangerText: tokens.feedback.dangerText,
   warningBg: tokens.feedback.warningBg,
   warningBorder: tokens.feedback.warningBorder,
-  warningText: tokens.bg.app === '#f8f8fb' ? '#b45309' : '#fde08a',
+  warningText: tokens.feedback.warningText,
 });
 
 type PresetThemeKey =

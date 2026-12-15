@@ -82,7 +82,11 @@ export class WsGateway {
     for (const [id, socket] of this.sockets) {
       if (outgoing.to === 'self' && id !== sender) continue;
       if (outgoing.to === 'others' && id === sender) continue;
-      if (outgoing.to !== 'self' && office.serverIdOf(id) !== targetServerId) {
+      if (
+        outgoing.to !== 'self' &&
+        !outgoing.crossServer &&
+        office.serverIdOf(id) !== targetServerId
+      ) {
         continue;
       }
       if (outgoing.map && office.players.get(id)?.map !== outgoing.map) {

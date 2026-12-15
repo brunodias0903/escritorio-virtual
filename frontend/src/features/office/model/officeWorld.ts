@@ -318,6 +318,55 @@ export class OfficeWorld {
     this.plan();
   }
 
+  /**
+   * Caminha até o ponto clicado/tocado no mapa (snapping ao centro do tile mais próximo
+   * navegável em raio de 1 tile, para boa ergonomia tátil no mobile).
+   */
+  goToPoint(worldPoint: Point): Point | null {
+    const me = this.me();
+    if (!me) return null;
+    const map = this.currentMap();
+    const baseCol = Math.floor(worldPoint.x / TILE);
+    const baseRow = Math.floor(worldPoint.y / TILE);
+    const offsets: Array<[number, number]> = [
+      [0, 0],
+      [0, 1],
+      [0, -1],
+      [1, 0],
+      [-1, 0],
+      [1, 1],
+      [-1, 1],
+      [1, -1],
+      [-1, -1],
+    ];
+    for (const [dc, dr] of offsets) {
+      const col = baseCol + dc;
+      const row = baseRow + dr;
+      const candidate: Point = {
+        x: col * TILE + TILE / 2,
+        y: row * TILE + TILE / 2,
+      };
+      if (
+        candidate.x < 0 ||
+        candidate.y < 0 ||
+        candidate.x >= map.width ||
+        candidate.y >= map.height
+      ) {
+        continue;
+      }
+      this.destination = { map: this.map, point: candidate };
+      this.plan();
+      if (
+        this.route.length > 0 ||
+        (me.x === candidate.x && me.y === candidate.y)
+      ) {
+        return candidate;
+      }
+    }
+    this.stopAutoWalk();
+    return null;
+  }
+
   /** Vai andando sozinha até a copa / cafeteria mais próxima do andar atual. */
   goToPantry(): void {
     const me = this.me();

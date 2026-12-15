@@ -133,7 +133,7 @@ export const mergeCalendarItems = (
   const items: UnifiedCalendarItem[] = [];
   for (const event of events) {
     items.push({
-      key: `sys:${event.id}`,
+      key: `sys:${event.occurrenceKey ?? event.id}`,
       source: 'system',
       title: event.title,
       description: event.description,

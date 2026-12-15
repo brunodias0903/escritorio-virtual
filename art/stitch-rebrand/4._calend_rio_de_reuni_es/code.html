@@ -1,0 +1,738 @@
+<!doctype html>
+<html lang="pt-BR" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Escritório Virtual — Calendário de Reuniões</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config">
+      /** @type {import('tailwindcss').Config} */
+      globalThis.tailwind = globalThis.tailwind || {};
+      globalThis.tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              'status-online': '#10B981',
+              'status-busy': '#EF4444',
+              'status-break': '#F59E0B',
+              'status-meeting': '#8B5CF6',
+              'light-canvas': '#F4F5F7',
+              'light-surface': '#FFFFFF',
+              'light-surface-elevated': '#F8FAFC',
+              'light-surface-subtle': '#E2E8F0',
+              'light-primary': '#111318',
+              'light-on-primary': '#FFFFFF',
+              'light-on-surface': '#0F172A',
+              'light-on-surface-muted': '#64748B',
+              'light-outline': '#CBD5E1',
+              'light-danger-surface': '#FEE2E2',
+              'light-on-danger': '#B91C1C',
+              'dark-canvas': '#090A0D',
+              'dark-surface': '#111318',
+              'dark-surface-elevated': '#181A20',
+              'dark-surface-subtle': '#22252E',
+              'dark-primary': '#FFFFFF',
+              'dark-on-primary': '#0B0C10',
+              'dark-on-surface': '#F4F4F5',
+              'dark-on-surface-muted': '#A1A1AA',
+              'dark-outline': '#2E323D',
+              'dark-danger-surface': '#3B181C',
+              'dark-on-danger': '#FCA5A5',
+            },
+            borderRadius: {
+              sm: '8px',
+              DEFAULT: '12px',
+              md: '16px',
+              popover: '22px',
+              panel: '26px',
+              sheet: '28px',
+              'mobile-sheet': '32px',
+              full: '9999px',
+            },
+            spacing: {
+              'gutter-xs': '4px',
+              'gutter-sm': '8px',
+              'gutter-md': '16px',
+              'gutter-lg': '24px',
+              'gutter-xl': '32px',
+              'edge-float': '16px',
+              'rail-width': '56px',
+              'panel-width': '340px',
+            },
+            fontFamily: {
+              display: ['"Plus Jakarta Sans"', 'sans-serif'],
+              headline: ['"Plus Jakarta Sans"', 'sans-serif'],
+              title: ['"Plus Jakarta Sans"', 'sans-serif'],
+              body: ['"Instrument Sans"', 'sans-serif'],
+              label: ['"Instrument Sans"', 'sans-serif'],
+              mono: ['"Source Code Pro"', 'monospace'],
+            },
+            fontSize: {
+              'display-lg': [
+                '40px',
+                {
+                  lineHeight: '46px',
+                  letterSpacing: '-0.75px',
+                  fontWeight: '700',
+                },
+              ],
+              'display-lg-mobile': [
+                '28px',
+                {
+                  lineHeight: '34px',
+                  letterSpacing: '-0.5px',
+                  fontWeight: '700',
+                },
+              ],
+              'headline-lg': [
+                '24px',
+                {
+                  lineHeight: '30px',
+                  letterSpacing: '-0.4px',
+                  fontWeight: '600',
+                },
+              ],
+              'headline-md': [
+                '18px',
+                {
+                  lineHeight: '24px',
+                  letterSpacing: '-0.2px',
+                  fontWeight: '600',
+                },
+              ],
+              'title-sm': [
+                '15px',
+                {
+                  lineHeight: '20px',
+                  letterSpacing: '-0.1px',
+                  fontWeight: '600',
+                },
+              ],
+              'body-md': [
+                '14px',
+                { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' },
+              ],
+              'body-sm': [
+                '13px',
+                { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' },
+              ],
+              'label-lg': [
+                '13px',
+                { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' },
+              ],
+              'label-sm': [
+                '11px',
+                {
+                  lineHeight: '14px',
+                  letterSpacing: '0.2px',
+                  fontWeight: '500',
+                },
+              ],
+              'mono-sm': [
+                '11px',
+                { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' },
+              ],
+            },
+            transitionDuration: {
+              'state-change': '120ms',
+              'surface-enter': '240ms',
+              'surface-exit': '160ms',
+            },
+            transitionDelay: {
+              'state-change': '0ms',
+              'surface-enter': '0ms',
+              'surface-exit': '0ms',
+            },
+            transitionTimingFunction: {
+              'state-change': 'ease-out',
+              'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+              'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+            },
+          },
+        },
+      };
+      if (typeof module !== 'undefined')
+        module.exports = globalThis.tailwind.config;
+    </script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;family=Source+Code+Pro:wght@500&amp;display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      .liquid-glass {
+        background: rgba(24, 26, 32, 0.78);
+        backdrop-filter: blur(28px) saturate(140%);
+        -webkit-backdrop-filter: blur(28px) saturate(140%);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.22),
+          0 24px 64px -16px rgba(0, 0, 0, 0.7);
+      }
+      .floorplan-grid {
+        background-image:
+          linear-gradient(
+            to right,
+            rgba(255, 255, 255, 0.035) 1px,
+            transparent 1px
+          ),
+          linear-gradient(
+            to bottom,
+            rgba(255, 255, 255, 0.035) 1px,
+            transparent 1px
+          );
+        background-size: 36px 36px;
+      }
+    </style>
+  </head>
+  <body class="bg-dark-canvas text-dark-on-surface font-body antialiased">
+    <div
+      class="relative min-h-[1024px] w-full overflow-hidden bg-dark-canvas floorplan-grid flex items-center justify-center p-gutter-xl"
+      data-stitch-vh="min-h-[1024px]===min-h-screen"
+    >
+      <!-- Dimmed Architectural Backdrop -->
+      <div
+        aria-hidden="true"
+        class="absolute inset-0 bg-black/45 backdrop-blur-sm"
+      ></div>
+
+      <!-- Centered Concentric Floating Sheet (1060px wide, 28px radius, Liquid Glass outer frame) -->
+      <section
+        role="dialog"
+        aria-label="Calendário de reuniões"
+        class="relative z-10 w-full max-w-[1060px] rounded-sheet liquid-glass p-gutter-md flex flex-col gap-gutter-md"
+      >
+        <!-- Modal Header -->
+        <header
+          class="px-gutter-sm flex items-center justify-between gap-gutter-md"
+        >
+          <div class="flex items-center gap-gutter-sm">
+            <h1
+              data-design-text-token="headline-md"
+              class="font-headline text-headline-md text-dark-on-surface"
+            >
+              Calendário · Escritório Principal
+            </h1>
+            <span
+              data-design-text-token="label-sm"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-dark-surface-subtle border border-dark-outline text-dark-on-surface-muted font-label text-label-sm"
+            >
+              <span class="w-1.5 h-1.5 rounded-full bg-status-online"></span>
+              Google Agenda conectado
+            </span>
+          </div>
+
+          <div class="flex items-center gap-gutter-sm">
+            <!-- Segmented View Switcher -->
+            <div
+              role="tablist"
+              aria-label="Visualização do calendário"
+              class="inline-flex p-gutter-xs rounded-full bg-dark-surface-subtle/80 border border-dark-outline gap-gutter-xs"
+            >
+              <button
+                role="tab"
+                aria-selected="false"
+                class="px-3 py-1 rounded-full text-dark-on-surface-muted hover:text-dark-on-surface font-label text-label-sm"
+              >
+                <span data-design-text-token="label-sm">Dia</span>
+              </button>
+              <button
+                role="tab"
+                aria-selected="true"
+                class="px-3 py-1 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm"
+              >
+                <span data-design-text-token="label-sm">Semana</span>
+              </button>
+              <button
+                role="tab"
+                aria-selected="false"
+                class="px-3 py-1 rounded-full text-dark-on-surface-muted hover:text-dark-on-surface font-label text-label-sm"
+              >
+                <span data-design-text-token="label-sm">Mês</span>
+              </button>
+              <button
+                role="tab"
+                aria-selected="false"
+                class="px-3 py-1 rounded-full text-dark-on-surface-muted hover:text-dark-on-surface font-label text-label-sm"
+              >
+                <span data-design-text-token="label-sm">Próximos 30 dias</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              class="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-lg"
+            >
+              <span data-design-text-token="label-lg">+ Nova reunião</span>
+            </button>
+
+            <button
+              type="button"
+              aria-label="Fechar calendário"
+              class="w-9 h-9 rounded-full bg-dark-surface-subtle border border-dark-outline text-dark-on-surface-muted hover:text-dark-on-surface flex items-center justify-center"
+            >
+              <svg
+                class="w-4 h-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M18 6 6 18M6 6l12 12"></path>
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- Toolbar -->
+        <div
+          class="px-gutter-sm flex items-center justify-between gap-gutter-md"
+        >
+          <div class="flex items-center gap-gutter-sm">
+            <div
+              class="inline-flex items-center rounded-full bg-dark-surface-subtle/80 border border-dark-outline p-0.5"
+            >
+              <button
+                type="button"
+                aria-label="Semana anterior"
+                class="w-7 h-7 rounded-full text-dark-on-surface-muted hover:text-dark-on-surface flex items-center justify-center"
+              >
+                <svg
+                  class="w-3.5 h-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m15 18-6-6 6-6"></path>
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="px-3 py-1 font-label text-label-sm text-dark-on-surface"
+              >
+                <span data-design-text-token="label-sm">Hoje</span>
+              </button>
+              <button
+                type="button"
+                aria-label="Próxima semana"
+                class="w-7 h-7 rounded-full text-dark-on-surface-muted hover:text-dark-on-surface flex items-center justify-center"
+              >
+                <svg
+                  class="w-3.5 h-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m9 18 6-6-6-6"></path>
+                </svg>
+              </button>
+            </div>
+            <span
+              data-design-text-token="title-sm"
+              class="font-title text-title-sm text-dark-on-surface tabular-nums"
+              >07 – 13 dez</span
+            >
+          </div>
+
+          <div class="flex items-center gap-gutter-md">
+            <!-- Inline iOS Toggle -->
+            <label
+              class="inline-flex items-center gap-gutter-sm cursor-pointer"
+            >
+              <span
+                data-design-text-token="body-sm"
+                class="font-body text-body-sm text-dark-on-surface-muted"
+                >Status automático: Em reunião</span
+              >
+              <span
+                class="relative inline-flex items-center w-10 h-6 rounded-full bg-dark-primary p-0.5"
+              >
+                <span
+                  class="w-5 h-5 rounded-full bg-dark-on-primary translate-x-4"
+                ></span>
+              </span>
+            </label>
+
+            <!-- Reminder Dropdown Pill -->
+            <button
+              type="button"
+              class="inline-flex items-center gap-gutter-xs px-3 py-1.5 rounded-full bg-dark-surface-subtle/80 border border-dark-outline text-dark-on-surface font-label text-label-sm"
+            >
+              <span data-design-text-token="label-sm"
+                >Lembrete: 5 min antes ▾</span
+              >
+            </button>
+          </div>
+        </div>
+
+        <!-- 2-Column Clean Content Interior -->
+        <div class="grid grid-cols-12 gap-gutter-md">
+          <!-- Left (68% -> 8 cols): Airy Monochrome Weekly Grid -->
+          <div
+            class="col-span-8 rounded-md bg-dark-surface border border-dark-outline p-gutter-md flex flex-col gap-gutter-sm"
+          >
+            <!-- Days Header -->
+            <div
+              class="grid grid-cols-6 border-b border-dark-outline pb-gutter-sm text-center"
+            >
+              <div></div>
+              <div>
+                <span
+                  data-design-text-token="label-sm"
+                  class="font-label text-label-sm text-dark-on-surface-muted"
+                  >Seg 07</span
+                >
+              </div>
+              <div>
+                <span
+                  data-design-text-token="label-sm"
+                  class="font-label text-label-sm text-dark-on-surface-muted"
+                  >Ter 08</span
+                >
+              </div>
+              <div>
+                <span
+                  data-design-text-token="label-sm"
+                  class="font-label text-label-sm text-dark-on-surface-muted"
+                  >Qua 09</span
+                >
+              </div>
+              <div>
+                <span
+                  data-design-text-token="label-lg"
+                  class="px-2.5 py-0.5 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm"
+                  >Qui 10</span
+                >
+              </div>
+              <div>
+                <span
+                  data-design-text-token="label-sm"
+                  class="font-label text-label-sm text-dark-on-surface-muted"
+                  >Sex 11</span
+                >
+              </div>
+            </div>
+
+            <!-- Time Slots Grid -->
+            <div class="relative grid grid-cols-6 gap-x-gutter-xs">
+              <!-- Hours Column -->
+              <div
+                class="flex flex-col gap-gutter-xl py-gutter-sm text-right pr-gutter-sm"
+              >
+                <span
+                  data-design-text-token="mono-sm"
+                  class="font-mono text-mono-sm text-dark-on-surface-muted tabular-nums"
+                  >09:00</span
+                >
+                <span
+                  data-design-text-token="mono-sm"
+                  class="font-mono text-mono-sm text-dark-on-surface-muted tabular-nums"
+                  >10:00</span
+                >
+                <span
+                  data-design-text-token="mono-sm"
+                  class="font-mono text-mono-sm text-dark-on-surface-muted tabular-nums"
+                  >11:00</span
+                >
+                <span
+                  data-design-text-token="mono-sm"
+                  class="font-mono text-mono-sm text-dark-on-surface-muted tabular-nums"
+                  >14:00</span
+                >
+                <span
+                  data-design-text-token="mono-sm"
+                  class="font-mono text-mono-sm text-dark-on-surface-muted tabular-nums"
+                  >15:00</span
+                >
+              </div>
+
+              <!-- Seg -->
+              <div
+                class="border-l border-dark-outline/50 px-1 py-gutter-sm flex flex-col gap-gutter-md"
+              >
+                <div
+                  class="p-2 rounded bg-dark-surface-elevated border border-dark-outline flex flex-col gap-1"
+                >
+                  <span
+                    data-design-text-token="mono-sm"
+                    class="font-mono text-mono-sm text-dark-on-surface-muted tabular-nums"
+                    >09:30</span
+                  >
+                  <span
+                    data-design-text-token="label-sm"
+                    class="font-label text-label-sm text-dark-on-surface"
+                    >Daily</span
+                  >
+                  <span
+                    data-design-text-token="label-sm"
+                    class="self-start px-1.5 py-0.5 rounded-full bg-dark-surface-subtle text-dark-on-surface-muted font-label text-label-sm"
+                    >Sala 1</span
+                  >
+                </div>
+              </div>
+
+              <!-- Ter -->
+              <div
+                class="border-l border-dark-outline/50 px-1 py-gutter-xl flex flex-col gap-gutter-md"
+              >
+                <div
+                  class="mt-8 p-2 rounded bg-dark-surface-elevated border border-dark-outline flex flex-col gap-1"
+                >
+                  <span
+                    data-design-text-token="mono-sm"
+                    class="font-mono text-mono-sm text-dark-on-surface-muted tabular-nums"
+                    >11:00</span
+                  >
+                  <span
+                    data-design-text-token="label-sm"
+                    class="font-label text-label-sm text-dark-on-surface"
+                    >Design Sync</span
+                  >
+                  <span
+                    data-design-text-token="label-sm"
+                    class="self-start px-1.5 py-0.5 rounded-full bg-dark-surface-subtle text-dark-on-surface-muted font-label text-label-sm"
+                    >Sala 2</span
+                  >
+                </div>
+              </div>
+
+              <!-- Qua -->
+              <div
+                class="border-l border-dark-outline/50 px-1 py-gutter-md flex flex-col gap-gutter-md"
+              >
+                <div
+                  class="mt-16 p-2 rounded bg-dark-surface-elevated border border-dark-outline flex flex-col gap-1"
+                >
+                  <span
+                    data-design-text-token="mono-sm"
+                    class="font-mono text-mono-sm text-dark-on-surface-muted tabular-nums"
+                    >14:00</span
+                  >
+                  <span
+                    data-design-text-token="label-sm"
+                    class="font-label text-label-sm text-dark-on-surface"
+                    >All Hands</span
+                  >
+                  <span
+                    data-design-text-token="label-sm"
+                    class="self-start px-1.5 py-0.5 rounded-full bg-dark-surface-subtle text-dark-on-surface-muted font-label text-label-sm"
+                    >Auditório</span
+                  >
+                </div>
+              </div>
+
+              <!-- Qui (Selected Event) -->
+              <div
+                class="relative border-l border-dark-outline/50 px-1 py-gutter-sm flex flex-col gap-gutter-md"
+              >
+                <!-- Crisp Current-Time Line -->
+                <div
+                  class="absolute left-0 right-0 top-[76px] flex items-center"
+                >
+                  <span
+                    class="w-2 h-2 rounded-full bg-dark-primary -ml-1"
+                  ></span>
+                  <div class="flex-1 h-px bg-dark-primary"></div>
+                </div>
+                <div
+                  class="mt-6 p-2 rounded bg-dark-primary text-dark-on-primary flex flex-col gap-1 shadow-md"
+                >
+                  <span
+                    data-design-text-token="mono-sm"
+                    class="font-mono text-mono-sm opacity-75 tabular-nums"
+                    >10:00 – 11:00</span
+                  >
+                  <span
+                    data-design-text-token="label-lg"
+                    class="font-label text-label-lg"
+                    >Alinhamento de Produto</span
+                  >
+                  <span
+                    data-design-text-token="label-sm"
+                    class="self-start px-1.5 py-0.5 rounded-full bg-dark-on-primary/15 font-label text-label-sm"
+                    >Sala 1</span
+                  >
+                </div>
+              </div>
+
+              <!-- Sex -->
+              <div
+                class="border-l border-dark-outline/50 px-1 py-gutter-md flex flex-col gap-gutter-md"
+              >
+                <div
+                  class="mt-20 p-2 rounded bg-dark-surface-elevated border border-dark-outline flex flex-col gap-1"
+                >
+                  <span
+                    data-design-text-token="mono-sm"
+                    class="font-mono text-mono-sm text-dark-on-surface-muted tabular-nums"
+                    >15:00</span
+                  >
+                  <span
+                    data-design-text-token="label-sm"
+                    class="font-label text-label-sm text-dark-on-surface"
+                    >Retrospectiva</span
+                  >
+                  <span
+                    data-design-text-token="label-sm"
+                    class="self-start px-1.5 py-0.5 rounded-full bg-dark-surface-subtle text-dark-on-surface-muted font-label text-label-sm"
+                    >Auditório</span
+                  >
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right (32% -> 4 cols): Event Detail Card -->
+          <aside
+            aria-label="Detalhes da reunião"
+            class="col-span-4 rounded-md bg-dark-surface border border-dark-outline p-gutter-md flex flex-col justify-between gap-gutter-md"
+          >
+            <div class="flex flex-col gap-gutter-md">
+              <div class="flex items-start justify-between gap-gutter-sm">
+                <div>
+                  <span
+                    data-design-text-token="mono-sm"
+                    class="font-mono text-mono-sm text-dark-on-surface-muted tabular-nums"
+                    >Qui, 10 dez · 10:00 – 11:00</span
+                  >
+                  <h2
+                    data-design-text-token="headline-md"
+                    class="font-headline text-headline-md text-dark-on-surface mt-1"
+                  >
+                    Alinhamento de Produto
+                  </h2>
+                </div>
+                <div class="flex items-center gap-gutter-xs">
+                  <button
+                    type="button"
+                    aria-label="Editar reunião"
+                    class="w-8 h-8 rounded-full bg-dark-surface-subtle border border-dark-outline text-dark-on-surface-muted hover:text-dark-on-surface flex items-center justify-center"
+                  >
+                    <svg
+                      class="w-3.5 h-3.5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"
+                      ></path>
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Excluir reunião"
+                    class="w-8 h-8 rounded-full bg-dark-surface-subtle border border-dark-outline text-dark-on-surface-muted hover:text-dark-on-danger flex items-center justify-center"
+                  >
+                    <svg
+                      class="w-3.5 h-3.5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 6h18"></path>
+                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path>
+                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Booked Room Pill -->
+              <div
+                class="p-gutter-sm rounded bg-dark-surface-elevated border border-dark-outline flex items-center justify-between"
+              >
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="w-2 h-2 rounded-full bg-status-online"></span>
+                  <span
+                    data-design-text-token="label-lg"
+                    class="font-label text-label-lg text-dark-on-surface"
+                    >Sala de Reunião 1</span
+                  >
+                </div>
+                <span
+                  data-design-text-token="label-sm"
+                  class="font-label text-label-sm text-dark-on-surface-muted"
+                  >Reservada</span
+                >
+              </div>
+
+              <!-- Participants -->
+              <div class="flex flex-col gap-gutter-xs">
+                <span
+                  data-design-text-token="label-sm"
+                  class="font-label text-label-sm text-dark-on-surface-muted uppercase tracking-wider"
+                  >Participantes (4)</span
+                >
+                <div class="flex items-center -space-x-2 pt-1">
+                  <img
+                    src="https://lh3.googleusercontent.com/aida/ALJJyrDqZKgxbnOS8inq-f6MDmkcdyRJX-FzJWYI3eWOveS7IgCQxcurrdu3esv52xAQXP19KTeKD8Kmi-KiItaWpINYcwzsAcOHxHU7hrjpT-nvHEgPjauC-ke3GzYqkrixaNc_xTnjLJjfNHp3_u5qaZ7OuK-6buGSAq3CrkbNwzTjyUZz0-mh90kT2DgqvjtODsKgcNXFXgjEoIED16loIYA8McQGDNr2-FEUDY-3hbWeUjtCASVM"
+                    alt="Bruno Dias"
+                    class="w-8 h-8 rounded-full object-cover ring-2 ring-dark-surface"
+                  />
+                  <img
+                    src="https://lh3.googleusercontent.com/aida/ALJJyrD0SUzljwxBfgIErlrh-9WxvazgDacg5_sL9lWRFZITN8A1VOm7o_yyn9q9aRFPa0ltbaqf4M-lVTum2SDo3vE7RGBlTO8qWRi3QsBQXFb8WGupCR0GJxOH1M9XQzd_xI6Sb52T58P-8vi0tC-mJBCMD4nDs_zhsmK6mXk900Im9Cz3slgLv9rmvN1PaFZM3fZyR980vnQ7UzCLEOwMgae9lg0q_yxEHeTmcqBTXtxxRvs-NDO9AbgP"
+                    alt="Mariana Silva"
+                    class="w-8 h-8 rounded-full object-cover ring-2 ring-dark-surface"
+                  />
+                  <img
+                    src="https://lh3.googleusercontent.com/aida/ALJJyrBl-M4z9oBGnjeNjezKFORu5XOSHwt8v2JypyBwV8E003Do6w0mBBw_rpQ8T0Ydd9YrSL9IP0LO6_4Me1p16NWyVv92zHlBQdshInfCCpqEeLX555JKctcB-NXDSVNr87MmZmlM_mWn6YacIjb6Ug45ObCncBtubvnuEPBg9xjPRAMStWhYqByicpwCXTTrrjtCD1CMBL3Gay9o_vp1WgDMm_fJzG9qwXExwgADys8PgT6I2Y4"
+                    alt="Lucas Mendes"
+                    class="w-8 h-8 rounded-full object-cover ring-2 ring-dark-surface"
+                  />
+                  <img
+                    src="https://lh3.googleusercontent.com/aida/ALJJyrCl32cKSoqA7I67LRvLe0qgOnsFS8Pw_rNfvao0xLrCW5JKVGZyULu-oMa31vwQI96yYThNNffuYm-wFD6HzEQW7ja1_vyymMs5BKzEJwpvgjGDX_yYskvjT2LUOsvZOGrqqZ8vPDVM_SXGBUL9OA27e8HDgKYemLCFElKfJMYi0mku5JPOOiZ-pRk2cLUKy4KNo99nwovtBi1zsW4U20FP9up0VmHbZ0Mh3Etc6y2-Dq1v_w"
+                    alt="Ana Costa"
+                    class="w-8 h-8 rounded-full object-cover ring-2 ring-dark-surface"
+                  />
+                </div>
+              </div>
+
+              <!-- Description -->
+              <div class="flex flex-col gap-gutter-xs">
+                <span
+                  data-design-text-token="label-sm"
+                  class="font-label text-label-sm text-dark-on-surface-muted uppercase tracking-wider"
+                  >Pauta</span
+                >
+                <p
+                  data-design-text-token="body-sm"
+                  class="font-body text-body-sm text-dark-on-surface/90 text-pretty"
+                >
+                  Revisão do fluxo de navegação espacial, métricas de presença e
+                  prioridades da próxima entrega.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              class="w-full py-2.5 px-gutter-md rounded-full bg-dark-primary text-dark-on-primary font-label text-label-lg text-center hover:opacity-90"
+            >
+              <span data-design-text-token="label-lg">Ir para o espaço</span>
+            </button>
+          </aside>
+        </div>
+      </section>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="pt-BR" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>
+      Escritório Virtual — Central de Ajuda &amp; Feedback (Nova Solicitação)
+    </title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config">
+      /** @type {import('tailwindcss').Config} */
+      globalThis.tailwind = globalThis.tailwind || {};
+      globalThis.tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              'status-online': '#10B981',
+              'status-busy': '#EF4444',
+              'status-break': '#F59E0B',
+              'status-meeting': '#8B5CF6',
+              'feedback-suggestion': '#10B981',
+              'feedback-bug': '#EF4444',
+              'feedback-complaint': '#F59E0B',
+              'feedback-question': '#3B82F6',
+              'light-canvas': '#F4F5F7',
+              'light-surface': '#FFFFFF',
+              'light-surface-elevated': '#F8FAFC',
+              'light-surface-subtle': '#E2E8F0',
+              'light-primary': '#111318',
+              'light-on-primary': '#FFFFFF',
+              'light-on-surface': '#0F172A',
+              'light-on-surface-muted': '#64748B',
+              'light-outline': '#CBD5E1',
+              'light-danger-surface': '#FEE2E2',
+              'light-on-danger': '#B91C1C',
+              'light-feedback-suggestion-surface': '#ECFDF5',
+              'light-on-feedback-suggestion': '#024230',
+              'light-feedback-bug-surface': '#FEF2F2',
+              'light-on-feedback-bug': '#3C0909',
+              'light-feedback-complaint-surface': '#FFFBEB',
+              'light-on-feedback-complaint': '#703306',
+              'light-feedback-question-surface': '#EFF6FF',
+              'light-on-feedback-question': '#0A1B4A',
+              'dark-canvas': '#090A0D',
+              'dark-surface': '#111318',
+              'dark-surface-elevated': '#181A20',
+              'dark-surface-subtle': '#22252E',
+              'dark-primary': '#FFFFFF',
+              'dark-on-primary': '#0B0C10',
+              'dark-on-surface': '#F4F4F5',
+              'dark-on-surface-muted': '#A1A1AA',
+              'dark-outline': '#2E323D',
+              'dark-danger-surface': '#3B181C',
+              'dark-on-danger': '#FCA5A5',
+              'dark-feedback-suggestion-surface': '#0F2922',
+              'dark-on-feedback-suggestion': '#1F4033',
+              'dark-feedback-bug-surface': '#2D1619',
+              'dark-on-feedback-bug': '#271919',
+              'dark-feedback-complaint-surface': '#2B2112',
+              'dark-on-feedback-complaint': '#514319',
+              'dark-feedback-question-surface': '#142238',
+              'dark-on-feedback-question': '#181F28',
+            },
+            borderRadius: {
+              sm: '8px',
+              DEFAULT: '12px',
+              md: '16px',
+              popover: '22px',
+              panel: '26px',
+              sheet: '28px',
+              'mobile-sheet': '32px',
+              full: '9999px',
+            },
+            spacing: {
+              'gutter-xs': '4px',
+              'gutter-sm': '8px',
+              'gutter-md': '16px',
+              'gutter-lg': '24px',
+              'gutter-xl': '32px',
+              'edge-float': '16px',
+              'rail-width': '56px',
+              'panel-width': '340px',
+            },
+            fontFamily: {
+              display: ['"Plus Jakarta Sans"', 'sans-serif'],
+              headline: ['"Plus Jakarta Sans"', 'sans-serif'],
+              title: ['"Plus Jakarta Sans"', 'sans-serif'],
+              body: ['"Instrument Sans"', 'sans-serif'],
+              label: ['"Instrument Sans"', 'sans-serif'],
+              mono: ['"Source Code Pro"', 'monospace'],
+            },
+            fontSize: {
+              'display-lg': [
+                '40px',
+                {
+                  lineHeight: '46px',
+                  letterSpacing: '-0.75px',
+                  fontWeight: '700',
+                },
+              ],
+              'display-lg-mobile': [
+                '28px',
+                {
+                  lineHeight: '34px',
+                  letterSpacing: '-0.5px',
+                  fontWeight: '700',
+                },
+              ],
+              'headline-lg': [
+                '24px',
+                {
+                  lineHeight: '30px',
+                  letterSpacing: '-0.4px',
+                  fontWeight: '600',
+                },
+              ],
+              'headline-md': [
+                '18px',
+                {
+                  lineHeight: '24px',
+                  letterSpacing: '-0.2px',
+                  fontWeight: '600',
+                },
+              ],
+              'title-sm': [
+                '15px',
+                {
+                  lineHeight: '20px',
+                  letterSpacing: '-0.1px',
+                  fontWeight: '600',
+                },
+              ],
+              'body-md': [
+                '14px',
+                { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' },
+              ],
+              'body-sm': [
+                '13px',
+                { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' },
+              ],
+              'label-lg': [
+                '13px',
+                { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' },
+              ],
+              'label-sm': [
+                '11px',
+                {
+                  lineHeight: '14px',
+                  letterSpacing: '0.2px',
+                  fontWeight: '500',
+                },
+              ],
+              'mono-sm': [
+                '11px',
+                { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' },
+              ],
+            },
+            transitionDuration: {
+              'state-change': '120ms',
+              'surface-enter': '240ms',
+              'surface-exit': '160ms',
+            },
+            transitionDelay: {
+              'state-change': '0ms',
+              'surface-enter': '0ms',
+              'surface-exit': '0ms',
+            },
+            transitionTimingFunction: {
+              'state-change': 'ease-out',
+              'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+              'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+            },
+          },
+        },
+      };
+      if (typeof module !== 'undefined')
+        module.exports = globalThis.tailwind.config;
+    </script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;family=Source+Code+Pro:wght@500&amp;display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      .liquid-glass {
+        background: rgba(24, 26, 32, 0.78);
+        backdrop-filter: blur(28px) saturate(140%);
+        -webkit-backdrop-filter: blur(28px) saturate(140%);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.22),
+          0 24px 64px -16px rgba(0, 0, 0, 0.7);
+      }
+      .floorplan-grid {
+        background-image:
+          linear-gradient(
+            to right,
+            rgba(255, 255, 255, 0.035) 1px,
+            transparent 1px
+          ),
+          linear-gradient(
+            to bottom,
+            rgba(255, 255, 255, 0.035) 1px,
+            transparent 1px
+          );
+        background-size: 36px 36px;
+      }
+    </style>
+  </head>
+  <body class="bg-dark-canvas text-dark-on-surface font-body antialiased">
+    <div
+      class="relative min-h-[1024px] w-full overflow-hidden bg-dark-canvas floorplan-grid flex items-center justify-center p-gutter-xl"
+      data-stitch-vh="min-h-[1024px]===min-h-screen"
+    >
+      <div
+        aria-hidden="true"
+        class="absolute inset-0 bg-black/45 backdrop-blur-sm"
+      ></div>
+
+      <!-- Centered Concentric Floating Liquid Glass Modal (920px wide, 28px radius) -->
+      <section
+        role="dialog"
+        aria-label="Central de Ajuda &amp; Feedback"
+        class="relative z-10 w-full max-w-[920px] rounded-sheet liquid-glass p-gutter-md flex flex-col gap-gutter-md"
+      >
+        <!-- Modal Header -->
+        <header
+          class="px-gutter-sm flex items-center justify-between gap-gutter-md"
+        >
+          <div class="flex items-center gap-gutter-sm">
+            <div
+              class="w-10 h-10 rounded-full bg-dark-surface-subtle border border-dark-outline flex items-center justify-center text-dark-on-surface shrink-0"
+            >
+              <svg
+                class="w-5 h-5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="10"></circle>
+                <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+                <path d="M12 17h.01"></path>
+              </svg>
+            </div>
+            <div>
+              <h1
+                data-design-text-token="headline-md"
+                class="font-headline text-headline-md text-dark-on-surface"
+              >
+                Central de Ajuda &amp; Feedback
+              </h1>
+              <p
+                data-design-text-token="body-sm"
+                class="font-body text-body-sm text-dark-on-surface-muted"
+              >
+                Tire dúvidas rápidas sobre o escritório ou acompanhe sugestões e
+                melhorias.
+              </p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-gutter-sm">
+            <button
+              type="button"
+              aria-label="Fechar central de ajuda"
+              class="w-9 h-9 rounded-full bg-dark-surface-subtle border border-dark-outline text-dark-on-surface-muted hover:text-dark-on-surface flex items-center justify-center"
+            >
+              <svg
+                class="w-4 h-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M18 6 6 18M6 6l12 12"></path>
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- Monochrome Glass Segmented Switcher -->
+        <div
+          class="px-gutter-xs flex items-center justify-between gap-gutter-md"
+        >
+          <div
+            role="tablist"
+            aria-label="Seções da Central"
+            class="flex-1 grid grid-cols-2 p-gutter-xs rounded-full bg-dark-surface-subtle/80 border border-dark-outline gap-gutter-xs"
+          >
+            <button
+              role="tab"
+              aria-selected="true"
+              class="py-2 px-gutter-md rounded-full bg-dark-primary text-dark-on-primary font-label text-label-lg flex items-center justify-center gap-gutter-sm"
+            >
+              <svg
+                class="w-4 h-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
+                ></path>
+              </svg>
+              <span data-design-text-token="label-lg"
+                >Feedback e melhorias (4)</span
+              >
+            </button>
+            <button
+              role="tab"
+              aria-selected="false"
+              class="py-2 px-gutter-md rounded-full text-dark-on-surface-muted hover:text-dark-on-surface font-label text-label-lg flex items-center justify-center gap-gutter-sm"
+            >
+              <svg
+                class="w-4 h-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+                <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+              </svg>
+              <span data-design-text-token="label-lg">Dúvidas e atalhos</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Crisp, Calm, Maximally Legible Content Surface -->
+        <div
+          class="rounded-md bg-dark-surface border border-dark-outline p-gutter-lg flex flex-col gap-gutter-md"
+        >
+          <!-- Focused New Request Header -->
+          <div
+            class="flex items-center justify-between border-b border-dark-outline/70 pb-gutter-md"
+          >
+            <div>
+              <h2
+                data-design-text-token="title-sm"
+                class="font-title text-title-sm text-dark-on-surface"
+              >
+                Nova solicitação
+              </h2>
+              <p
+                data-design-text-token="body-sm"
+                class="font-body text-body-sm text-dark-on-surface-muted"
+              >
+                Escolha a categoria e descreva sua ideia, problema ou dúvida
+                para a equipe.
+              </p>
+            </div>
+            <button
+              type="button"
+              class="px-gutter-md py-1.5 rounded-full bg-dark-surface-subtle border border-dark-outline text-dark-on-surface font-label text-label-sm"
+            >
+              <span data-design-text-token="label-sm">Cancelar</span>
+            </button>
+          </div>
+
+          <!-- 4 Colored Feedback Type Pills -->
+          <div class="flex flex-col gap-gutter-xs">
+            <span
+              data-design-text-token="label-sm"
+              class="font-label text-label-sm text-dark-on-surface-muted uppercase tracking-wider"
+              >Tipo de solicitação</span
+            >
+            <div class="grid grid-cols-4 gap-gutter-sm">
+              <!-- 1. Sugestão (Emerald) -->
+              <button
+                type="button"
+                class="px-gutter-md py-2.5 rounded-md bg-dark-feedback-suggestion-surface border border-feedback-suggestion/40 text-feedback-suggestion flex items-center justify-center gap-gutter-sm font-label text-label-lg transition-transform active:scale-95"
+              >
+                <svg
+                  class="w-4 h-4 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"
+                  ></path>
+                  <path d="M9 18h6"></path>
+                  <path d="M10 22h4"></path>
+                </svg>
+                <span data-design-text-token="label-lg">Sugestão</span>
+              </button>
+
+              <!-- 2. Bug / Correção (Red — Selected State) -->
+              <button
+                type="button"
+                aria-pressed="true"
+                class="px-gutter-md py-2.5 rounded-md bg-feedback-bug text-dark-on-feedback-bug ring-2 ring-feedback-bug/40 flex items-center justify-center gap-gutter-sm font-label text-label-lg transition-transform active:scale-95"
+              >
+                <svg
+                  class="w-4 h-4 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m8 2 1.88 1.88"></path>
+                  <path d="M14.12 3.88 16 2"></path>
+                  <path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"></path>
+                  <path
+                    d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"
+                  ></path>
+                  <path d="M12 20v-9"></path>
+                  <path d="M6.53 9C4.6 8.8 3 7.1 3 5"></path>
+                  <path d="M6 13H2"></path>
+                  <path d="M3 21c0-2.1 1.7-3.9 3.8-4"></path>
+                  <path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"></path>
+                  <path d="M22 13h-4"></path>
+                  <path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"></path>
+                </svg>
+                <span data-design-text-token="label-lg">Bug / Correção</span>
+              </button>
+
+              <!-- 3. Reclamação (Amber) -->
+              <button
+                type="button"
+                class="px-gutter-md py-2.5 rounded-md bg-dark-feedback-complaint-surface border border-feedback-complaint/40 text-feedback-complaint flex items-center justify-center gap-gutter-sm font-label text-label-lg transition-transform active:scale-95"
+              >
+                <svg
+                  class="w-4 h-4 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m3 11 18-5v12L3 14v-3z"></path>
+                  <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"></path>
+                </svg>
+                <span data-design-text-token="label-lg">Reclamação</span>
+              </button>
+
+              <!-- 4. Dúvida (Blue) -->
+              <button
+                type="button"
+                class="px-gutter-md py-2.5 rounded-md bg-dark-feedback-question-surface border border-feedback-question/60 text-dark-on-surface flex items-center justify-center gap-gutter-sm font-label text-label-lg transition-transform active:scale-95"
+              >
+                <svg
+                  class="w-4 h-4 shrink-0 text-feedback-question"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+                  <path d="M12 17h.01"></path>
+                </svg>
+                <span data-design-text-token="label-lg">Dúvida</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Form Inputs -->
+          <div class="flex flex-col gap-gutter-md">
+            <label class="flex flex-col gap-gutter-xs">
+              <span
+                data-design-text-token="label-lg"
+                class="font-label text-label-lg text-dark-on-surface"
+                >Título</span
+              >
+              <input
+                type="text"
+                placeholder="Resumo curto do que aconteceu ou da ideia"
+                class="w-full px-gutter-md py-2.5 rounded bg-dark-surface-elevated border border-dark-outline text-body-md text-dark-on-surface placeholder:text-dark-on-surface-muted focus:ring-1 focus:ring-dark-primary"
+              />
+            </label>
+
+            <label class="flex flex-col gap-gutter-xs">
+              <span
+                data-design-text-token="label-lg"
+                class="font-label text-label-lg text-dark-on-surface"
+                >Descrição</span
+              >
+              <textarea
+                rows="4"
+                placeholder="Conte os detalhes, passos para reproduzir ou como isso ajudaria no dia a dia..."
+                class="w-full px-gutter-md py-2.5 rounded bg-dark-surface-elevated border border-dark-outline text-body-md text-dark-on-surface placeholder:text-dark-on-surface-muted focus:ring-1 focus:ring-dark-primary resize-none"
+              ></textarea>
+            </label>
+          </div>
+
+          <!-- Footer Bar -->
+          <footer
+            class="flex items-center justify-between pt-gutter-sm border-t border-dark-outline/70"
+          >
+            <div class="flex items-center gap-gutter-sm">
+              <span
+                data-design-text-token="label-sm"
+                class="font-label text-label-sm text-dark-on-surface-muted"
+                >Destino:</span
+              >
+              <span
+                data-design-text-token="label-sm"
+                class="px-2.5 py-1 rounded-full bg-dark-surface-elevated border border-dark-outline text-dark-on-surface font-label text-label-sm"
+                >Escritório Virtual</span
+              >
+            </div>
+            <button
+              type="button"
+              class="inline-flex items-center gap-gutter-sm px-gutter-lg py-2.5 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-lg hover:opacity-90"
+            >
+              <svg
+                class="w-4 h-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m22 2-7 20-4-9-9-4Z"></path>
+                <path d="M22 2 11 13"></path>
+              </svg>
+              <span data-design-text-token="label-lg">Enviar solicitação</span>
+            </button>
+          </footer>
+        </div>
+      </section>
+    </div>
+  </body>
+</html>

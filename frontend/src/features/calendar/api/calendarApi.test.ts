@@ -102,6 +102,49 @@ describe('createCalendarApi', () => {
     expect((await api.disconnectGoogle('tok')).ok).toBe(true);
   });
 
+  it('suporta listagem, envio e reação no chat de reunião', async () => {
+    const sampleMsg = {
+      id: 'm1',
+      eventId: 'ev-1',
+      serverId: 'default',
+      authorEmail: 'ana@empresa.com',
+      authorName: 'Ana',
+      text: 'Oi',
+      gifUrl: null,
+      gifTitle: null,
+      reactions: [{ emoji: '👍', users: ['ana@empresa.com'] }],
+      createdAt: 1000,
+      expiresAt: 2000,
+    };
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        mockJson({
+          eventId: 'ev-1',
+          retentionDays: 30,
+          expiresAt: 2000,
+          messages: [sampleMsg],
+        }),
+      )
+      .mockResolvedValueOnce(
+        mockJson({ message: sampleMsg, retentionDays: 30 }, 201),
+      )
+      .mockResolvedValueOnce(mockJson({ message: sampleMsg }, 200));
+    vi.stubGlobal('fetch', fetchMock);
+    const api = createCalendarApi({ baseUrl: 'https://api.test' });
+
+    expect((await api.listMeetingMessages('tok', 'default', 'ev-1')).ok).toBe(
+      true,
+    );
+    expect(
+      (await api.sendMeetingMessage('tok', 'default', 'ev-1', { text: 'Oi' }))
+        .ok,
+    ).toBe(true);
+    expect(
+      (await api.reactMeetingMessage('tok', 'default', 'ev-1', 'm1', '👍')).ok,
+    ).toBe(true);
+  });
+
   it('retorna erro estruturado em respostas 409, payload inválido e erro de rede', async () => {
     const fetchMock = vi
       .fn<typeof fetch>()

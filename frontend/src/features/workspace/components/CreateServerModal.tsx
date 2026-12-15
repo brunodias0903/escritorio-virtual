@@ -287,21 +287,35 @@ export function CreateServerModal({
                       width={34}
                       height={34}
                       padding={0}
-                      circular
+                      borderRadius="$pill"
                       backgroundColor={color}
                       borderWidth={selected ? 2 : 1}
-                      borderColor={
-                        selected ? '#ffffff' : 'rgba(255,255,255,0.2)'
-                      }
+                      borderColor={selected ? '$accent' : '$borderSubtle'}
                       aria-label={`Selecionar cor ${color}`}
                       aria-pressed={selected}
                       cursor="pointer"
                       alignItems="center"
                       justifyContent="center"
+                      style={
+                        selected
+                          ? {
+                              boxShadow:
+                                '0 0 0 2px var(--bg-surface), 0 0 0 4px var(--accent)',
+                            }
+                          : undefined
+                      }
                       onPress={() => setAccentColor(color)}
                     >
                       {selected ? (
-                        <Check size={15} color="#ffffff" aria-hidden={true} />
+                        <Check
+                          size={15}
+                          color="#ffffff"
+                          strokeWidth={2.5}
+                          style={{
+                            filter: 'drop-shadow(0 1px 1px rgba(0,0,0,0.65))',
+                          }}
+                          aria-hidden={true}
+                        />
                       ) : null}
                     </Button>
                   );

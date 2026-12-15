@@ -39,6 +39,8 @@ export type Outgoing = {
   map?: MapId;
   emails?: string[];
   serverId?: string;
+  /** Quando verdadeiro, entrega aos `emails` mesmo estando em outro servidor. */
+  crossServer?: boolean;
 };
 
 export type SpaceReservationLookup = (

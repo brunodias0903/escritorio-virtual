@@ -1,4 +1,41 @@
-import type { AccountTier, ChatMessage } from '../../shared/domain/index.js';
+import type {
+  AccountTier,
+  ChatAttachment,
+  ChatAttachmentKind,
+  ChatMessage,
+  ChatPoll,
+  ChatReaction,
+} from '../../shared/domain/index.js';
+
+export type AttachmentRecord = {
+  id: string;
+  serverId: string;
+  channelId: string;
+  messageId: string | null;
+  uploaderEmail: string;
+  kind: ChatAttachmentKind;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  originalSizeBytes: number;
+  storedSizeBytes: number;
+  contentEncoding: 'identity' | 'gzip';
+  sha256: string;
+  storageKey: string;
+  width?: number;
+  height?: number;
+  durationMs?: number;
+  waveform?: number[];
+  createdAt: number;
+};
+
+export interface AttachmentRepository {
+  create(record: AttachmentRecord): Promise<void>;
+  get(id: string): Promise<AttachmentRecord | null>;
+  findBySha256(sha256: string): Promise<AttachmentRecord | null>;
+  listByIds(ids: readonly string[]): Promise<AttachmentRecord[]>;
+  bindToMessage(ids: readonly string[], messageId: string): Promise<void>;
+}
 
 export type ChannelRow = {
   id: string;
@@ -51,6 +88,11 @@ export interface ChatRepository {
     patch: {
       text?: string;
       mentions?: string[];
+      attachments?: ChatAttachment[];
+      reactions?: ChatReaction[];
+      poll?: ChatPoll | null;
+      pinnedAt?: number | null;
+      pinnedBy?: string | null;
       editedAt?: number;
       deletedAt?: number;
     },

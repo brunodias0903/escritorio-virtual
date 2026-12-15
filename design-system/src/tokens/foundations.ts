@@ -1,19 +1,23 @@
 /**
  * Fundações numéricas e de superfície compartilhadas entre Web (px) e React Native (dp).
- * Nenhum valor depende do DOM.
+ * Baseado no sistema Liquid Glass Monocromático (concentricidade rigorosa).
  */
 
 export { FONT_SIZES } from './typography';
 
 export const RADII = {
   xs: 4,
-  sm: 6,
-  md: 8,
-  lg: 12,
-  xl: 14,
-  '2xl': 16,
-  '3xl': 20,
-  pill: 999,
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 16,
+  '2xl': 22,
+  '3xl': 28,
+  popover: 22,
+  panel: 26,
+  sheet: 28,
+  mobileSheet: 32,
+  pill: 9999,
 } as const;
 
 export const SPACING = {
@@ -33,20 +37,22 @@ export const SPACING = {
 } as const;
 
 export const BLUR = {
-  sm: 6,
-  md: 12,
-  lg: 18,
+  sm: 12,
+  md: 24,
+  lg: 28,
+  xl: 32,
 } as const;
 
 export const SIZES = {
-  railWidth: 60,
-  railBtn: 42,
-  controlSm: 30,
+  edgeFloat: 16,
+  railWidth: 56,
+  railBtn: 40,
+  controlSm: 32,
   controlMd: 36,
   controlLg: 44,
-  sidebarMin: 280,
+  sidebarMin: 300,
   sidebarDefault: 340,
-  sidebarMax: 520,
+  sidebarMax: 460,
 } as const;
 
 export const Z_INDEX = {

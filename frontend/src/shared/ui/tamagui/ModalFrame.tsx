@@ -19,6 +19,8 @@ type Props = {
   noPadding?: boolean;
   /** Quando true, o corpo do modal rola verticalmente; quando false, delega rolagem aos filhos. */
   bodyScroll?: boolean;
+  /** Quando true, oculta o cabeçalho padrão (usado em folhas 2 colunas como SettingsShell). */
+  hideHeader?: boolean;
   zIndex?: number;
 };
 
@@ -40,6 +42,7 @@ export function ModalFrame({
   closeDisabled = false,
   noPadding = false,
   bodyScroll = true,
+  hideHeader = false,
   zIndex = 1200,
 }: Props) {
   const media = useMedia();
@@ -62,11 +65,11 @@ export function ModalFrame({
           bottom={0}
           left={0}
           zIndex={zIndex}
-          backgroundColor="rgba(4, 6, 18, 0.72)"
+          backgroundColor="var(--bg-overlay)"
           style={{
-            backdropFilter: 'blur(12px)',
-            WebkitBackdropFilter: 'blur(12px)',
-            animation: 'dsBackdropIn 150ms cubic-bezier(0.22, 1, 0.36, 1)',
+            backdropFilter: 'blur(8px)',
+            WebkitBackdropFilter: 'blur(8px)',
+            animation: 'dsBackdropIn 160ms ease-out',
           }}
           onPress={() => {
             if (!closeDisabled) onClose();
@@ -87,15 +90,14 @@ export function ModalFrame({
         >
           <Dialog.Content
             key="content"
+            aria-label={title}
             elevate
             bordered
             width="100%"
             maxWidth={maxWidth}
             maxHeight={maxHeight}
-            backgroundColor="$bgSurfaceElevated"
-            borderColor="$borderBar"
-            borderWidth={1}
-            borderRadius={isMobile ? '$2xl' : '$3xl'}
+            borderWidth={0}
+            borderRadius={isMobile ? '$panel' : '$sheet'}
             padding={0}
             overflow="hidden"
             display="flex"
@@ -103,9 +105,12 @@ export function ModalFrame({
             data-scroll-lock="true"
             style={{
               height: height ?? undefined,
-              boxShadow:
-                '0 24px 64px rgba(2, 4, 16, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.07)',
-              animation: 'dsDialogIn 220ms cubic-bezier(0.16, 1, 0.3, 1)',
+              backgroundColor: 'var(--glass-bg-sheet)',
+              backdropFilter: 'var(--glass-blur-sheet)',
+              WebkitBackdropFilter: 'var(--glass-blur-sheet)',
+              border: '1px solid var(--glass-border)',
+              boxShadow: 'var(--glass-specular), var(--glass-shadow-sheet)',
+              animation: 'dsDialogIn 240ms cubic-bezier(0.2, 0, 0, 1)',
             }}
             onEscapeKeyDown={(event) => {
               if (closeDisabled) event.cancel();
@@ -114,84 +119,86 @@ export function ModalFrame({
               if (closeDisabled) event.cancel();
             }}
           >
-            <XStack
-              alignItems="center"
-              justifyContent="space-between"
-              paddingHorizontal={isMobile ? '$4' : '$5'}
-              paddingVertical="$3.5"
-              gap="$3"
-              flexShrink={0}
-              borderBottomWidth={1}
-              borderBottomColor="$borderSubtle"
-            >
-              <XStack alignItems="center" gap="$3" flex={1} minWidth={0}>
-                {icon ? (
-                  <YStack
-                    width={36}
-                    height={36}
-                    borderRadius="$lg"
-                    backgroundColor="$bgControl"
-                    borderWidth={1}
-                    borderColor="$borderSubtle"
-                    alignItems="center"
-                    justifyContent="center"
-                    flexShrink={0}
-                  >
-                    {icon}
-                  </YStack>
-                ) : null}
-                <YStack flex={1} gap="$0.5" minWidth={0}>
-                  <Dialog.Title asChild>
-                    <Text
-                      fontFamily="$heading"
-                      fontSize="$6"
-                      fontWeight="700"
-                      color="$textPrimary"
-                      lineHeight="22px"
-                      numberOfLines={1}
+            {hideHeader ? null : (
+              <XStack
+                alignItems="center"
+                justifyContent="space-between"
+                paddingHorizontal={isMobile ? '$4' : '$5'}
+                paddingVertical="$3.5"
+                gap="$3"
+                flexShrink={0}
+                borderBottomWidth={1}
+                borderBottomColor="$borderSubtle"
+              >
+                <XStack alignItems="center" gap="$3" flex={1} minWidth={0}>
+                  {icon ? (
+                    <YStack
+                      width={36}
+                      height={36}
+                      borderRadius="$lg"
+                      backgroundColor="$bgControl"
+                      borderWidth={1}
+                      borderColor="$borderSubtle"
+                      alignItems="center"
+                      justifyContent="center"
+                      flexShrink={0}
                     >
-                      {title}
-                    </Text>
-                  </Dialog.Title>
-                  {subtitle ? (
-                    <Dialog.Description asChild>
-                      <Text
-                        fontFamily="$body"
-                        fontSize="$3"
-                        color="$textMuted"
-                        lineHeight="18px"
-                      >
-                        {subtitle}
-                      </Text>
-                    </Dialog.Description>
+                      {icon}
+                    </YStack>
                   ) : null}
-                </YStack>
-              </XStack>
+                  <YStack flex={1} gap="$0.5" minWidth={0}>
+                    <Dialog.Title asChild>
+                      <Text
+                        fontFamily="$heading"
+                        fontSize="$6"
+                        fontWeight="700"
+                        color="$textPrimary"
+                        lineHeight="22px"
+                        numberOfLines={1}
+                      >
+                        {title}
+                      </Text>
+                    </Dialog.Title>
+                    {subtitle ? (
+                      <Dialog.Description asChild>
+                        <Text
+                          fontFamily="$body"
+                          fontSize="$3"
+                          color="$textMuted"
+                          lineHeight="18px"
+                        >
+                          {subtitle}
+                        </Text>
+                      </Dialog.Description>
+                    ) : null}
+                  </YStack>
+                </XStack>
 
-              <XStack alignItems="center" gap="$2" flexShrink={0}>
-                {headerActions ?? null}
-                <Dialog.Close asChild>
-                  <Button
-                    width={34}
-                    height={34}
-                    padding={0}
-                    borderRadius="$md"
-                    disabled={closeDisabled}
-                    backgroundColor="$bgControl"
-                    borderColor="$borderSubtle"
-                    borderWidth={1}
-                    color="$textSecondary"
-                    aria-label="Fechar"
-                    onPress={onClose}
-                    alignItems="center"
-                    justifyContent="center"
-                    cursor="pointer"
-                  >
-                    <X size={16} strokeWidth={2.2} aria-hidden={true} />
-                  </Button>
-                </Dialog.Close>
+                <XStack alignItems="center" gap="$2" flexShrink={0}>
+                  {headerActions ?? null}
+                  <Dialog.Close asChild>
+                    <Button
+                      width={34}
+                      height={34}
+                      padding={0}
+                      borderRadius="$pill"
+                      disabled={closeDisabled}
+                      backgroundColor="$bgControl"
+                      borderColor="$borderSubtle"
+                      borderWidth={1}
+                      color="$textSecondary"
+                      aria-label="Fechar"
+                      onPress={onClose}
+                      alignItems="center"
+                      justifyContent="center"
+                      cursor="pointer"
+                    >
+                      <X size={16} strokeWidth={1.5} aria-hidden={true} />
+                    </Button>
+                  </Dialog.Close>
+                </XStack>
               </XStack>
-            </XStack>
+            )}
 
             <YStack
               flexGrow={height ? 1 : 0}
@@ -214,7 +221,7 @@ export function ModalFrame({
                 justifyContent="flex-end"
                 paddingHorizontal={isMobile ? '$4' : '$5'}
                 paddingVertical="$3.5"
-                backgroundColor="$bgSurface"
+                backgroundColor="transparent"
                 borderTopWidth={1}
                 borderTopColor="$borderSubtle"
                 gap="$2.5"

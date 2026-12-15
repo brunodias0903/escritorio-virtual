@@ -112,6 +112,9 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
       GOOGLE_TOKEN_ENCRYPTION_KEY: ${GOOGLE_TOKEN_ENCRYPTION_KEY:-}
+      UPLOAD_DIR: ${UPLOAD_DIR:-/app/data/uploads}
+    volumes:
+      - chat-uploads:/app/data/uploads
     ports:
       - '${SERVER_BIND:-127.0.0.1}:${PORT:-5001}:5001'
     healthcheck:
@@ -195,6 +198,7 @@ services:
 
 volumes:
   postgres-data:
+  chat-uploads:
   backups:
   caddy-data:
   caddy-config:

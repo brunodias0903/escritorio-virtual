@@ -8,6 +8,9 @@ import {
   CalendarSpacesResponseSchema,
   GoogleAuthUrlResponseSchema,
   GoogleSyncResponseSchema,
+  MeetingChatMessageSchema,
+  MeetingChatMessagesResponseSchema,
+  type AttendeeRsvpStatus,
   type CalendarAvailabilityResponse,
   type CalendarEventsResponse,
   type CalendarMutationResponse,
@@ -15,6 +18,9 @@ import {
   type CreateCalendarEventInput,
   type GoogleAuthUrlResponse,
   type GoogleSyncResponse,
+  type MeetingChatMessage,
+  type MeetingChatMessagesResponse,
+  type SendMeetingChatInput,
   type UpdateCalendarEventInput,
 } from '@/shared/domain';
 
@@ -114,7 +120,16 @@ export function createCalendarApi({ baseUrl }: { baseUrl: string }) {
     createEvent: (
       token: string,
       serverId: string,
-      input: CreateCalendarEventInput,
+      input: Omit<
+        CreateCalendarEventInput,
+        'meetingMode' | 'inPersonLocation' | 'recurrence'
+      > &
+        Partial<
+          Pick<
+            CreateCalendarEventInput,
+            'meetingMode' | 'inPersonLocation' | 'recurrence'
+          >
+        >,
     ): Promise<CalendarApiResult<CalendarMutationResponse>> =>
       request(
         baseUrl,
@@ -152,6 +167,21 @@ export function createCalendarApi({ baseUrl }: { baseUrl: string }) {
         { method: 'DELETE', token },
       ),
 
+    respondEvent: (
+      token: string,
+      serverId: string,
+      eventId: string,
+      status: Exclude<AttendeeRsvpStatus, 'pending'>,
+    ): Promise<CalendarApiResult<CalendarMutationResponse>> =>
+      request(
+        baseUrl,
+        withQuery(`/api/calendar/events/${encodeURIComponent(eventId)}/rsvp`, {
+          serverId,
+        }),
+        CalendarMutationResponseSchema,
+        { method: 'POST', token, body: { status } },
+      ),
+
     getGoogleAuthUrl: (
       token: string,
       serverId: string,
@@ -179,6 +209,63 @@ export function createCalendarApi({ baseUrl }: { baseUrl: string }) {
         '/api/calendar/google/connection',
         z.object({ disconnected: z.literal(true) }),
         { method: 'DELETE', token },
+      ),
+
+    listMeetingMessages: (
+      token: string,
+      serverId: string,
+      eventId: string,
+    ): Promise<CalendarApiResult<MeetingChatMessagesResponse>> =>
+      request(
+        baseUrl,
+        withQuery(
+          `/api/calendar/events/${encodeURIComponent(eventId)}/messages`,
+          {
+            serverId,
+          },
+        ),
+        MeetingChatMessagesResponseSchema,
+        { token },
+      ),
+
+    sendMeetingMessage: (
+      token: string,
+      serverId: string,
+      eventId: string,
+      input: Partial<SendMeetingChatInput>,
+    ): Promise<
+      CalendarApiResult<{ message: MeetingChatMessage; retentionDays: number }>
+    > =>
+      request(
+        baseUrl,
+        withQuery(
+          `/api/calendar/events/${encodeURIComponent(eventId)}/messages`,
+          {
+            serverId,
+          },
+        ),
+        z.object({
+          message: MeetingChatMessageSchema,
+          retentionDays: z.number().int().positive(),
+        }),
+        { method: 'POST', token, body: input },
+      ),
+
+    reactMeetingMessage: (
+      token: string,
+      serverId: string,
+      eventId: string,
+      messageId: string,
+      emoji: string,
+    ): Promise<CalendarApiResult<{ message: MeetingChatMessage }>> =>
+      request(
+        baseUrl,
+        withQuery(
+          `/api/calendar/events/${encodeURIComponent(eventId)}/messages/${encodeURIComponent(messageId)}/react`,
+          { serverId },
+        ),
+        z.object({ message: MeetingChatMessageSchema }),
+        { method: 'POST', token, body: { emoji } },
       ),
   };
 }

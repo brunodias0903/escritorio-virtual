@@ -1,4 +1,4 @@
-import { Ban, CornerUpLeft, MessageSquare } from 'lucide-react';
+import { Ban, CornerUpLeft, MessageSquare, Pin, SmilePlus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
 import { FaceAvatar } from '@/features/office/components/FaceAvatar';
@@ -6,33 +6,59 @@ import { usePeopleStore } from '@/features/office/model/peopleStore';
 import { defaultAppearance, type ChatMessage } from '@/shared/domain';
 import { formatTime } from '@/shared/lib/formatTime';
 
-import { parseMessageParts } from '../model/richText';
 import styles from './MessageRow.module.css';
+import { RichMessageContent } from './RichMessageContent';
+
+const QUICK_EMOJIS = [
+  '👍',
+  '❤️',
+  '😂',
+  '🎉',
+  '👀',
+  '✅',
+  '🚀',
+  '🔥',
+  '👏',
+  '🙏',
+];
 
 type Props = {
   message: ChatMessage;
   showHeader: boolean;
   /** E-mail de quem está usando o app, para alinhar à direita e destacar menções. */
   me: string | null;
+  token?: string;
+  serverId?: string;
   /** Mostra o botão de respostas (fora da tela de conversa). */
   onOpenThread?: (rootId: string) => void;
   onEdit?: (messageId: string, text: string) => void;
   onDelete?: (messageId: string) => void;
+  onReact?: (messageId: string, emoji: string) => void;
+  onVotePoll?: (messageId: string, optionId: string) => void;
+  onPin?: (messageId: string, pinned: boolean) => void;
 };
 
 export function MessageRow({
   message,
   showHeader,
   me,
+  token,
+  serverId,
   onOpenThread,
   onEdit,
   onDelete,
+  onReact,
+  onVotePoll,
+  onPin,
 }: Props) {
   const isMine = me !== null && message.authorId === me;
   const mentionsMe = me !== null && message.mentions.includes(me);
   const isDeleted = Boolean(message.deletedAt);
+  const isPinned = Boolean(message.pinnedAt);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(message.text);
+  const [pickerOpen, setPickerOpen] = useState(false);
+
   const senderAppearance = usePeopleStore(
     (s) => s.people.find((p) => p.email === message.authorId)?.appearance,
   );
@@ -57,6 +83,8 @@ export function MessageRow({
     <div className={styles.avatarSpace} />
   );
 
+  const reactions = message.reactions ?? [];
+
   return (
     <div
       className={`${styles.row} ${isMine ? styles.rowMine : styles.rowOther} ${showHeader ? styles.rowWithHeader : ''} ${mentionsMe ? styles.rowMentioned : ''}`}
@@ -64,19 +92,25 @@ export function MessageRow({
       {!isMine ? avatarNode : null}
 
       <div className={`${styles.bubble} ${isMine ? styles.bubbleMine : ''}`}>
-        {showHeader ? (
+        {showHeader || isPinned || (message.editedAt && !isDeleted) ? (
           <div className={`${styles.meta} ${isMine ? styles.metaMine : ''}`}>
-            <span className={styles.author}>
-              {isMine ? 'Você' : message.author}
-            </span>
-            <span>{formatTime(message.at)}</span>
+            {showHeader ? (
+              <>
+                <span className={styles.author}>
+                  {isMine ? 'Você' : message.author}
+                </span>
+                <span>{formatTime(message.at)}</span>
+              </>
+            ) : null}
+            {isPinned && !isDeleted ? (
+              <span className={styles.pinnedTag}>
+                <Pin size={10} aria-hidden="true" />
+                Fixada
+              </span>
+            ) : null}
             {message.editedAt && !isDeleted ? (
               <span className={styles.editedTag}>(editada)</span>
             ) : null}
-          </div>
-        ) : message.editedAt && !isDeleted ? (
-          <div className={styles.meta}>
-            <span className={styles.editedTag}>(editada)</span>
           </div>
         ) : null}
 
@@ -90,9 +124,9 @@ export function MessageRow({
           </p>
         ) : editing ? (
           <form className={styles.editForm} onSubmit={submitEdit}>
-            <input
-              type="text"
+            <textarea
               className={styles.editInput}
+              rows={2}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
@@ -121,31 +155,63 @@ export function MessageRow({
             </div>
           </form>
         ) : (
-          <p className={styles.text}>
-            {parseMessageParts(message.text).map((part, index) =>
-              part.kind === 'link' ? (
-                <a
-                  key={index}
-                  href={part.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={styles.link}
-                >
-                  {part.text}
-                </a>
-              ) : (
-                <span
-                  key={index}
-                  className={
-                    part.kind === 'mention' ? styles.mention : undefined
-                  }
-                >
-                  {part.text}
-                </span>
-              ),
-            )}
-          </p>
+          <RichMessageContent
+            text={message.text}
+            attachments={message.attachments}
+            poll={message.poll}
+            me={me}
+            token={token}
+            serverId={serverId}
+            onVotePoll={
+              onVotePoll
+                ? (optionId) => onVotePoll(message.id, optionId)
+                : undefined
+            }
+          />
         )}
+
+        {!isDeleted && reactions.length > 0 ? (
+          <div className={styles.reactionsRow}>
+            {reactions.map((r) => {
+              const mineReacted = me !== null && r.users.includes(me);
+              return (
+                <button
+                  key={r.emoji}
+                  type="button"
+                  className={`${styles.reactionPill} ${mineReacted ? styles.reactionPillActive : ''}`}
+                  onClick={() => onReact?.(message.id, r.emoji)}
+                  aria-pressed={mineReacted}
+                  title={r.users.join(', ')}
+                >
+                  <span>{r.emoji}</span>
+                  <span className={styles.reactionCount}>{r.users.length}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
+        {pickerOpen && !isDeleted && onReact ? (
+          <div
+            className={styles.emojiBar}
+            role="toolbar"
+            aria-label="Reagir com emoji"
+          >
+            {QUICK_EMOJIS.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                className={styles.emojiPickBtn}
+                onClick={() => {
+                  onReact(message.id, emoji);
+                  setPickerOpen(false);
+                }}
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        ) : null}
 
         <div className={styles.footerRow}>
           {onOpenThread && !isDeleted ? (
@@ -170,11 +236,37 @@ export function MessageRow({
                 </>
               )}
             </button>
-          ) : null}
+          ) : (
+            <span />
+          )}
 
-          {isMine && !isDeleted && !editing && (onEdit || onDelete) ? (
+          {!isDeleted && !editing ? (
             <div className={styles.msgActions}>
-              {onEdit ? (
+              {onReact ? (
+                <button
+                  type="button"
+                  className={styles.msgActionBtn}
+                  aria-label="Reagir com emoji"
+                  title="Reagir com emoji"
+                  onClick={() => setPickerOpen((v) => !v)}
+                >
+                  <SmilePlus size={13} />
+                </button>
+              ) : null}
+              {onPin && !message.threadId ? (
+                <button
+                  type="button"
+                  className={styles.msgActionBtn}
+                  aria-label={
+                    isPinned ? 'Desafixar mensagem' : 'Fixar mensagem'
+                  }
+                  title={isPinned ? 'Desafixar mensagem' : 'Fixar mensagem'}
+                  onClick={() => onPin(message.id, !isPinned)}
+                >
+                  <Pin size={12} />
+                </button>
+              ) : null}
+              {isMine && onEdit && message.text ? (
                 <button
                   type="button"
                   className={styles.msgActionBtn}
@@ -186,13 +278,13 @@ export function MessageRow({
                   Editar
                 </button>
               ) : null}
-              {onDelete ? (
+              {isMine && onDelete ? (
                 <button
                   type="button"
                   className={`${styles.msgActionBtn} ${styles.msgActionDanger}`}
                   onClick={() => onDelete(message.id)}
                 >
-                  Apagar para todos
+                  Apagar
                 </button>
               ) : null}
             </div>

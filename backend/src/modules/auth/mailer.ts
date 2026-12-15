@@ -1,7 +1,17 @@
 import nodemailer from 'nodemailer';
 import type { SmtpConfig } from '../../config/env.js';
 
-export type Mail = { to: string; subject: string; text: string; html: string };
+export type Mail = {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  icalEvent?: {
+    method: 'REQUEST' | 'CANCEL';
+    content: string;
+    filename?: string;
+  };
+};
 
 /** Quem envia os e-mails (códigos de confirmação). */
 export interface Mailer {

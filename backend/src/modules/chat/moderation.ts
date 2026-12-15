@@ -221,11 +221,12 @@ export class ChatModerator {
       return { allowed: false, code: 'spam_blocked' };
     }
 
-    // 1. Filtro anti-spam (flood de caracteres, excesso de links, rajada e repetição)
-    if (/(.)\1{19,}/.test(rawText)) {
+    // 1. Filtro anti-spam (ignora blocos de código cercados por ``` para evitar falsos positivos)
+    const outsideCode = rawText.replace(/```[\s\S]*?```/g, ' ');
+    if (/(.)\1{19,}/.test(outsideCode)) {
       return { allowed: false, code: 'spam_blocked' };
     }
-    const urls = rawText.match(/https?:\/\/\S+/gi) ?? [];
+    const urls = outsideCode.match(/https?:\/\/\S+/gi) ?? [];
     if (urls.length > MAX_URLS_PER_MESSAGE) {
       return { allowed: false, code: 'spam_blocked' };
     }

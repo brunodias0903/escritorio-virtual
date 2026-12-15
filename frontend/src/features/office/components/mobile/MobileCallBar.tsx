@@ -166,6 +166,7 @@ export function MobileCallBar({
     action: () => void,
     kind: MediaDeviceKindOption,
     needsLive = true,
+    usePrimaryWhenOn = true,
   ) => {
     const blocked = busy || (needsLive && !live);
     return (
@@ -189,8 +190,12 @@ export function MobileCallBar({
             blocked
               ? styles.circleIdle
               : on
-                ? styles.circleOn
-                : styles.circleOff
+                ? usePrimaryWhenOn
+                  ? styles.circleOn
+                  : styles.circleNeutralOn
+                : kind === 'videoinput'
+                  ? styles.circleIdle
+                  : styles.circleOff
           } ${busy ? styles.circleBusy : ''}`}
         >
           <Icon
@@ -200,8 +205,12 @@ export function MobileCallBar({
               blocked
                 ? 'var(--text-icon-idle)'
                 : on
-                  ? 'var(--call-on-icon)'
-                  : 'var(--call-off-icon)'
+                  ? usePrimaryWhenOn
+                    ? 'var(--call-on-icon)'
+                    : 'var(--text-primary)'
+                  : kind === 'videoinput'
+                    ? 'var(--text-icon-idle)'
+                    : 'var(--call-off-icon)'
             }
           />
         </button>
@@ -305,130 +314,129 @@ export function MobileCallBar({
           />
         ) : null}
 
-        <div className={styles.pill}>
-          {mediaButton(
-            call.audioOn,
-            'headphones',
-            'headphonesOff',
-            call.audioOn ? 'Mutar áudio' : 'Ativar áudio',
-            call.toggleAudio,
-            'audiooutput',
-            false,
-          )}
-          {mediaButton(
-            call.mic,
-            'mic',
-            'micOff',
-            call.mic ? 'Desligar microfone' : 'Ligar microfone',
-            call.toggleMic,
-            'audioinput',
-          )}
-          {mediaButton(
-            call.cam,
-            'video',
-            'videoOff',
-            call.cam ? 'Desligar câmera' : 'Ligar câmera',
-            call.toggleCam,
-            'videoinput',
-          )}
+        <div className={styles.dockRow}>
+          <div className={styles.pill}>
+            {mediaButton(
+              call.audioOn,
+              'headphones',
+              'headphonesOff',
+              call.audioOn ? 'Mutar áudio' : 'Ativar áudio',
+              call.toggleAudio,
+              'audiooutput',
+              false,
+              false,
+            )}
+            {mediaButton(
+              call.mic,
+              'mic',
+              'micOff',
+              call.mic ? 'Desligar microfone' : 'Ligar microfone',
+              call.toggleMic,
+              'audioinput',
+            )}
+            {mediaButton(
+              call.cam,
+              'video',
+              'videoOff',
+              call.cam ? 'Desligar câmera' : 'Ligar câmera',
+              call.toggleCam,
+              'videoinput',
+            )}
 
-          <button
-            type="button"
-            aria-label={call.screen ? 'Parar tela' : 'Compartilhar tela'}
-            aria-pressed={call.screen}
-            aria-disabled={busy || !live}
-            onClick={runAction(call.toggleScreen)}
-            className={`${styles.circle} ${call.screen ? styles.circleOn : styles.circleIdle} ${busy ? styles.circleBusy : ''}`}
-          >
-            <Icon
-              name="screen"
-              size={17}
-              color={
-                call.screen
-                  ? 'var(--call-on-icon)'
-                  : !busy && live
-                    ? 'var(--text-icon)'
-                    : 'var(--text-icon-idle)'
-              }
-            />
-          </button>
-
-          <button
-            type="button"
-            aria-label="Emotes"
-            aria-pressed={emotesOpen}
-            onClick={() => {
-              setDeviceMenu(null);
-              setEmotesOpen((prev) => !prev);
-            }}
-            className={`${styles.circle} ${emotesOpen ? styles.circleActive : styles.circleIdle}`}
-          >
-            <Icon
-              name="smile"
-              size={17}
-              color={emotesOpen ? '#ffffff' : 'var(--text-icon)'}
-            />
-          </button>
-
-          <button
-            type="button"
-            aria-label="Ir até minha mesa"
-            disabled={!hasDesk}
-            onClick={onGoToMyDesk}
-            className={`${styles.circle} ${styles.circleIdle} ${!hasDesk ? styles.circleDisabled : ''}`}
-          >
-            <Icon
-              name="desk"
-              size={17}
-              color={hasDesk ? 'var(--text-icon)' : 'var(--text-disabled)'}
-            />
-          </button>
-
-          {busy ? (
             <button
               type="button"
-              className={styles.goOnlinePillBtn}
-              onClick={() => onStatus('available')}
+              aria-label={call.screen ? 'Parar tela' : 'Compartilhar tela'}
+              aria-pressed={call.screen}
+              aria-disabled={busy || !live}
+              onClick={runAction(call.toggleScreen)}
+              className={`${styles.circle} ${call.screen ? styles.circleOn : styles.circleIdle} ${busy ? styles.circleBusy : ''}`}
             >
-              <span className={styles.onlineDot} />
-              <span>Ficar online</span>
+              <Icon
+                name="screen"
+                size={17}
+                color={
+                  call.screen
+                    ? 'var(--call-on-icon)'
+                    : !busy && live
+                      ? 'var(--text-icon)'
+                      : 'var(--text-icon-idle)'
+                }
+              />
             </button>
-          ) : (
-            <>
-              {inCallZone && selfCamExpanded ? (
-                <button
-                  type="button"
-                  aria-label="Reduzir câmera"
-                  onClick={onToggleSelfCamExpand}
-                  className={`${styles.circle} ${styles.circleActive}`}
-                >
-                  <Icon name="shrink" size={16} color="#ffffff" />
-                </button>
-              ) : null}
 
-              {inCallZone && call.status !== 'unavailable' ? (
-                optedOut ? (
-                  <button
-                    type="button"
-                    aria-label="Voltar para a chamada"
-                    onClick={onJoinCall}
-                    className={`${styles.circle} ${styles.circleJoin}`}
-                  >
-                    <Icon name="phone" size={16} color="#ffffff" />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    aria-label="Sair da chamada"
-                    onClick={onLeaveCall}
-                    className={`${styles.circle} ${styles.circleLeave}`}
-                  >
-                    <Icon name="phoneOff" size={16} color="#ffffff" />
-                  </button>
-                )
-              ) : null}
-            </>
-          )}
+            <button
+              type="button"
+              aria-label="Emotes"
+              aria-pressed={emotesOpen}
+              onClick={() => {
+                setDeviceMenu(null);
+                setEmotesOpen((prev) => !prev);
+              }}
+              className={`${styles.circle} ${emotesOpen ? styles.circleActive : styles.circleGhost}`}
+            >
+              <Icon
+                name="smile"
+                size={17}
+                color={emotesOpen ? 'var(--on-primary)' : 'var(--text-icon)'}
+              />
+            </button>
+
+            <button
+              type="button"
+              aria-label="Ir até minha mesa"
+              disabled={!hasDesk}
+              onClick={onGoToMyDesk}
+              className={`${styles.circle} ${styles.circleGhost} ${!hasDesk ? styles.circleDisabled : ''}`}
+            >
+              <Icon
+                name="desk"
+                size={17}
+                color={hasDesk ? 'var(--text-primary)' : 'var(--text-disabled)'}
+              />
+            </button>
+
+            {busy ? (
+              <button
+                type="button"
+                className={styles.goOnlinePillBtn}
+                onClick={() => onStatus('available')}
+              >
+                <span className={styles.onlineDot} />
+                <span>Ficar online</span>
+              </button>
+            ) : inCallZone && selfCamExpanded ? (
+              <button
+                type="button"
+                aria-label="Reduzir câmera"
+                onClick={onToggleSelfCamExpand}
+                className={`${styles.circle} ${styles.circleActive}`}
+              >
+                <Icon name="shrink" size={16} color="var(--on-primary)" />
+              </button>
+            ) : null}
+          </div>
+
+          {!busy && inCallZone && call.status !== 'unavailable' ? (
+            optedOut ? (
+              <button
+                type="button"
+                aria-label="Voltar para a chamada"
+                onClick={onJoinCall}
+                className={`${styles.detachedOrb} ${styles.circleJoin}`}
+              >
+                <Icon name="phone" size={18} color="var(--on-primary)" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                aria-label="Sair da chamada"
+                onClick={onLeaveCall}
+                className={`${styles.detachedOrb} ${styles.circleLeave}`}
+              >
+                <Icon name="phoneOff" size={18} color="var(--danger-text)" />
+              </button>
+            )
+          ) : null}
         </div>
       </div>
     </>

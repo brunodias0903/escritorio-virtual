@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="pt-BR" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Escritório Virtual — Entrar &amp; Criar Conta</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config">
+      /** @type {import('tailwindcss').Config} */
+      globalThis.tailwind = globalThis.tailwind || {};
+      globalThis.tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              'status-online': '#10B981',
+              'status-busy': '#EF4444',
+              'status-break': '#F59E0B',
+              'status-meeting': '#8B5CF6',
+              'light-canvas': '#F4F5F7',
+              'light-surface': '#FFFFFF',
+              'light-surface-elevated': '#F8FAFC',
+              'light-surface-subtle': '#E2E8F0',
+              'light-primary': '#111318',
+              'light-on-primary': '#FFFFFF',
+              'light-on-surface': '#0F172A',
+              'light-on-surface-muted': '#64748B',
+              'light-outline': '#CBD5E1',
+              'light-danger-surface': '#FEE2E2',
+              'light-on-danger': '#B91C1C',
+              'dark-canvas': '#090A0D',
+              'dark-surface': '#111318',
+              'dark-surface-elevated': '#181A20',
+              'dark-surface-subtle': '#22252E',
+              'dark-primary': '#FFFFFF',
+              'dark-on-primary': '#0B0C10',
+              'dark-on-surface': '#F4F4F5',
+              'dark-on-surface-muted': '#A1A1AA',
+              'dark-outline': '#2E323D',
+              'dark-danger-surface': '#3B181C',
+              'dark-on-danger': '#FCA5A5',
+            },
+            borderRadius: {
+              sm: '8px',
+              DEFAULT: '12px',
+              md: '16px',
+              popover: '22px',
+              panel: '26px',
+              sheet: '28px',
+              'mobile-sheet': '32px',
+              full: '9999px',
+            },
+            spacing: {
+              'gutter-xs': '4px',
+              'gutter-sm': '8px',
+              'gutter-md': '16px',
+              'gutter-lg': '24px',
+              'gutter-xl': '32px',
+              'edge-float': '16px',
+              'rail-width': '56px',
+              'panel-width': '340px',
+            },
+            fontFamily: {
+              display: ['"Plus Jakarta Sans"', 'sans-serif'],
+              headline: ['"Plus Jakarta Sans"', 'sans-serif'],
+              title: ['"Plus Jakarta Sans"', 'sans-serif'],
+              body: ['"Instrument Sans"', 'sans-serif'],
+              label: ['"Instrument Sans"', 'sans-serif'],
+              mono: ['"Source Code Pro"', 'monospace'],
+            },
+            fontSize: {
+              'display-lg': [
+                '40px',
+                {
+                  lineHeight: '46px',
+                  letterSpacing: '-0.75px',
+                  fontWeight: '700',
+                },
+              ],
+              'display-lg-mobile': [
+                '28px',
+                {
+                  lineHeight: '34px',
+                  letterSpacing: '-0.5px',
+                  fontWeight: '700',
+                },
+              ],
+              'headline-lg': [
+                '24px',
+                {
+                  lineHeight: '30px',
+                  letterSpacing: '-0.4px',
+                  fontWeight: '600',
+                },
+              ],
+              'headline-md': [
+                '18px',
+                {
+                  lineHeight: '24px',
+                  letterSpacing: '-0.2px',
+                  fontWeight: '600',
+                },
+              ],
+              'title-sm': [
+                '15px',
+                {
+                  lineHeight: '20px',
+                  letterSpacing: '-0.1px',
+                  fontWeight: '600',
+                },
+              ],
+              'body-md': [
+                '14px',
+                { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' },
+              ],
+              'body-sm': [
+                '13px',
+                { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' },
+              ],
+              'label-lg': [
+                '13px',
+                { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' },
+              ],
+              'label-sm': [
+                '11px',
+                {
+                  lineHeight: '14px',
+                  letterSpacing: '0.2px',
+                  fontWeight: '500',
+                },
+              ],
+              'mono-sm': [
+                '11px',
+                { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' },
+              ],
+            },
+            transitionDuration: {
+              'state-change': '120ms',
+              'surface-enter': '240ms',
+              'surface-exit': '160ms',
+            },
+            transitionDelay: {
+              'state-change': '0ms',
+              'surface-enter': '0ms',
+              'surface-exit': '0ms',
+            },
+            transitionTimingFunction: {
+              'state-change': 'ease-out',
+              'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+              'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+            },
+          },
+        },
+      };
+      if (typeof module !== 'undefined')
+        module.exports = globalThis.tailwind.config;
+    </script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;family=Source+Code+Pro:wght@500&amp;display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      .liquid-glass {
+        background: rgba(24, 26, 32, 0.74);
+        backdrop-filter: blur(28px) saturate(140%);
+        -webkit-backdrop-filter: blur(28px) saturate(140%);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.22),
+          0 24px 60px -16px rgba(0, 0, 0, 0.65);
+      }
+      .floorplan-grid {
+        background-image:
+          linear-gradient(
+            to right,
+            rgba(255, 255, 255, 0.03) 1px,
+            transparent 1px
+          ),
+          linear-gradient(
+            to bottom,
+            rgba(255, 255, 255, 0.03) 1px,
+            transparent 1px
+          );
+        background-size: 40px 40px;
+      }
+    </style>
+  </head>
+  <body class="bg-dark-canvas text-dark-on-surface font-body antialiased">
+    <main
+      class="relative min-h-[1024px] w-full overflow-hidden bg-dark-canvas floorplan-grid flex items-center justify-center px-gutter-xl py-gutter-xl"
+      data-stitch-vh="min-h-[1024px]===min-h-screen"
+    >
+      <!-- Subtle Ambient Architectural Outlines -->
+      <div
+        aria-hidden="true"
+        class="absolute inset-12 rounded-sheet border border-dark-outline/30 pointer-events-none"
+      ></div>
+
+      <div
+        class="relative z-10 w-full max-w-[1120px] grid grid-cols-12 gap-gutter-xl items-center"
+      >
+        <!-- Left 50%: Brand, Headline & 3 Floating Liquid Glass Feature Pills -->
+        <section class="col-span-6 flex flex-col gap-gutter-lg pr-gutter-lg">
+          <!-- Minimal Monochrome Brand Mark -->
+          <div class="inline-flex items-center gap-gutter-sm">
+            <div
+              class="w-10 h-10 rounded-md bg-dark-primary text-dark-on-primary flex items-center justify-center"
+            >
+              <svg
+                class="w-5 h-5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect width="18" height="18" x="3" y="3" rx="4"></rect>
+                <path d="M9 3v18"></path>
+                <path d="M3 12h6"></path>
+              </svg>
+            </div>
+            <span
+              data-design-text-token="title-sm"
+              class="font-title text-title-sm text-dark-on-surface"
+              >Escritório Virtual</span
+            >
+          </div>
+
+          <div class="flex flex-col gap-gutter-md">
+            <h1
+              data-design-text-token="display-lg"
+              class="font-display text-display-lg text-dark-on-surface text-balance"
+            >
+              Trabalhe junto, como se estivesse ao lado.
+            </h1>
+            <p
+              data-design-text-token="body-md"
+              class="font-body text-body-md text-dark-on-surface-muted max-w-prose text-pretty"
+            >
+              Um espaço 2D leve e silencioso para conversas espontâneas, salas
+              de reunião e trabalho em equipe sem atrito.
+            </p>
+          </div>
+
+          <!-- 3 Floating Liquid Glass Feature Pills -->
+          <div class="flex flex-wrap items-center gap-gutter-sm pt-gutter-xs">
+            <span
+              class="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full liquid-glass font-label text-label-lg text-dark-on-surface"
+            >
+              <span class="w-2 h-2 rounded-full bg-status-online"></span>
+              <span data-design-text-token="label-lg"
+                >Conversas por proximidade</span
+              >
+            </span>
+            <span
+              class="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full liquid-glass font-label text-label-lg text-dark-on-surface"
+            >
+              <span data-design-text-token="label-lg">Salas &amp; agenda</span>
+            </span>
+            <span
+              class="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full liquid-glass font-label text-label-lg text-dark-on-surface"
+            >
+              <span data-design-text-token="label-lg">Chat integrado</span>
+            </span>
+          </div>
+        </section>
+
+        <!-- Right 50%: Concentric Liquid Glass Auth Card (28px radius) -->
+        <section
+          aria-label="Autenticação"
+          class="col-span-6 flex justify-center"
+        >
+          <div
+            class="w-full max-w-[440px] rounded-sheet liquid-glass p-gutter-lg flex flex-col gap-gutter-md"
+          >
+            <!-- Monochrome Segmented Tabs -->
+            <div
+              role="tablist"
+              aria-label="Modo de acesso"
+              class="grid grid-cols-2 p-gutter-xs rounded-full bg-dark-surface-subtle/80 border border-dark-outline gap-gutter-xs"
+            >
+              <button
+                role="tab"
+                aria-selected="true"
+                class="py-2 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-lg"
+              >
+                <span data-design-text-token="label-lg">Entrar</span>
+              </button>
+              <button
+                role="tab"
+                aria-selected="false"
+                class="py-2 rounded-full text-dark-on-surface-muted hover:text-dark-on-surface font-label text-label-lg"
+              >
+                <span data-design-text-token="label-lg">Criar conta</span>
+              </button>
+            </div>
+
+            <!-- Google Button -->
+            <button
+              type="button"
+              class="w-full py-2.5 px-gutter-md rounded-full bg-dark-surface-elevated border border-dark-outline text-dark-on-surface hover:bg-dark-surface-subtle flex items-center justify-center gap-gutter-sm font-label text-label-lg"
+            >
+              <svg
+                class="w-4 h-4"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path
+                  d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"
+                ></path>
+              </svg>
+              <span data-design-text-token="label-lg"
+                >Continuar com Google</span
+              >
+            </button>
+
+            <!-- Divider -->
+            <div class="flex items-center gap-gutter-sm">
+              <div class="flex-1 h-px bg-dark-outline"></div>
+              <span
+                data-design-text-token="label-sm"
+                class="font-label text-label-sm text-dark-on-surface-muted"
+                >ou use seu e-mail</span
+              >
+              <div class="flex-1 h-px bg-dark-outline"></div>
+            </div>
+
+            <!-- Form -->
+            <form class="flex flex-col gap-gutter-md">
+              <label class="flex flex-col gap-gutter-xs">
+                <span
+                  data-design-text-token="label-lg"
+                  class="font-label text-label-lg text-dark-on-surface"
+                  >E-mail</span
+                >
+                <input
+                  type="email"
+                  placeholder="bruno@empresa.com.br"
+                  class="w-full px-gutter-md py-2.5 rounded bg-dark-surface border border-dark-outline text-body-md text-dark-on-surface placeholder:text-dark-on-surface-muted focus:ring-1 focus:ring-dark-primary"
+                />
+              </label>
+
+              <label class="flex flex-col gap-gutter-xs">
+                <div class="flex items-center justify-between">
+                  <span
+                    data-design-text-token="label-lg"
+                    class="font-label text-label-lg text-dark-on-surface"
+                    >Senha</span
+                  >
+                  <a
+                    href="#"
+                    data-design-text-token="label-sm"
+                    class="font-label text-label-sm text-dark-on-surface-muted hover:text-dark-on-surface"
+                    >Esqueci minha senha</a
+                  >
+                </div>
+                <input
+                  type="password"
+                  placeholder="••••••••"
+                  class="w-full px-gutter-md py-2.5 rounded bg-dark-surface border border-dark-outline text-body-md text-dark-on-surface placeholder:text-dark-on-surface-muted focus:ring-1 focus:ring-dark-primary"
+                />
+              </label>
+
+              <button
+                type="submit"
+                class="w-full py-3 px-gutter-md rounded-full bg-dark-primary text-dark-on-primary font-label text-label-lg hover:opacity-90"
+              >
+                <span data-design-text-token="label-lg"
+                  >Entrar no escritório</span
+                >
+              </button>
+            </form>
+
+            <p class="text-center">
+              <a
+                href="#"
+                data-design-text-token="label-sm"
+                class="font-label text-label-sm text-dark-on-surface-muted hover:text-dark-on-surface"
+                >Termos de uso e Privacidade (LGPD)</a
+              >
+            </p>
+          </div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

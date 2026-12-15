@@ -132,7 +132,7 @@ export function GeneralTab({
                   fontFamily="$heading"
                   fontSize="$8"
                   fontWeight="800"
-                  color="#ffffff"
+                  color="$onPrimary"
                 >
                   {(name.trim()[0] ?? 'S').toUpperCase()}
                 </Text>

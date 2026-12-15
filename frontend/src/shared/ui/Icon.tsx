@@ -1,22 +1,24 @@
 import {
-  Armchair,
+  ArrowRight,
   BellRing,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  ChevronsRight,
   ChevronUp,
   Eye,
   EyeOff,
   Gamepad2,
   HeadphoneOff,
   Headphones,
+  Home,
   LayoutGrid,
   Lightbulb,
   Loader2,
   Lock,
   LogOut,
   Maximize2,
-  MessageSquare,
+  MessageCircle,
   Mic,
   MicOff,
   Minimize2,
@@ -75,6 +77,8 @@ export type IconName =
   | 'move'
   | 'chevronLeft'
   | 'chevronRight'
+  | 'chevronsRight'
+  | 'arrowRight'
   | 'user'
   | 'phone'
   | 'phoneOff'
@@ -101,7 +105,7 @@ const LUCIDE_MAP: Record<IconName, LucideIcon> = {
   videoOff: VideoOff,
   screen: Monitor,
   smile: Smile,
-  chat: MessageSquare,
+  chat: MessageCircle,
   people: Users,
   exit: LogOut,
   plus: Plus,
@@ -109,7 +113,7 @@ const LUCIDE_MAP: Record<IconName, LucideIcon> = {
   pencil: Pencil,
   shield: Shield,
   chevronUp: ChevronUp,
-  desk: Armchair,
+  desk: Home,
   expand: Maximize2,
   shrink: Minimize2,
   eye: Eye,
@@ -120,6 +124,8 @@ const LUCIDE_MAP: Record<IconName, LucideIcon> = {
   move: Move,
   chevronLeft: ChevronLeft,
   chevronRight: ChevronRight,
+  chevronsRight: ChevronsRight,
+  arrowRight: ArrowRight,
   user: User,
   phone: Phone,
   phoneOff: PhoneOff,
@@ -145,7 +151,7 @@ export function Icon({ name, size = 20, color = 'currentColor' }: Props) {
     <Component
       size={size}
       color={color}
-      strokeWidth={2}
+      strokeWidth={1.5}
       aria-hidden={true}
       focusable={false}
       style={{

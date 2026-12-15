@@ -32,6 +32,7 @@ const VARIANT_STYLES: Record<
     borderColor: string;
     hoverBorder: string;
     textColor: string;
+    cssColor: string;
   }
 > = {
   primary: {
@@ -39,7 +40,8 @@ const VARIANT_STYLES: Record<
     hoverBg: '$accentHover',
     borderColor: '$accent',
     hoverBorder: '$accentHover',
-    textColor: '#ffffff',
+    textColor: '$onPrimary',
+    cssColor: 'var(--on-primary)',
   },
   secondary: {
     bg: '$bgControl',
@@ -47,6 +49,7 @@ const VARIANT_STYLES: Record<
     borderColor: '$borderSubtle',
     hoverBorder: '$borderAccent',
     textColor: '$textPrimary',
+    cssColor: 'var(--text-primary)',
   },
   ghost: {
     bg: 'transparent',
@@ -54,6 +57,7 @@ const VARIANT_STYLES: Record<
     borderColor: 'transparent',
     hoverBorder: 'transparent',
     textColor: '$textSecondary',
+    cssColor: 'var(--text-secondary)',
   },
   danger: {
     bg: '$dangerBg',
@@ -61,6 +65,7 @@ const VARIANT_STYLES: Record<
     borderColor: '$dangerBorder',
     hoverBorder: '$dangerBorder',
     textColor: '$dangerText',
+    cssColor: 'var(--danger-text)',
   },
   warning: {
     bg: '$warningBg',
@@ -68,6 +73,7 @@ const VARIANT_STYLES: Record<
     borderColor: '$warningBorder',
     hoverBorder: '$warningBorder',
     textColor: '$warningText',
+    cssColor: 'var(--warning-text)',
   },
   oauth: {
     bg: '$bgControl',
@@ -75,6 +81,7 @@ const VARIANT_STYLES: Record<
     borderColor: '$borderSubtle',
     hoverBorder: '$borderAccent',
     textColor: '$textPrimary',
+    cssColor: 'var(--text-primary)',
   },
 };
 
@@ -111,9 +118,10 @@ export function ActionButton({
       ref={ref}
       disabled={isDisabled}
       backgroundColor={palette.bg}
+      color={palette.textColor}
       borderColor={palette.borderColor}
       borderWidth={1}
-      borderRadius="$md"
+      borderRadius="$pill"
       minHeight={dims.minHeight}
       paddingHorizontal={dims.px}
       paddingVertical={0}
@@ -122,11 +130,16 @@ export function ActionButton({
       cursor={isDisabled ? 'not-allowed' : 'pointer'}
       style={{
         transition:
-          'background-color 140ms ease, border-color 140ms ease, opacity 140ms ease',
+          'background-color 120ms ease-out, border-color 120ms ease-out, opacity 120ms ease-out',
       }}
       {...rest}
     >
-      <XStack alignItems="center" justifyContent="center" gap="$2">
+      <XStack
+        alignItems="center"
+        justifyContent="center"
+        gap="$2"
+        style={{ color: palette.cssColor }}
+      >
         {loading ? (
           <Spinner size="small" color={palette.textColor} />
         ) : (

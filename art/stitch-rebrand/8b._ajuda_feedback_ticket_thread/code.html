@@ -1,0 +1,619 @@
+<!doctype html>
+<html lang="pt-BR" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>
+      Escritório Virtual — Central de Ajuda &amp; Feedback (Ticket &amp; Thread)
+    </title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config">
+      /** @type {import('tailwindcss').Config} */
+      globalThis.tailwind = globalThis.tailwind || {};
+      globalThis.tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              'status-online': '#10B981',
+              'status-busy': '#EF4444',
+              'status-break': '#F59E0B',
+              'status-meeting': '#8B5CF6',
+              'feedback-suggestion': '#10B981',
+              'feedback-bug': '#EF4444',
+              'feedback-complaint': '#F59E0B',
+              'feedback-question': '#3B82F6',
+              'light-canvas': '#F4F5F7',
+              'light-surface': '#FFFFFF',
+              'light-surface-elevated': '#F8FAFC',
+              'light-surface-subtle': '#E2E8F0',
+              'light-primary': '#111318',
+              'light-on-primary': '#FFFFFF',
+              'light-on-surface': '#0F172A',
+              'light-on-surface-muted': '#64748B',
+              'light-outline': '#CBD5E1',
+              'light-danger-surface': '#FEE2E2',
+              'light-on-danger': '#B91C1C',
+              'light-feedback-suggestion-surface': '#ECFDF5',
+              'light-on-feedback-suggestion': '#024230',
+              'light-feedback-bug-surface': '#FEF2F2',
+              'light-on-feedback-bug': '#3C0909',
+              'light-feedback-complaint-surface': '#FFFBEB',
+              'light-on-feedback-complaint': '#703306',
+              'light-feedback-question-surface': '#EFF6FF',
+              'light-on-feedback-question': '#0A1B4A',
+              'dark-canvas': '#090A0D',
+              'dark-surface': '#111318',
+              'dark-surface-elevated': '#181A20',
+              'dark-surface-subtle': '#22252E',
+              'dark-primary': '#FFFFFF',
+              'dark-on-primary': '#0B0C10',
+              'dark-on-surface': '#F4F4F5',
+              'dark-on-surface-muted': '#A1A1AA',
+              'dark-outline': '#2E323D',
+              'dark-danger-surface': '#3B181C',
+              'dark-on-danger': '#FCA5A5',
+              'dark-feedback-suggestion-surface': '#0F2922',
+              'dark-on-feedback-suggestion': '#1F4033',
+              'dark-feedback-bug-surface': '#2D1619',
+              'dark-on-feedback-bug': '#271919',
+              'dark-feedback-complaint-surface': '#2B2112',
+              'dark-on-feedback-complaint': '#514319',
+              'dark-feedback-question-surface': '#142238',
+              'dark-on-feedback-question': '#181F28',
+            },
+            borderRadius: {
+              sm: '8px',
+              DEFAULT: '12px',
+              md: '16px',
+              popover: '22px',
+              panel: '26px',
+              sheet: '28px',
+              'mobile-sheet': '32px',
+              full: '9999px',
+            },
+            spacing: {
+              'gutter-xs': '4px',
+              'gutter-sm': '8px',
+              'gutter-md': '16px',
+              'gutter-lg': '24px',
+              'gutter-xl': '32px',
+              'edge-float': '16px',
+              'rail-width': '56px',
+              'panel-width': '340px',
+            },
+            fontFamily: {
+              display: ['"Plus Jakarta Sans"', 'sans-serif'],
+              headline: ['"Plus Jakarta Sans"', 'sans-serif'],
+              title: ['"Plus Jakarta Sans"', 'sans-serif'],
+              body: ['"Instrument Sans"', 'sans-serif'],
+              label: ['"Instrument Sans"', 'sans-serif'],
+              mono: ['"Source Code Pro"', 'monospace'],
+            },
+            fontSize: {
+              'display-lg': [
+                '40px',
+                {
+                  lineHeight: '46px',
+                  letterSpacing: '-0.75px',
+                  fontWeight: '700',
+                },
+              ],
+              'display-lg-mobile': [
+                '28px',
+                {
+                  lineHeight: '34px',
+                  letterSpacing: '-0.5px',
+                  fontWeight: '700',
+                },
+              ],
+              'headline-lg': [
+                '24px',
+                {
+                  lineHeight: '30px',
+                  letterSpacing: '-0.4px',
+                  fontWeight: '600',
+                },
+              ],
+              'headline-md': [
+                '18px',
+                {
+                  lineHeight: '24px',
+                  letterSpacing: '-0.2px',
+                  fontWeight: '600',
+                },
+              ],
+              'title-sm': [
+                '15px',
+                {
+                  lineHeight: '20px',
+                  letterSpacing: '-0.1px',
+                  fontWeight: '600',
+                },
+              ],
+              'body-md': [
+                '14px',
+                { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' },
+              ],
+              'body-sm': [
+                '13px',
+                { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' },
+              ],
+              'label-lg': [
+                '13px',
+                { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' },
+              ],
+              'label-sm': [
+                '11px',
+                {
+                  lineHeight: '14px',
+                  letterSpacing: '0.2px',
+                  fontWeight: '500',
+                },
+              ],
+              'mono-sm': [
+                '11px',
+                { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' },
+              ],
+            },
+            transitionDuration: {
+              'state-change': '120ms',
+              'surface-enter': '240ms',
+              'surface-exit': '160ms',
+            },
+            transitionDelay: {
+              'state-change': '0ms',
+              'surface-enter': '0ms',
+              'surface-exit': '0ms',
+            },
+            transitionTimingFunction: {
+              'state-change': 'ease-out',
+              'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+              'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+            },
+          },
+        },
+      };
+      if (typeof module !== 'undefined')
+        module.exports = globalThis.tailwind.config;
+    </script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;family=Source+Code+Pro:wght@500&amp;display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      .liquid-glass {
+        background: rgba(24, 26, 32, 0.78);
+        backdrop-filter: blur(28px) saturate(140%);
+        -webkit-backdrop-filter: blur(28px) saturate(140%);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.22),
+          0 24px 64px -16px rgba(0, 0, 0, 0.7);
+      }
+      .floorplan-grid {
+        background-image:
+          linear-gradient(
+            to right,
+            rgba(255, 255, 255, 0.035) 1px,
+            transparent 1px
+          ),
+          linear-gradient(
+            to bottom,
+            rgba(255, 255, 255, 0.035) 1px,
+            transparent 1px
+          );
+        background-size: 36px 36px;
+      }
+    </style>
+  </head>
+  <body class="bg-dark-canvas text-dark-on-surface font-body antialiased">
+    <div
+      class="relative min-h-[1024px] w-full overflow-hidden bg-dark-canvas floorplan-grid flex items-center justify-center p-gutter-xl"
+      data-stitch-vh="min-h-[1024px]===min-h-screen"
+    >
+      <div
+        aria-hidden="true"
+        class="absolute inset-0 bg-black/45 backdrop-blur-sm"
+      ></div>
+
+      <!-- Centered Concentric Floating Liquid Glass Modal (920px wide, 28px radius) -->
+      <section
+        role="dialog"
+        aria-label="Central de Ajuda &amp; Feedback"
+        class="relative z-10 w-full max-w-[920px] rounded-sheet liquid-glass p-gutter-md flex flex-col gap-gutter-md"
+      >
+        <!-- Modal Header with Primary CTA -->
+        <header
+          class="px-gutter-sm flex items-center justify-between gap-gutter-md"
+        >
+          <div class="flex items-center gap-gutter-sm">
+            <div
+              class="w-10 h-10 rounded-full bg-dark-surface-subtle border border-dark-outline flex items-center justify-center text-dark-on-surface shrink-0"
+            >
+              <svg
+                class="w-5 h-5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="10"></circle>
+                <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+                <path d="M12 17h.01"></path>
+              </svg>
+            </div>
+            <div>
+              <h1
+                data-design-text-token="headline-md"
+                class="font-headline text-headline-md text-dark-on-surface"
+              >
+                Central de Ajuda &amp; Feedback
+              </h1>
+              <p
+                data-design-text-token="body-sm"
+                class="font-body text-body-sm text-dark-on-surface-muted"
+              >
+                Tire dúvidas rápidas sobre o escritório ou acompanhe sugestões e
+                melhorias.
+              </p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-gutter-sm">
+            <button
+              type="button"
+              class="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-lg"
+            >
+              <span data-design-text-token="label-lg">+ Nova solicitação</span>
+            </button>
+            <button
+              type="button"
+              aria-label="Fechar central de ajuda"
+              class="w-9 h-9 rounded-full bg-dark-surface-subtle border border-dark-outline text-dark-on-surface-muted hover:text-dark-on-surface flex items-center justify-center"
+            >
+              <svg
+                class="w-4 h-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M18 6 6 18M6 6l12 12"></path>
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- Monochrome Glass Segmented Switcher + Scope Pills -->
+        <div
+          class="px-gutter-xs flex items-center justify-between gap-gutter-md"
+        >
+          <div
+            role="tablist"
+            aria-label="Seções da Central"
+            class="grid grid-cols-2 p-gutter-xs rounded-full bg-dark-surface-subtle/80 border border-dark-outline gap-gutter-xs w-[440px]"
+          >
+            <button
+              role="tab"
+              aria-selected="true"
+              class="py-1.5 px-gutter-md rounded-full bg-dark-primary text-dark-on-primary font-label text-label-lg flex items-center justify-center gap-gutter-xs"
+            >
+              <span data-design-text-token="label-lg"
+                >Feedback e melhorias (4)</span
+              >
+            </button>
+            <button
+              role="tab"
+              aria-selected="false"
+              class="py-1.5 px-gutter-md rounded-full text-dark-on-surface-muted hover:text-dark-on-surface font-label text-label-lg flex items-center justify-center gap-gutter-xs"
+            >
+              <span data-design-text-token="label-lg">Dúvidas e atalhos</span>
+            </button>
+          </div>
+
+          <div class="inline-flex items-center gap-gutter-xs">
+            <button
+              type="button"
+              class="px-3 py-1.5 rounded-full bg-dark-surface-subtle border border-dark-outline text-dark-on-surface font-label text-label-sm"
+            >
+              <span data-design-text-token="label-sm">Este servidor</span>
+            </button>
+            <button
+              type="button"
+              class="px-3 py-1.5 rounded-full text-dark-on-surface-muted hover:text-dark-on-surface font-label text-label-sm"
+            >
+              <span data-design-text-token="label-sm">Todos</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Crisp, Calm Content Surface: Compact Filter Bar + Expanded Ticket Detail -->
+        <div
+          class="rounded-md bg-dark-surface border border-dark-outline p-gutter-md flex flex-col gap-gutter-md"
+        >
+          <!-- Compact Single-Row Search + Type + Status Strip -->
+          <div
+            class="flex flex-wrap items-center justify-between gap-gutter-sm pb-gutter-sm border-b border-dark-outline/70"
+          >
+            <div
+              class="flex items-center gap-gutter-sm flex-1 min-w-[240px] px-3 py-1.5 rounded-full bg-dark-surface-elevated border border-dark-outline"
+            >
+              <svg
+                class="w-4 h-4 text-dark-on-surface-muted shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="8"></circle>
+                <path d="m21 21-4.3-4.3"></path>
+              </svg>
+              <input
+                type="search"
+                placeholder="Buscar por título, autor, ticket..."
+                aria-label="Buscar solicitações"
+                class="w-full bg-transparent border-0 p-0 text-body-sm text-dark-on-surface placeholder:text-dark-on-surface-muted focus:ring-0"
+              />
+            </div>
+
+            <div class="flex items-center gap-gutter-xs">
+              <button
+                type="button"
+                class="px-3 py-1.5 rounded-full bg-dark-surface-elevated border border-dark-outline text-dark-on-surface font-label text-label-sm"
+              >
+                <span data-design-text-token="label-sm">Todos os tipos ▾</span>
+              </button>
+              <button
+                type="button"
+                class="px-3 py-1.5 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm"
+              >
+                <span data-design-text-token="label-sm">Todas</span>
+              </button>
+              <button
+                type="button"
+                class="px-3 py-1.5 rounded-full bg-dark-surface-elevated border border-dark-outline text-dark-on-surface-muted font-label text-label-sm"
+              >
+                <span data-design-text-token="label-sm">Aberta</span>
+              </button>
+              <button
+                type="button"
+                class="px-3 py-1.5 rounded-full bg-dark-surface-elevated border border-dark-outline text-dark-on-surface-muted font-label text-label-sm"
+              >
+                <span data-design-text-token="label-sm">Em progresso</span>
+              </button>
+              <button
+                type="button"
+                class="px-3 py-1.5 rounded-full bg-dark-surface-elevated border border-dark-outline text-dark-on-surface-muted font-label text-label-sm"
+              >
+                <span data-design-text-token="label-sm">Em teste</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Expanded Ticket Card (EV-1 · Bug / Correção in Red) -->
+          <article
+            class="rounded-md bg-dark-surface-elevated border border-dark-outline p-gutter-md flex flex-col gap-gutter-md"
+          >
+            <!-- Ticket Header -->
+            <div class="flex items-start justify-between gap-gutter-md">
+              <div class="flex flex-col gap-gutter-xs">
+                <div class="flex items-center gap-gutter-sm">
+                  <span
+                    data-design-text-token="mono-sm"
+                    class="px-2 py-0.5 rounded-full bg-dark-surface border border-dark-outline font-mono text-mono-sm text-dark-on-surface tabular-nums"
+                    >EV-1</span
+                  >
+                  <span
+                    data-design-text-token="label-sm"
+                    class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-dark-feedback-bug-surface border border-feedback-bug/50 text-dark-on-danger font-label text-label-sm"
+                  >
+                    <svg
+                      class="w-3.5 h-3.5 text-feedback-bug"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.75"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="m8 2 1.88 1.88"></path>
+                      <path d="M14.12 3.88 16 2"></path>
+                      <path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"></path>
+                      <path
+                        d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"
+                      ></path>
+                    </svg>
+                    Bug / Correção
+                  </span>
+                  <span
+                    data-design-text-token="label-sm"
+                    class="px-2.5 py-0.5 rounded-full bg-dark-surface-subtle border border-dark-outline text-dark-on-surface font-label text-label-sm"
+                    >Aberta</span
+                  >
+                </div>
+                <h2
+                  data-design-text-token="title-sm"
+                  class="font-title text-title-sm text-dark-on-surface"
+                >
+                  Áudio não reconecta após trocar de fone Bluetooth
+                </h2>
+                <p
+                  data-design-text-token="body-sm"
+                  class="font-body text-body-sm text-dark-on-surface-muted"
+                >
+                  Bruno Dias · 11/12/2026 · 0 respostas
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Recolher ticket"
+                class="w-8 h-8 rounded-full bg-dark-surface border border-dark-outline text-dark-on-surface-muted flex items-center justify-center"
+              >
+                <svg
+                  class="w-4 h-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m18 15-6-6-6 6"></path>
+                </svg>
+              </button>
+            </div>
+
+            <p
+              data-design-text-token="body-md"
+              class="font-body text-body-md text-dark-on-surface"
+            >
+              Ao desconectar os AirPods durante uma chamada na Sala 1 e
+              selecionar o microfone interno, o áudio demora ~8s para retornar.
+            </p>
+
+            <!-- Clean Grouped Dev / QA Workflow Box -->
+            <div
+              class="p-gutter-md rounded bg-dark-surface border border-dark-outline/80 flex flex-col gap-gutter-sm"
+            >
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <div class="flex items-center gap-gutter-sm">
+                  <span
+                    data-design-text-token="label-sm"
+                    class="font-label text-label-sm text-dark-on-surface-muted"
+                    >Branch sugerida:</span
+                  >
+                  <code
+                    data-design-text-token="mono-sm"
+                    class="px-2 py-0.5 rounded bg-dark-surface-elevated border border-dark-outline font-mono text-mono-sm text-dark-on-surface"
+                    >bugfix/ev-1-audio-bluetooth</code
+                  >
+                </div>
+                <button
+                  type="button"
+                  class="px-3 py-1 rounded-full bg-dark-surface-subtle border border-dark-outline text-dark-on-surface font-label text-label-sm"
+                >
+                  <span data-design-text-token="label-sm">Copiar</span>
+                </button>
+              </div>
+
+              <div class="flex items-center gap-gutter-sm">
+                <input
+                  type="url"
+                  placeholder="Link da MR / PR (https://github.com/... ou gitlab.com/...)"
+                  aria-label="Link da MR ou PR"
+                  class="flex-1 px-3 py-1.5 rounded bg-dark-surface-elevated border border-dark-outline text-body-sm text-dark-on-surface placeholder:text-dark-on-surface-muted focus:ring-1 focus:ring-dark-primary"
+                />
+                <button
+                  type="button"
+                  class="px-3 py-1.5 rounded-full bg-dark-surface-subtle border border-dark-outline text-dark-on-surface font-label text-label-sm shrink-0"
+                >
+                  <span data-design-text-token="label-sm"
+                    >Salvar (Em progresso)</span
+                  >
+                </button>
+                <button
+                  type="button"
+                  class="px-3 py-1.5 rounded-full bg-dark-surface-subtle border border-dark-outline text-dark-on-surface font-label text-label-sm shrink-0"
+                >
+                  <span data-design-text-token="label-sm"
+                    >Salvar (Em teste)</span
+                  >
+                </button>
+              </div>
+            </div>
+
+            <!-- Status Action Row -->
+            <div
+              class="flex flex-wrap items-center justify-between gap-gutter-sm"
+            >
+              <div class="flex items-center gap-gutter-xs">
+                <button
+                  type="button"
+                  class="px-3 py-1.5 rounded-full bg-dark-surface border border-dark-outline text-dark-on-surface font-label text-label-sm"
+                >
+                  <span data-design-text-token="label-sm">Em progresso</span>
+                </button>
+                <button
+                  type="button"
+                  class="px-3 py-1.5 rounded-full bg-dark-surface border border-dark-outline text-dark-on-surface font-label text-label-sm"
+                >
+                  <span data-design-text-token="label-sm">Em teste</span>
+                </button>
+                <button
+                  type="button"
+                  class="px-3 py-1.5 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm"
+                >
+                  <span data-design-text-token="label-sm"
+                    >Marcar como feita</span
+                  >
+                </button>
+              </div>
+              <button
+                type="button"
+                class="px-3 py-1.5 rounded-full bg-dark-danger-surface text-dark-on-danger font-label text-label-sm"
+              >
+                <span data-design-text-token="label-sm">Fechar thread</span>
+              </button>
+            </div>
+
+            <!-- Reply Composer -->
+            <div class="flex items-center gap-gutter-sm pt-gutter-xs">
+              <input
+                type="text"
+                placeholder="Responder nesta thread..."
+                aria-label="Responder nesta thread"
+                class="flex-1 px-gutter-md py-2 rounded-full bg-dark-surface border border-dark-outline text-body-sm text-dark-on-surface placeholder:text-dark-on-surface-muted focus:ring-1 focus:ring-dark-primary"
+              />
+              <button
+                type="button"
+                class="px-gutter-md py-2 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm shrink-0"
+              >
+                <span data-design-text-token="label-sm">Enviar</span>
+              </button>
+            </div>
+          </article>
+
+          <!-- Compact Collapsed Ticket Row Preview showing Sugestão (Emerald) & Reclamação (Amber) -->
+          <div
+            class="flex items-center justify-between px-gutter-md py-2.5 rounded-md bg-dark-surface-elevated/60 border border-dark-outline/60"
+          >
+            <div class="flex items-center gap-gutter-sm">
+              <span
+                data-design-text-token="mono-sm"
+                class="px-2 py-0.5 rounded-full bg-dark-surface border border-dark-outline font-mono text-mono-sm text-dark-on-surface-muted tabular-nums"
+                >EV-2</span
+              >
+              <span
+                data-design-text-token="label-sm"
+                class="px-2.5 py-0.5 rounded-full bg-dark-feedback-suggestion-surface border border-feedback-suggestion/40 text-feedback-suggestion font-label text-label-sm"
+                >Sugestão</span
+              >
+              <span
+                data-design-text-token="label-lg"
+                class="font-label text-label-lg text-dark-on-surface"
+                >Atalho de teclado para mutar microfone globalmente</span
+              >
+            </div>
+            <span
+              data-design-text-token="label-sm"
+              class="font-label text-label-sm text-dark-on-surface-muted"
+              >Mariana Silva · 3 respostas</span
+            >
+          </div>
+        </div>
+      </section>
+    </div>
+  </body>
+</html>

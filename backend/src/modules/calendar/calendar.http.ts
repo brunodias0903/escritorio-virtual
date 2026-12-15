@@ -1,5 +1,8 @@
 import {
   CreateCalendarEventInputSchema,
+  ReactMeetingChatInputSchema,
+  RsvpCalendarEventInputSchema,
+  SendMeetingChatInputSchema,
   UpdateCalendarEventInputSchema,
 } from '../../shared/domain/index.js';
 import type { HttpResult } from '../../shared/result.js';
@@ -112,6 +115,70 @@ export const handleCalendarRoutes = async (
       }
       return respond(
         await calendar.createEvent(claims, serverId, parsed.data),
+        (data) => json(201, data),
+      );
+    }
+    return error(405, 'method_not_allowed');
+  }
+
+  const rsvpMatch = /^\/api\/calendar\/events\/([^/]+)\/rsvp$/.exec(path);
+  if (rsvpMatch) {
+    if (method !== 'POST' && method !== 'PUT') {
+      return error(405, 'method_not_allowed');
+    }
+    const eventId = decodeURIComponent(rsvpMatch[1]!);
+    const parsed = RsvpCalendarEventInputSchema.safeParse(body);
+    if (!parsed.success) return error(400, 'invalid_request');
+    return respond(
+      await calendar.respondToEvent(
+        claims,
+        serverId,
+        eventId,
+        parsed.data.status,
+      ),
+      (data) => json(200, data),
+    );
+  }
+
+  const msgReactMatch =
+    /^\/api\/calendar\/events\/([^/]+)\/messages\/([^/]+)\/react$/.exec(path);
+  if (msgReactMatch) {
+    if (method !== 'POST') return error(405, 'method_not_allowed');
+    const eventId = decodeURIComponent(msgReactMatch[1]!);
+    const messageId = decodeURIComponent(msgReactMatch[2]!);
+    const parsed = ReactMeetingChatInputSchema.safeParse(body);
+    if (!parsed.success) return error(400, 'invalid_request');
+    return respond(
+      await calendar.reactMeetingMessage(
+        claims,
+        serverId,
+        eventId,
+        messageId,
+        parsed.data.emoji,
+      ),
+      (data) => json(200, data),
+    );
+  }
+
+  const msgsMatch = /^\/api\/calendar\/events\/([^/]+)\/messages$/.exec(path);
+  if (msgsMatch) {
+    const eventId = decodeURIComponent(msgsMatch[1]!);
+    if (method === 'GET') {
+      return respond(
+        await calendar.listMeetingMessages(claims, serverId, eventId),
+        (data) => json(200, data),
+      );
+    }
+    if (method === 'POST') {
+      const parsed = SendMeetingChatInputSchema.safeParse(body);
+      if (!parsed.success) return error(400, 'invalid_request');
+      return respond(
+        await calendar.sendMeetingMessage(
+          claims,
+          serverId,
+          eventId,
+          parsed.data,
+        ),
         (data) => json(201, data),
       );
     }
