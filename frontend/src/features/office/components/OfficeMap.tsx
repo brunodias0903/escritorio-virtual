@@ -165,6 +165,14 @@ type Props = {
   panHandlerRef?: MutableRefObject<
     ((screenDx: number, screenDy: number) => void) | null
   >;
+  /** Ref onde o mapa registra o conversor de toque na tela -> andar até o ponto (Tap-to-Walk). */
+  tapWalkHandlerRef?: MutableRefObject<
+    ((clientX: number, clientY: number) => void) | null
+  >;
+  /** Chamado ao tocar/clicar em um ponto livre do mapa para caminhar até lá. */
+  onTapWalk?: (point: Point) => void;
+  /** Destino atual do "Toque para andar" para exibir anel pontilhado no mapa. */
+  walkTarget?: Point | null;
   pendingDeskAction?: {
     deskId: string;
     action: 'adopt' | 'release' | 'lock';
@@ -200,6 +208,9 @@ export function OfficeMap({
   inCall = false,
   previewDeskId = null,
   panHandlerRef,
+  tapWalkHandlerRef,
+  onTapWalk,
+  walkTarget = null,
   pendingDeskAction = null,
   onAdoptDesk,
   onSitDesk,
@@ -327,6 +338,31 @@ export function OfficeMap({
       }
     };
   }, [panHandlerRef, panByScreenDelta]);
+
+  const handleTapScreenPoint = useCallback(
+    (clientX: number, clientY: number) => {
+      if (movingDeskId || !onTapWalk) return;
+      const svg = svgRef.current;
+      const ctm = svg?.getScreenCTM();
+      if (!svg || !ctm) return;
+      const pt = svg.createSVGPoint();
+      pt.x = clientX;
+      pt.y = clientY;
+      const mapped = pt.matrixTransform(ctm.inverse());
+      onTapWalk({ x: mapped.x, y: mapped.y });
+    },
+    [movingDeskId, onTapWalk],
+  );
+
+  useEffect(() => {
+    if (!tapWalkHandlerRef) return;
+    tapWalkHandlerRef.current = handleTapScreenPoint;
+    return () => {
+      if (tapWalkHandlerRef.current === handleTapScreenPoint) {
+        tapWalkHandlerRef.current = null;
+      }
+    };
+  }, [tapWalkHandlerRef, handleTapScreenPoint]);
 
   // Suporta arrastar o mapa livremente com o botão esquerdo do mouse (sem mover o personagem).
   useEffect(() => {
@@ -786,6 +822,32 @@ export function OfficeMap({
             </g>
           );
         })}
+
+        {walkTarget ? (
+          <g
+            transform={`translate(${walkTarget.x}, ${walkTarget.y})`}
+            pointerEvents="none"
+            aria-hidden="true"
+          >
+            <circle
+              r={13}
+              fill="rgba(255, 255, 255, 0.14)"
+              stroke="rgba(255, 255, 255, 0.85)"
+              strokeWidth={1.8}
+              strokeDasharray="3.5 2.5"
+            >
+              <animateTransform
+                attributeName="transform"
+                type="rotate"
+                from="0"
+                to="360"
+                dur="6s"
+                repeatCount="indefinite"
+              />
+            </circle>
+            <circle r={3.2} fill="#ffffff" />
+          </g>
+        ) : null}
       </svg>
 
       {visibleBalloons.map((desk) => {

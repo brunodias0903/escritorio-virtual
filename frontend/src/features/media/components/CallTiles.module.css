@@ -383,11 +383,12 @@
 
 .mobileCallDock {
   position: absolute;
-  top: max(60px, calc(env(safe-area-inset-top) + 56px));
-  left: calc(env(safe-area-inset-left) + 10px);
-  right: calc(env(safe-area-inset-right) + 60px);
+  top: calc(max(10px, env(safe-area-inset-top)) + 48px);
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
   display: flex;
-  align-items: center;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: 8px;
   pointer-events: none;
 }
@@ -453,24 +454,28 @@
 
 .mobileExpandBtn {
   flex-shrink: 0;
-  height: 56px;
-  min-width: 54px;
-  padding: 0 11px;
-  border-radius: var(--radius-lg);
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
   display: inline-flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 6px;
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 600;
   box-shadow: var(--glass-specular), var(--glass-shadow);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
   pointer-events: auto;
+  transition: transform var(--motion-instant) var(--ease-standard);
+}
+
+.mobileExpandBtn:active {
+  transform: scale(0.95);
 }
 
 .mobileSpotWrap {

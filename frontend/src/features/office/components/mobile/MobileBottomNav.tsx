@@ -140,6 +140,7 @@ export function MobileBottomNav({
   const themeMode = useThemeStore((s) => s.mode);
   const toggleThemeMode = useThemeStore((s) => s.toggleMode);
   const [serverSheetOpen, setServerSheetOpen] = useState(false);
+  const [statusMenuOpen, setStatusMenuOpen] = useState(false);
   const [notifyAskable, setNotifyAskable] = useState(() =>
     canRequestNotificationPermission(),
   );
@@ -198,7 +199,13 @@ export function MobileBottomNav({
           </button>
 
           <div className={styles.mapTopActions}>
-            <div className={styles.statusChip} title={STATUS_LABELS[status]}>
+            <button
+              type="button"
+              className={styles.statusChip}
+              aria-label={`Alterar status (${STATUS_LABELS[status]})`}
+              aria-expanded={statusMenuOpen}
+              onClick={() => setStatusMenuOpen((v) => !v)}
+            >
               <span
                 className={styles.statusChipDot}
                 style={{ backgroundColor: STATUS_COLORS[status] }}
@@ -206,19 +213,30 @@ export function MobileBottomNav({
               <span className={styles.statusChipText}>
                 {STATUS_LABELS[status]}
               </span>
-            </div>
+            </button>
 
-            {notifyAskable ? (
-              <button
-                type="button"
-                className={styles.topIconBtn}
-                aria-label="Ativar notificações"
-                title="Ativar notificações do app"
-                onClick={() => void handleEnableNotifications()}
-              >
-                <Bell size={16} />
-              </button>
-            ) : null}
+            <button
+              type="button"
+              className={styles.topIconBtn}
+              aria-label={
+                notifyAskable ? 'Ativar notificações' : 'Notificações e chat'
+              }
+              title={
+                notifyAskable ? 'Ativar notificações do app' : 'Notificações'
+              }
+              onClick={() => {
+                if (notifyAskable) {
+                  void handleEnableNotifications();
+                } else {
+                  onSelectTab('chat');
+                }
+              }}
+            >
+              <Bell size={16} strokeWidth={1.6} />
+              {notifyAskable || unread > 0 || mentions > 0 ? (
+                <span className={styles.bellDot} aria-hidden="true" />
+              ) : null}
+            </button>
 
             {onOpenCalendar ? (
               <button
@@ -227,28 +245,75 @@ export function MobileBottomNav({
                 aria-label="Calendário de reuniões"
                 onClick={onOpenCalendar}
               >
-                <CalendarDays size={16} />
+                <CalendarDays size={16} strokeWidth={1.6} />
               </button>
             ) : null}
-
-            <button
-              type="button"
-              className={styles.topIconBtn}
-              aria-label={
-                themeMode === 'dark'
-                  ? 'Alternar para modo claro'
-                  : 'Alternar para modo escuro'
-              }
-              onClick={toggleThemeMode}
-            >
-              {themeMode === 'dark' ? (
-                <Sun size={16} strokeWidth={1.6} />
-              ) : (
-                <Moon size={16} strokeWidth={1.6} />
-              )}
-            </button>
           </div>
         </header>
+      ) : null}
+
+      {activeTab === 'map' && statusMenuOpen ? (
+        <>
+          <div
+            className={styles.statusBackdrop}
+            onClick={() => setStatusMenuOpen(false)}
+          />
+          <div
+            className={styles.statusPopover}
+            role="menu"
+            aria-label="Status e tema"
+            data-scroll-lock="true"
+          >
+            <div className={styles.statusPopoverTitle}>SEU STATUS</div>
+            {(
+              [
+                ['available', 'Disponível'],
+                ['meeting', 'Em reunião'],
+                ['busy', 'Ocupado'],
+                ['coffee', 'Tomando um café'],
+                ['lunch', 'Almoçando'],
+                ['away', 'Ausente'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="menuitem"
+                className={`${styles.statusOption} ${status === id ? styles.statusOptionActive : ''}`}
+                onClick={() => {
+                  send({ type: 'status', status: id });
+                  setStatusMenuOpen(false);
+                }}
+              >
+                <span
+                  className={styles.statusChipDot}
+                  style={{ backgroundColor: STATUS_COLORS[id] }}
+                />
+                <span className={styles.statusOptionLabel}>{label}</span>
+                {status === id ? <Check size={14} /> : null}
+              </button>
+            ))}
+            <div className={styles.statusDivider} />
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.statusOption}
+              onClick={() => {
+                toggleThemeMode();
+                setStatusMenuOpen(false);
+              }}
+            >
+              {themeMode === 'dark' ? (
+                <Sun size={15} strokeWidth={1.6} />
+              ) : (
+                <Moon size={15} strokeWidth={1.6} />
+              )}
+              <span className={styles.statusOptionLabel}>
+                {themeMode === 'dark' ? 'Modo claro' : 'Modo escuro'}
+              </span>
+            </button>
+          </div>
+        </>
       ) : null}
 
       {showOverlayPage ? (

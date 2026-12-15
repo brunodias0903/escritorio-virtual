@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="pt-BR" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Escritório Virtual — Seu Avatar e Foto</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config">
+      /** @type {import('tailwindcss').Config} */
+      globalThis.tailwind = globalThis.tailwind || {};
+      globalThis.tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              'status-online': '#10B981',
+              'status-busy': '#EF4444',
+              'status-break': '#F59E0B',
+              'status-meeting': '#8B5CF6',
+              'feedback-suggestion': '#10B981',
+              'feedback-bug': '#EF4444',
+              'feedback-complaint': '#F59E0B',
+              'feedback-question': '#3B82F6',
+              'light-canvas': '#F4F5F7',
+              'light-surface': '#FFFFFF',
+              'light-surface-elevated': '#F8FAFC',
+              'light-surface-subtle': '#E2E8F0',
+              'light-primary': '#111318',
+              'light-on-primary': '#FFFFFF',
+              'light-on-surface': '#0F172A',
+              'light-on-surface-muted': '#64748B',
+              'light-outline': '#CBD5E1',
+              'light-danger-surface': '#FEE2E2',
+              'light-on-danger': '#B91C1C',
+              'light-feedback-suggestion-surface': '#ECFDF5',
+              'light-on-feedback-suggestion': '#024230',
+              'light-feedback-bug-surface': '#FEF2F2',
+              'light-on-feedback-bug': '#3C0909',
+              'light-feedback-complaint-surface': '#FFFBEB',
+              'light-on-feedback-complaint': '#703306',
+              'light-feedback-question-surface': '#EFF6FF',
+              'light-on-feedback-question': '#0A1B4A',
+              'dark-canvas': '#090A0D',
+              'dark-surface': '#111318',
+              'dark-surface-elevated': '#181A20',
+              'dark-surface-subtle': '#22252E',
+              'dark-primary': '#FFFFFF',
+              'dark-on-primary': '#0B0C10',
+              'dark-on-surface': '#F4F4F5',
+              'dark-on-surface-muted': '#A1A1AA',
+              'dark-outline': '#2E323D',
+              'dark-danger-surface': '#3B181C',
+              'dark-on-danger': '#FCA5A5',
+              'dark-feedback-suggestion-surface': '#0F2922',
+              'dark-on-feedback-suggestion': '#1F4033',
+              'dark-feedback-bug-surface': '#2D1619',
+              'dark-on-feedback-bug': '#271919',
+              'dark-feedback-complaint-surface': '#2B2112',
+              'dark-on-feedback-complaint': '#514319',
+              'dark-feedback-question-surface': '#142238',
+              'dark-on-feedback-question': '#181F28',
+            },
+            borderRadius: {
+              sm: '8px',
+              DEFAULT: '12px',
+              md: '16px',
+              popover: '22px',
+              panel: '26px',
+              sheet: '28px',
+              'mobile-sheet': '32px',
+              full: '9999px',
+            },
+            spacing: {
+              'gutter-xs': '4px',
+              'gutter-sm': '8px',
+              'gutter-md': '16px',
+              'gutter-lg': '24px',
+              'gutter-xl': '32px',
+              'edge-float': '16px',
+              'rail-width': '56px',
+              'panel-width': '340px',
+            },
+            fontFamily: {
+              display: ['"Plus Jakarta Sans"', 'sans-serif'],
+              headline: ['"Plus Jakarta Sans"', 'sans-serif'],
+              title: ['"Plus Jakarta Sans"', 'sans-serif'],
+              body: ['"Instrument Sans"', 'sans-serif'],
+              label: ['"Instrument Sans"', 'sans-serif'],
+              mono: ['"Source Code Pro"', 'monospace'],
+            },
+            fontSize: {
+              'display-lg': [
+                '40px',
+                {
+                  lineHeight: '46px',
+                  letterSpacing: '-0.75px',
+                  fontWeight: '700',
+                },
+              ],
+              'display-lg-mobile': [
+                '28px',
+                {
+                  lineHeight: '34px',
+                  letterSpacing: '-0.5px',
+                  fontWeight: '700',
+                },
+              ],
+              'headline-lg': [
+                '24px',
+                {
+                  lineHeight: '30px',
+                  letterSpacing: '-0.4px',
+                  fontWeight: '600',
+                },
+              ],
+              'headline-md': [
+                '18px',
+                {
+                  lineHeight: '24px',
+                  letterSpacing: '-0.2px',
+                  fontWeight: '600',
+                },
+              ],
+              'title-sm': [
+                '15px',
+                {
+                  lineHeight: '20px',
+                  letterSpacing: '-0.1px',
+                  fontWeight: '600',
+                },
+              ],
+              'body-md': [
+                '14px',
+                { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' },
+              ],
+              'body-sm': [
+                '13px',
+                { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' },
+              ],
+              'label-lg': [
+                '13px',
+                { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' },
+              ],
+              'label-sm': [
+                '11px',
+                {
+                  lineHeight: '14px',
+                  letterSpacing: '0.2px',
+                  fontWeight: '500',
+                },
+              ],
+              'mono-sm': [
+                '11px',
+                { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' },
+              ],
+            },
+            transitionDuration: {
+              'state-change': '120ms',
+              'surface-enter': '240ms',
+              'surface-exit': '160ms',
+            },
+            transitionDelay: {
+              'state-change': '0ms',
+              'surface-enter': '0ms',
+              'surface-exit': '0ms',
+            },
+            transitionTimingFunction: {
+              'state-change': 'ease-out',
+              'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+              'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+            },
+          },
+        },
+      };
+      if (typeof module !== 'undefined')
+        module.exports = globalThis.tailwind.config;
+    </script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;family=Source+Code+Pro:wght@500&amp;display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      .liquid-glass {
+        background: rgba(24, 26, 32, 0.78);
+        backdrop-filter: blur(28px) saturate(140%);
+        -webkit-backdrop-filter: blur(28px) saturate(140%);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.22),
+          0 24px 64px -16px rgba(0, 0, 0, 0.7);
+      }
+      .floorplan-grid {
+        background-image:
+          linear-gradient(
+            to right,
+            rgba(255, 255, 255, 0.035) 1px,
+            transparent 1px
+          ),
+          linear-gradient(
+            to bottom,
+            rgba(255, 255, 255, 0.035) 1px,
+            transparent 1px
+          );
+        background-size: 36px 36px;
+      }
+    </style>
+  </head>
+  <body class="bg-dark-canvas text-dark-on-surface font-body antialiased">
+    <div
+      class="relative min-h-[1024px] w-full overflow-hidden bg-dark-canvas floorplan-grid flex items-center justify-center p-gutter-xl"
+      data-stitch-vh="min-h-[1024px]===min-h-screen"
+    >
+      <div
+        aria-hidden="true"
+        class="absolute inset-0 bg-black/45 backdrop-blur-sm"
+      ></div>
+
+      <section
+        role="dialog"
+        aria-label="Seu avatar e foto"
+        class="relative z-10 w-full max-w-[920px] rounded-sheet liquid-glass p-gutter-md flex flex-col gap-gutter-md"
+      >
+        <!-- Modal Header -->
+        <header
+          class="px-gutter-sm flex items-center justify-between gap-gutter-md"
+        >
+          <div class="flex items-center gap-gutter-sm">
+            <div
+              class="w-10 h-10 rounded-full bg-dark-surface-subtle border border-dark-outline flex items-center justify-center text-dark-on-surface shrink-0"
+            >
+              <svg
+                class="w-5 h-5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="8" r="5"></circle>
+                <path d="M20 21a8 8 0 0 0-16 0"></path>
+              </svg>
+            </div>
+            <div>
+              <h1
+                data-design-text-token="headline-md"
+                class="font-headline text-headline-md text-dark-on-surface"
+              >
+                Seu avatar e foto
+              </h1>
+              <p
+                data-design-text-token="body-sm"
+                class="font-body text-body-sm text-dark-on-surface-muted"
+              >
+                Personalize seu personagem no mapa e a foto exibida no chat.
+              </p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-gutter-sm">
+            <button
+              type="button"
+              class="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full bg-dark-surface-subtle border border-dark-outline text-dark-on-surface font-label text-label-sm"
+            >
+              <svg
+                class="w-3.5 h-3.5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect width="12" height="12" x="2" y="10" rx="2"></rect>
+                <path
+                  d="m17.92 14 3.5-3.5a2.24 2.24 0 0 0 0-3l-5-4.92a2.24 2.24 0 0 0-3 0L10 6"
+                ></path>
+              </svg>
+              <span data-design-text-token="label-sm">Aleatório</span>
+            </button>
+            <button
+              type="button"
+              aria-label="Fechar avatar"
+              class="w-9 h-9 rounded-full bg-dark-surface-subtle border border-dark-outline text-dark-on-surface-muted hover:text-dark-on-surface flex items-center justify-center"
+            >
+              <svg
+                class="w-4 h-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M18 6 6 18M6 6l12 12"></path>
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- 2-Column Body -->
+        <div class="grid grid-cols-12 gap-gutter-md items-stretch">
+          <!-- Left Preview & Photo Column (4 cols) -->
+          <aside
+            class="col-span-4 rounded-md bg-dark-surface border border-dark-outline p-gutter-md flex flex-col justify-between gap-gutter-md"
+          >
+            <!-- Character View Card -->
+            <div
+              class="rounded-md bg-dark-surface-elevated border border-dark-outline p-gutter-md flex flex-col items-center gap-gutter-md"
+            >
+              <!-- Minimalist Monochrome Character Silhouette Preview -->
+              <div
+                class="w-24 h-28 rounded-md bg-dark-surface border border-dark-outline flex flex-col items-center justify-center gap-1"
+              >
+                <div class="w-8 h-8 rounded-full bg-dark-primary"></div>
+                <div
+                  class="w-10 h-10 rounded-sm bg-dark-surface-subtle border border-dark-outline"
+                ></div>
+              </div>
+
+              <!-- Rotation Segmented Pill -->
+              <div
+                class="w-full grid grid-cols-3 p-1 rounded-full bg-dark-surface border border-dark-outline gap-gutter-xs"
+              >
+                <button
+                  type="button"
+                  class="py-1 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm"
+                >
+                  <span data-design-text-token="label-sm">Frente</span>
+                </button>
+                <button
+                  type="button"
+                  class="py-1 rounded-full text-dark-on-surface-muted hover:text-dark-on-surface font-label text-label-sm"
+                >
+                  <span data-design-text-token="label-sm">Lado</span>
+                </button>
+                <button
+                  type="button"
+                  class="py-1 rounded-full text-dark-on-surface-muted hover:text-dark-on-surface font-label text-label-sm"
+                >
+                  <span data-design-text-token="label-sm">Costas</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Profile Photo Card -->
+            <div
+              class="rounded-md bg-dark-surface-elevated border border-dark-outline p-gutter-md flex flex-col items-center text-center gap-gutter-sm"
+            >
+              <img
+                src="https://lh3.googleusercontent.com/aida/ALJJyrATljsuHrPXntGfVU2z4WvB0vEA369bgaxwgoEE_GHmgIo9bjbxH0Yk8-hr4n5vcZNB-BEynozmwne8zk2VEt24OLpyqvef1JqhwIKsyGUJV3LQP7cxsyugyqq4WEFnpDOH9fa7ZSXlS0KmJdxhhp_NGtm6KidFBuF55xqhnmatMPucnQtQ5WGJrNwqR1lGUFxTx2e2-j4qlCkJSOzSGXX8i6ICcmEYNHGjmqIhVz0Kt50q01aW"
+                alt="Foto de Bruno Dias"
+                class="w-16 h-16 rounded-full object-cover border border-dark-outline"
+              />
+              <p
+                data-design-text-token="body-sm"
+                class="font-body text-body-sm text-dark-on-surface-muted"
+              >
+                Foto exibida no chat e na barra de presença
+              </p>
+              <div class="flex items-center gap-gutter-xs pt-gutter-xs">
+                <button
+                  type="button"
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-dark-surface border border-dark-outline text-dark-on-surface font-label text-label-sm"
+                >
+                  <svg
+                    class="w-3.5 h-3.5"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="17 8 12 3 7 8"></polyline>
+                    <line x1="12" x2="12" y1="3" y2="15"></line>
+                  </svg>
+                  <span data-design-text-token="label-sm">Trocar foto</span>
+                </button>
+                <button
+                  type="button"
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-dark-danger-surface text-dark-on-danger font-label text-label-sm"
+                >
+                  <span data-design-text-token="label-sm">Remover</span>
+                </button>
+              </div>
+            </div>
+          </aside>
+
+          <!-- Right Customization Controls (8 cols) -->
+          <div
+            class="col-span-8 rounded-md bg-dark-surface border border-dark-outline p-gutter-md flex flex-col justify-between gap-gutter-md"
+          >
+            <div class="flex flex-col gap-gutter-md">
+              <!-- Monochrome Glass Segmented Tabs -->
+              <div
+                role="tablist"
+                aria-label="Categorias do avatar"
+                class="grid grid-cols-3 p-gutter-xs rounded-full bg-dark-surface-subtle/80 border border-dark-outline gap-gutter-xs"
+              >
+                <button
+                  role="tab"
+                  aria-selected="true"
+                  class="py-1.5 px-3 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-lg text-center"
+                >
+                  <span data-design-text-token="label-lg">Corpo e rosto</span>
+                </button>
+                <button
+                  role="tab"
+                  aria-selected="false"
+                  class="py-1.5 px-3 rounded-full text-dark-on-surface-muted hover:text-dark-on-surface font-label text-label-lg text-center"
+                >
+                  <span data-design-text-token="label-lg">Cabelo e estilo</span>
+                </button>
+                <button
+                  role="tab"
+                  aria-selected="false"
+                  class="py-1.5 px-3 rounded-full text-dark-on-surface-muted hover:text-dark-on-surface font-label text-label-lg text-center"
+                >
+                  <span data-design-text-token="label-lg"
+                    >Roupas e calçados</span
+                  >
+                </button>
+              </div>
+
+              <!-- Estrutura Corporal -->
+              <div class="flex flex-col gap-gutter-md pt-gutter-xs">
+                <span
+                  data-design-text-token="label-sm"
+                  class="font-label text-label-sm text-dark-on-surface-muted uppercase tracking-wider"
+                  >Estrutura corporal</span
+                >
+
+                <div class="flex flex-col gap-gutter-xs">
+                  <span
+                    data-design-text-token="label-lg"
+                    class="font-label text-label-lg text-dark-on-surface"
+                    >Silhueta / Gênero</span
+                  >
+                  <div
+                    class="grid grid-cols-3 p-1 rounded-full bg-dark-surface-elevated border border-dark-outline gap-gutter-xs"
+                  >
+                    <button
+                      type="button"
+                      class="py-1.5 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm"
+                    >
+                      <span data-design-text-token="label-sm">Masculino</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="py-1.5 rounded-full text-dark-on-surface-muted hover:text-dark-on-surface font-label text-label-sm"
+                    >
+                      <span data-design-text-token="label-sm">Feminino</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="py-1.5 rounded-full text-dark-on-surface-muted hover:text-dark-on-surface font-label text-label-sm"
+                    >
+                      <span data-design-text-token="label-sm">Neutro</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="flex flex-col gap-gutter-xs">
+                  <span
+                    data-design-text-token="label-lg"
+                    class="font-label text-label-lg text-dark-on-surface"
+                    >Porte físico</span
+                  >
+                  <div
+                    class="grid grid-cols-3 p-1 rounded-full bg-dark-surface-elevated border border-dark-outline gap-gutter-xs"
+                  >
+                    <button
+                      type="button"
+                      class="py-1.5 rounded-full text-dark-on-surface-muted hover:text-dark-on-surface font-label text-label-sm"
+                    >
+                      <span data-design-text-token="label-sm">Magro</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="py-1.5 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm"
+                    >
+                      <span data-design-text-token="label-sm">Médio</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="py-1.5 rounded-full text-dark-on-surface-muted hover:text-dark-on-surface font-label text-label-sm"
+                    >
+                      <span data-design-text-token="label-sm">Gordo</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="flex flex-col gap-gutter-xs">
+                  <span
+                    data-design-text-token="label-lg"
+                    class="font-label text-label-lg text-dark-on-surface"
+                    >Altura</span
+                  >
+                  <div
+                    class="grid grid-cols-3 p-1 rounded-full bg-dark-surface-elevated border border-dark-outline gap-gutter-xs"
+                  >
+                    <button
+                      type="button"
+                      class="py-1.5 rounded-full text-dark-on-surface-muted hover:text-dark-on-surface font-label text-label-sm"
+                    >
+                      <span data-design-text-token="label-sm">Baixo</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="py-1.5 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm"
+                    >
+                      <span data-design-text-token="label-sm">Médio</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="py-1.5 rounded-full text-dark-on-surface-muted hover:text-dark-on-surface font-label text-label-sm"
+                    >
+                      <span data-design-text-token="label-sm">Alto</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="h-px bg-dark-outline/70"></div>
+
+              <!-- Pele e Expressão -->
+              <div class="flex flex-col gap-gutter-sm">
+                <span
+                  data-design-text-token="label-sm"
+                  class="font-label text-label-sm text-dark-on-surface-muted uppercase tracking-wider"
+                  >Pele e expressão</span
+                >
+                <span
+                  data-design-text-token="label-lg"
+                  class="font-label text-label-lg text-dark-on-surface"
+                  >Tom de pele</span
+                >
+                <div class="flex flex-wrap items-center gap-gutter-sm">
+                  <button
+                    type="button"
+                    aria-label="Tom 1"
+                    class="w-8 h-8 rounded-full border border-dark-outline"
+                    style="background-color: #fde7d6"
+                  ></button>
+                  <button
+                    type="button"
+                    aria-label="Tom 2"
+                    class="w-8 h-8 rounded-full border border-dark-outline"
+                    style="background-color: #f3cfaf"
+                  ></button>
+                  <button
+                    type="button"
+                    aria-label="Tom 3"
+                    class="w-8 h-8 rounded-full border border-dark-outline"
+                    style="background-color: #d8a97f"
+                  ></button>
+                  <button
+                    type="button"
+                    aria-label="Tom 4"
+                    class="w-8 h-8 rounded-full border border-dark-outline"
+                    style="background-color: #b47f52"
+                  ></button>
+                  <button
+                    type="button"
+                    aria-label="Tom 5"
+                    class="w-8 h-8 rounded-full border border-dark-outline"
+                    style="background-color: #8e5b37"
+                  ></button>
+                  <button
+                    type="button"
+                    aria-label="Tom 6"
+                    class="w-8 h-8 rounded-full border border-dark-outline"
+                    style="background-color: #6b4226"
+                  ></button>
+                  <button
+                    type="button"
+                    aria-label="Tom 7"
+                    class="w-8 h-8 rounded-full ring-2 ring-dark-primary ring-offset-2 ring-offset-dark-surface flex items-center justify-center"
+                    style="background-color: #c4956e"
+                  >
+                    <svg
+                      class="w-3.5 h-3.5 text-dark-on-primary"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Tom 8"
+                    class="w-8 h-8 rounded-full border border-dark-outline"
+                    style="background-color: #4a2c18"
+                  ></button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Footer -->
+            <footer
+              class="flex items-center justify-end gap-gutter-sm pt-gutter-sm border-t border-dark-outline/70"
+            >
+              <button
+                type="button"
+                class="px-gutter-md py-2 rounded-full bg-dark-surface-subtle border border-dark-outline text-dark-on-surface font-label text-label-lg"
+              >
+                <span data-design-text-token="label-lg">Cancelar</span>
+              </button>
+              <button
+                type="button"
+                class="inline-flex items-center gap-gutter-xs px-gutter-lg py-2 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-lg"
+              >
+                <svg
+                  class="w-4 h-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"
+                  ></path>
+                  <polyline points="17 21 17 13 7 13 7 21"></polyline>
+                  <polyline points="7 3 7 8 15 8"></polyline>
+                </svg>
+                <span data-design-text-token="label-lg">Salvar</span>
+              </button>
+            </footer>
+          </div>
+        </div>
+      </section>
+    </div>
+  </body>
+</html>

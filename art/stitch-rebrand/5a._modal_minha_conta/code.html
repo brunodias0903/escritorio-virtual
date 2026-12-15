@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="pt-BR" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Escritório Virtual — Minha Conta</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config">
+      /** @type {import('tailwindcss').Config} */
+      globalThis.tailwind = globalThis.tailwind || {};
+      globalThis.tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              'status-online': '#10B981',
+              'status-busy': '#EF4444',
+              'status-break': '#F59E0B',
+              'status-meeting': '#8B5CF6',
+              'light-canvas': '#F4F5F7',
+              'light-surface': '#FFFFFF',
+              'light-surface-elevated': '#F8FAFC',
+              'light-surface-subtle': '#E2E8F0',
+              'light-primary': '#111318',
+              'light-on-primary': '#FFFFFF',
+              'light-on-surface': '#0F172A',
+              'light-on-surface-muted': '#64748B',
+              'light-outline': '#CBD5E1',
+              'light-danger-surface': '#FEE2E2',
+              'light-on-danger': '#B91C1C',
+              'dark-canvas': '#090A0D',
+              'dark-surface': '#111318',
+              'dark-surface-elevated': '#181A20',
+              'dark-surface-subtle': '#22252E',
+              'dark-primary': '#FFFFFF',
+              'dark-on-primary': '#0B0C10',
+              'dark-on-surface': '#F4F4F5',
+              'dark-on-surface-muted': '#A1A1AA',
+              'dark-outline': '#2E323D',
+              'dark-danger-surface': '#3B181C',
+              'dark-on-danger': '#FCA5A5',
+            },
+            borderRadius: {
+              sm: '8px',
+              DEFAULT: '12px',
+              md: '16px',
+              popover: '22px',
+              panel: '26px',
+              sheet: '28px',
+              'mobile-sheet': '32px',
+              full: '9999px',
+            },
+            spacing: {
+              'gutter-xs': '4px',
+              'gutter-sm': '8px',
+              'gutter-md': '16px',
+              'gutter-lg': '24px',
+              'gutter-xl': '32px',
+              'edge-float': '16px',
+              'rail-width': '56px',
+              'panel-width': '340px',
+            },
+            fontFamily: {
+              display: ['"Plus Jakarta Sans"', 'sans-serif'],
+              headline: ['"Plus Jakarta Sans"', 'sans-serif'],
+              title: ['"Plus Jakarta Sans"', 'sans-serif'],
+              body: ['"Instrument Sans"', 'sans-serif'],
+              label: ['"Instrument Sans"', 'sans-serif'],
+              mono: ['"Source Code Pro"', 'monospace'],
+            },
+            fontSize: {
+              'display-lg': [
+                '40px',
+                {
+                  lineHeight: '46px',
+                  letterSpacing: '-0.75px',
+                  fontWeight: '700',
+                },
+              ],
+              'display-lg-mobile': [
+                '28px',
+                {
+                  lineHeight: '34px',
+                  letterSpacing: '-0.5px',
+                  fontWeight: '700',
+                },
+              ],
+              'headline-lg': [
+                '24px',
+                {
+                  lineHeight: '30px',
+                  letterSpacing: '-0.4px',
+                  fontWeight: '600',
+                },
+              ],
+              'headline-md': [
+                '18px',
+                {
+                  lineHeight: '24px',
+                  letterSpacing: '-0.2px',
+                  fontWeight: '600',
+                },
+              ],
+              'title-sm': [
+                '15px',
+                {
+                  lineHeight: '20px',
+                  letterSpacing: '-0.1px',
+                  fontWeight: '600',
+                },
+              ],
+              'body-md': [
+                '14px',
+                { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' },
+              ],
+              'body-sm': [
+                '13px',
+                { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' },
+              ],
+              'label-lg': [
+                '13px',
+                { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' },
+              ],
+              'label-sm': [
+                '11px',
+                {
+                  lineHeight: '14px',
+                  letterSpacing: '0.2px',
+                  fontWeight: '500',
+                },
+              ],
+              'mono-sm': [
+                '11px',
+                { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' },
+              ],
+            },
+            transitionDuration: {
+              'state-change': '120ms',
+              'surface-enter': '240ms',
+              'surface-exit': '160ms',
+            },
+            transitionDelay: {
+              'state-change': '0ms',
+              'surface-enter': '0ms',
+              'surface-exit': '0ms',
+            },
+            transitionTimingFunction: {
+              'state-change': 'ease-out',
+              'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+              'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+            },
+          },
+        },
+      };
+      if (typeof module !== 'undefined')
+        module.exports = globalThis.tailwind.config;
+    </script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;family=Source+Code+Pro:wght@500&amp;display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      .liquid-glass {
+        background: rgba(24, 26, 32, 0.78);
+        backdrop-filter: blur(28px) saturate(140%);
+        -webkit-backdrop-filter: blur(28px) saturate(140%);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.22),
+          0 24px 64px -16px rgba(0, 0, 0, 0.7);
+      }
+      .floorplan-grid {
+        background-image:
+          linear-gradient(
+            to right,
+            rgba(255, 255, 255, 0.035) 1px,
+            transparent 1px
+          ),
+          linear-gradient(
+            to bottom,
+            rgba(255, 255, 255, 0.035) 1px,
+            transparent 1px
+          );
+        background-size: 36px 36px;
+      }
+    </style>
+  </head>
+  <body class="bg-dark-canvas text-dark-on-surface font-body antialiased">
+    <div
+      class="relative min-h-[1024px] w-full overflow-hidden bg-dark-canvas floorplan-grid flex items-center justify-center p-gutter-xl"
+      data-stitch-vh="min-h-[1024px]===min-h-screen"
+    >
+      <div
+        aria-hidden="true"
+        class="absolute inset-0 bg-black/45 backdrop-blur-sm"
+      ></div>
+
+      <!-- Two-Pane Concentric Floating Settings Sheet (860px wide, 28px radius) -->
+      <section
+        role="dialog"
+        aria-label="Minha Conta"
+        class="relative z-10 w-full max-w-[860px] rounded-sheet liquid-glass p-gutter-md grid grid-cols-12 gap-gutter-md"
+      >
+        <!-- Left Translucent Monochrome Glass Nav -->
+        <aside
+          aria-label="Seções da conta"
+          class="col-span-4 p-gutter-sm flex flex-col justify-between"
+        >
+          <div class="flex flex-col gap-gutter-xs">
+            <div class="px-gutter-sm pb-gutter-sm">
+              <h1
+                data-design-text-token="headline-md"
+                class="font-headline text-headline-md text-dark-on-surface"
+              >
+                Minha Conta
+              </h1>
+            </div>
+            <button
+              type="button"
+              class="w-full px-gutter-md py-2 rounded-full bg-dark-primary text-dark-on-primary text-left font-label text-label-lg"
+            >
+              <span data-design-text-token="label-lg">Perfil</span>
+            </button>
+            <button
+              type="button"
+              class="w-full px-gutter-md py-2 rounded-full text-dark-on-surface-muted hover:text-dark-on-surface hover:bg-dark-surface-subtle/60 text-left font-body text-body-md"
+            >
+              <span data-design-text-token="body-md">Segurança</span>
+            </button>
+            <button
+              type="button"
+              class="w-full px-gutter-md py-2 rounded-full text-dark-on-surface-muted hover:text-dark-on-surface hover:bg-dark-surface-subtle/60 text-left font-body text-body-md"
+            >
+              <span data-design-text-token="body-md">Aparência e avisos</span>
+            </button>
+            <button
+              type="button"
+              class="w-full px-gutter-md py-2 rounded-full text-dark-on-surface-muted hover:text-dark-on-surface hover:bg-dark-surface-subtle/60 text-left font-body text-body-md"
+            >
+              <span data-design-text-token="body-md">Acessibilidade</span>
+            </button>
+            <button
+              type="button"
+              class="w-full px-gutter-md py-2 rounded-full text-dark-on-surface-muted hover:text-dark-on-surface hover:bg-dark-surface-subtle/60 text-left font-body text-body-md"
+            >
+              <span data-design-text-token="body-md">Privacidade (LGPD)</span>
+            </button>
+          </div>
+
+          <div class="pt-gutter-md border-t border-dark-outline/60">
+            <button
+              type="button"
+              class="w-full px-gutter-md py-2 rounded-full text-dark-on-danger hover:bg-dark-danger-surface/50 text-left font-label text-label-lg"
+            >
+              <span data-design-text-token="label-lg">Sair da conta</span>
+            </button>
+          </div>
+        </aside>
+
+        <!-- Right Clean Grouped Content Cards -->
+        <div
+          class="col-span-8 rounded-md bg-dark-surface border border-dark-outline p-gutter-lg flex flex-col gap-gutter-md"
+        >
+          <div class="flex items-center justify-between">
+            <h2
+              data-design-text-token="title-sm"
+              class="font-title text-title-sm text-dark-on-surface"
+            >
+              Perfil do colaborador
+            </h2>
+            <button
+              type="button"
+              aria-label="Fechar configurações"
+              class="w-8 h-8 rounded-full bg-dark-surface-subtle border border-dark-outline text-dark-on-surface-muted hover:text-dark-on-surface flex items-center justify-center"
+            >
+              <svg
+                class="w-4 h-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M18 6 6 18M6 6l12 12"></path>
+              </svg>
+            </button>
+          </div>
+
+          <!-- Profile Card -->
+          <div
+            class="p-gutter-md rounded-md bg-dark-surface-elevated border border-dark-outline flex flex-col gap-gutter-md"
+          >
+            <div class="flex items-center gap-gutter-md">
+              <img
+                src="https://lh3.googleusercontent.com/aida/ALJJyrDqZKgxbnOS8inq-f6MDmkcdyRJX-FzJWYI3eWOveS7IgCQxcurrdu3esv52xAQXP19KTeKD8Kmi-KiItaWpINYcwzsAcOHxHU7hrjpT-nvHEgPjauC-ke3GzYqkrixaNc_xTnjLJjfNHp3_u5qaZ7OuK-6buGSAq3CrkbNwzTjyUZz0-mh90kT2DgqvjtODsKgcNXFXgjEoIED16loIYA8McQGDNr2-FEUDY-3hbWeUjtCASVM"
+                alt="Bruno Dias"
+                class="w-14 h-14 rounded-full object-cover border border-dark-outline"
+              />
+              <button
+                type="button"
+                class="px-gutter-md py-1.5 rounded-full bg-dark-surface-subtle border border-dark-outline text-dark-on-surface font-label text-label-sm"
+              >
+                <span data-design-text-token="label-sm"
+                  >Editar avatar e foto</span
+                >
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-gutter-md">
+              <label class="flex flex-col gap-gutter-xs">
+                <span
+                  data-design-text-token="label-sm"
+                  class="font-label text-label-sm text-dark-on-surface-muted"
+                  >Nome completo</span
+                >
+                <input
+                  type="text"
+                  value="Bruno Dias"
+                  class="px-3 py-2 rounded bg-dark-surface border border-dark-outline text-body-md text-dark-on-surface focus:ring-1 focus:ring-dark-primary"
+                />
+              </label>
+              <label class="flex flex-col gap-gutter-xs">
+                <span
+                  data-design-text-token="label-sm"
+                  class="font-label text-label-sm text-dark-on-surface-muted"
+                  >Nickname</span
+                >
+                <input
+                  type="text"
+                  value="@brunodias"
+                  class="px-3 py-2 rounded bg-dark-surface border border-dark-outline text-body-md text-dark-on-surface focus:ring-1 focus:ring-dark-primary"
+                />
+              </label>
+              <label class="flex flex-col gap-gutter-xs">
+                <span
+                  data-design-text-token="label-sm"
+                  class="font-label text-label-sm text-dark-on-surface-muted"
+                  >Cargo</span
+                >
+                <input
+                  type="text"
+                  value="Product Designer"
+                  class="px-3 py-2 rounded bg-dark-surface border border-dark-outline text-body-md text-dark-on-surface focus:ring-1 focus:ring-dark-primary"
+                />
+              </label>
+              <label class="flex flex-col gap-gutter-xs">
+                <span
+                  data-design-text-token="label-sm"
+                  class="font-label text-label-sm text-dark-on-surface-muted"
+                  >Pronomes / Identidade</span
+                >
+                <input
+                  type="text"
+                  value="ele/dele"
+                  class="px-3 py-2 rounded bg-dark-surface border border-dark-outline text-body-md text-dark-on-surface focus:ring-1 focus:ring-dark-primary"
+                />
+              </label>
+            </div>
+          </div>
+
+          <!-- Account & Appearance Card -->
+          <div
+            class="p-gutter-md rounded-md bg-dark-surface-elevated border border-dark-outline flex flex-col gap-gutter-md"
+          >
+            <div class="flex items-center justify-between">
+              <div>
+                <span
+                  data-design-text-token="label-sm"
+                  class="font-label text-label-sm text-dark-on-surface-muted"
+                  >E-mail verificado</span
+                >
+                <p
+                  data-design-text-token="body-md"
+                  class="font-body text-body-md text-dark-on-surface"
+                >
+                  bruno.dias@empresa.com.br
+                </p>
+              </div>
+              <button
+                type="button"
+                class="px-3 py-1.5 rounded-full bg-dark-surface-subtle border border-dark-outline text-dark-on-surface font-label text-label-sm"
+              >
+                <span data-design-text-token="label-sm">Alterar e-mail</span>
+              </button>
+            </div>
+
+            <div class="h-px bg-dark-outline/60"></div>
+
+            <div class="grid grid-cols-2 gap-gutter-md items-center">
+              <div class="flex flex-col gap-gutter-xs">
+                <span
+                  data-design-text-token="label-sm"
+                  class="font-label text-label-sm text-dark-on-surface-muted"
+                  >Idioma</span
+                >
+                <div
+                  class="px-3 py-2 rounded bg-dark-surface border border-dark-outline text-body-sm text-dark-on-surface flex items-center justify-between"
+                >
+                  <span data-design-text-token="body-sm">Português (BR)</span>
+                  <span class="text-dark-on-surface-muted">▾</span>
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-gutter-xs">
+                <span
+                  data-design-text-token="label-sm"
+                  class="font-label text-label-sm text-dark-on-surface-muted"
+                  >Notificações de chat</span
+                >
+                <div
+                  class="inline-flex p-0.5 rounded-full bg-dark-surface border border-dark-outline"
+                >
+                  <button
+                    type="button"
+                    class="flex-1 py-1 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm"
+                  >
+                    <span data-design-text-token="label-sm">Todas</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="flex-1 py-1 rounded-full text-dark-on-surface-muted font-label text-label-sm"
+                  >
+                    <span data-design-text-token="label-sm">Menções</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="flex-1 py-1 rounded-full text-dark-on-surface-muted font-label text-label-sm"
+                  >
+                    <span data-design-text-token="label-sm">Silenciado</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Monochrome 3-option segmented control for Aparência -->
+            <div class="flex items-center justify-between pt-gutter-xs">
+              <span
+                data-design-text-token="label-lg"
+                class="font-label text-label-lg text-dark-on-surface"
+                >Aparência</span
+              >
+              <div
+                class="inline-flex p-0.5 rounded-full bg-dark-surface border border-dark-outline"
+              >
+                <button
+                  type="button"
+                  class="px-4 py-1 rounded-full text-dark-on-surface-muted font-label text-label-sm"
+                >
+                  <span data-design-text-token="label-sm">Claro</span>
+                </button>
+                <button
+                  type="button"
+                  class="px-4 py-1 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm"
+                >
+                  <span data-design-text-token="label-sm">Escuro</span>
+                </button>
+                <button
+                  type="button"
+                  class="px-4 py-1 rounded-full text-dark-on-surface-muted font-label text-label-sm"
+                >
+                  <span data-design-text-token="label-sm">Sistema</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Footer -->
+          <footer
+            class="flex items-center justify-end gap-gutter-sm pt-gutter-xs"
+          >
+            <button
+              type="button"
+              class="px-gutter-md py-2 rounded-full bg-dark-surface-subtle border border-dark-outline text-dark-on-surface font-label text-label-lg"
+            >
+              <span data-design-text-token="label-lg">Cancelar</span>
+            </button>
+            <button
+              type="button"
+              class="px-gutter-lg py-2 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-lg"
+            >
+              <span data-design-text-token="label-lg">Salvar alterações</span>
+            </button>
+          </footer>
+        </div>
+      </section>
+    </div>
+  </body>
+</html>

@@ -34,6 +34,7 @@ export function useZoomGestures(
   zoom: number,
   onZoom: (zoom: number) => void,
   onPan?: (screenDx: number, screenDy: number) => void,
+  onTap?: (clientX: number, clientY: number) => void,
 ): {
   onTouchStart: (event: TouchEvent<HTMLElement>) => void;
   onTouchMove: (event: TouchEvent<HTMLElement>) => void;
@@ -45,8 +46,11 @@ export function useZoomGestures(
     distance: number;
   } | null>(null);
   const singleTouchRef = useRef<{
+    startX: number;
+    startY: number;
     x: number;
     y: number;
+    startedAt: number;
     panning: boolean;
   } | null>(null);
 
@@ -77,13 +81,16 @@ export function useZoomGestures(
     }
     if (
       event.touches.length === 1 &&
-      onPan &&
+      (onPan || onTap) &&
       !isInteractiveControl(event.target)
     ) {
       const touch = event.touches[0]!;
       singleTouchRef.current = {
+        startX: touch.clientX,
+        startY: touch.clientY,
         x: touch.clientX,
         y: touch.clientY,
+        startedAt: Date.now(),
         panning: false,
       };
     }
@@ -100,27 +107,45 @@ export function useZoomGestures(
       onZoom(pinchZoom(pinch.zoom, pinch.distance, distanceOf(event.touches)));
       return;
     }
-    if (event.touches.length === 1 && onPan && singleTouchRef.current) {
+    if (event.touches.length === 1 && singleTouchRef.current) {
       const touch = event.touches[0]!;
       const dx = touch.clientX - singleTouchRef.current.x;
       const dy = touch.clientY - singleTouchRef.current.y;
       if (
         !singleTouchRef.current.panning &&
-        Math.hypot(dx, dy) < TOUCH_PAN_THRESHOLD_PX
+        Math.hypot(
+          touch.clientX - singleTouchRef.current.startX,
+          touch.clientY - singleTouchRef.current.startY,
+        ) < TOUCH_PAN_THRESHOLD_PX
       ) {
         return;
       }
       singleTouchRef.current = {
+        ...singleTouchRef.current,
         x: touch.clientX,
         y: touch.clientY,
         panning: true,
       };
       // Arrastar o dedo para a direita puxa o mapa para a direita (centro da câmera vai para a esquerda).
-      onPan(-dx, -dy);
+      onPan?.(-dx, -dy);
     }
   };
 
-  const end = () => {
+  const onTouchEnd = () => {
+    const touch = singleTouchRef.current;
+    if (
+      touch &&
+      !touch.panning &&
+      onTap &&
+      Date.now() - touch.startedAt < 380
+    ) {
+      onTap(touch.startX, touch.startY);
+    }
+    setPinch(null);
+    singleTouchRef.current = null;
+  };
+
+  const onTouchCancel = () => {
     setPinch(null);
     singleTouchRef.current = null;
   };
@@ -128,7 +153,7 @@ export function useZoomGestures(
   return {
     onTouchStart,
     onTouchMove,
-    onTouchEnd: end,
-    onTouchCancel: end,
+    onTouchEnd,
+    onTouchCancel,
   };
 }

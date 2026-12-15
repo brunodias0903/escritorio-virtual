@@ -102,6 +102,7 @@ import {
   type Appearance,
   type DeskInfo,
   type Direction,
+  type Point,
   type Session,
   type Status,
 } from '@/shared/domain';
@@ -259,6 +260,7 @@ export function OfficePage({ session }: { session: Session }) {
   /** Câmera ampliada em destaque centralizado na parte inferior ('self' ou tile.key). */
   const [spotlightKey, setSpotlightKey] = useState<string | null>(null);
   const [meetExpanded, setMeetExpanded] = useState(false);
+  const [walkTarget, setWalkTarget] = useState<Point | null>(null);
   const [zoom, setZoom] = useState(() => readSavedZoom());
   useEffect(() => {
     try {
@@ -1052,10 +1054,26 @@ export function OfficePage({ session }: { session: Session }) {
   const mapPanHandlerRef = useRef<
     ((screenDx: number, screenDy: number) => void) | null
   >(null);
+  const tapWalkHandlerRef = useRef<
+    ((clientX: number, clientY: number) => void) | null
+  >(null);
   const handleMapPan = useCallback((screenDx: number, screenDy: number) => {
     mapPanHandlerRef.current?.(screenDx, screenDy);
+    setWalkTarget(null);
   }, []);
-  const mapTouch = useZoomGestures(gameNode, zoom, setZoom, handleMapPan);
+  const handleTapWalk = useCallback(
+    (point: Point) => {
+      setWalkTarget(world.goToPoint(point));
+    },
+    [world],
+  );
+  const mapTouch = useZoomGestures(
+    gameNode,
+    zoom,
+    setZoom,
+    handleMapPan,
+    (clientX, clientY) => tapWalkHandlerRef.current?.(clientX, clientY),
+  );
 
   const sendConnected = (
     message: Parameters<typeof send>[0],
@@ -1253,6 +1271,9 @@ export function OfficePage({ session }: { session: Session }) {
               : null
           }
           panHandlerRef={mapPanHandlerRef}
+          tapWalkHandlerRef={tapWalkHandlerRef}
+          onTapWalk={handleTapWalk}
+          walkTarget={walkTarget}
           pendingDeskAction={pendingDeskAction}
           onAdoptDesk={(deskId) => {
             if (pendingDeskAction) return;
@@ -1451,6 +1472,7 @@ export function OfficePage({ session }: { session: Session }) {
               canZoomOut={zoom > MIN_ZOOM}
               onZoomIn={zoomIn}
               onZoomOut={zoomOut}
+              belowMeetPill={isMobile && call.tiles.length > 0}
               onOpenHelp={() => {
                 setHelpInitialScope('server');
                 setHelpOpen(true);

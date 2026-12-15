@@ -11,17 +11,21 @@ export function ZoomControls({
   onZoomIn,
   onZoomOut,
   onOpenHelp,
+  belowMeetPill = false,
 }: {
   canZoomIn: boolean;
   canZoomOut: boolean;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onOpenHelp?: () => void;
+  belowMeetPill?: boolean;
 }) {
   const { t } = useI18n();
 
   return (
-    <div className={styles.stack}>
+    <div
+      className={`${styles.stack} ${belowMeetPill ? styles.stackBelowMeet : ''}`}
+    >
       <div className={styles.container}>
         <button
           type="button"
