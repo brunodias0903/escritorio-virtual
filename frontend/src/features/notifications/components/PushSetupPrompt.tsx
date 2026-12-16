@@ -91,9 +91,9 @@ export function PushSetupPrompt({
 
   const openGuide = () => setGuideOpen(true);
   const canEnable =
+    !push.subscribed &&
     push.permission !== 'unsupported' &&
-    push.permission !== 'denied' &&
-    push.config?.enabled !== false;
+    push.permission !== 'denied';
   const shouldShow = !dismissed && !push.subscribed;
 
   return (
