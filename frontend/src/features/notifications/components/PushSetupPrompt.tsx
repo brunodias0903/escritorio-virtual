@@ -191,8 +191,7 @@ export function PushSetupPrompt({
           icon={<Check size={18} />}
           aria-label="Notificações ativadas neste dispositivo"
           title="Notificações ativadas neste dispositivo"
-          onPress={() => void push.disable()}
-          disabled={push.busy}
+          disabled
         />
       )}
 
