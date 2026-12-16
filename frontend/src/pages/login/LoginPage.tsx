@@ -214,7 +214,7 @@ export function LoginPage() {
           <div
             className={`${styles.authCard} ${view === 'register' ? styles.authCardWide : ''}`}
           >
-            {allowRegistration && view !== 'reset' ? (
+            {view !== 'reset' ? (
               <div
                 role="tablist"
                 aria-label="Modo de acesso"
@@ -291,22 +291,54 @@ export function LoginPage() {
                   Validando convite e preparando seu acesso ao escritório.
                 </Text>
               </YStack>
-            ) : view === 'register' && allowRegistration ? (
-              <LocalRegisterForm
-                key={
-                  googlePrefill
-                    ? `google:${googlePrefill.data.email}`
-                    : 'manual'
-                }
-                emailCodes={emailCodes}
-                domains={options.domains}
-                googlePrefill={googlePrefill}
-                onClearGooglePrefill={() => setGooglePrefill(null)}
-                onBack={() => {
-                  setGooglePrefill(null);
-                  setView('login');
-                }}
-              />
+            ) : view === 'register' ? (
+              allowRegistration || googlePrefill ? (
+                <LocalRegisterForm
+                  key={
+                    googlePrefill
+                      ? `google:${googlePrefill.data.email}`
+                      : 'manual'
+                  }
+                  emailCodes={emailCodes}
+                  domains={options.domains}
+                  googlePrefill={googlePrefill}
+                  onClearGooglePrefill={() => setGooglePrefill(null)}
+                  onBack={() => {
+                    setGooglePrefill(null);
+                    setView('login');
+                  }}
+                />
+              ) : (
+                <YStack
+                  padding="$4"
+                  alignItems="center"
+                  gap="$3"
+                  borderRadius="$lg"
+                  backgroundColor="$surface1"
+                  borderColor="$borderSubtle"
+                  borderWidth={1}
+                >
+                  <Text
+                    fontFamily="$body"
+                    fontSize="$4"
+                    color="$textPrimary"
+                    textAlign="center"
+                  >
+                    Novos cadastros estão indisponíveis neste ambiente.
+                  </Text>
+                  <Text
+                    fontFamily="$body"
+                    fontSize="$2"
+                    color="$textMuted"
+                    textAlign="center"
+                  >
+                    Peça um convite ou entre com uma conta existente.
+                  </Text>
+                  <Button variant="secondary" onPress={() => setView('login')}>
+                    Voltar para entrar
+                  </Button>
+                </YStack>
+              )
             ) : view === 'reset' && emailCodes ? (
               <ResetPasswordForm onBack={() => setView('login')} />
             ) : (

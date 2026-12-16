@@ -205,10 +205,7 @@ export function LocalRegisterForm({
           />
         </div>
 
-        <SocialAuthButtons
-          label="Cadastrar com Google"
-          loginHint={email.includes('@') ? email : undefined}
-        />
+        <SocialAuthButtons label="Continuar com Google" />
       </form>
     );
   }
@@ -545,10 +542,7 @@ export function LocalRegisterForm({
       />
 
       {!googlePrefill ? (
-        <SocialAuthButtons
-          label="Cadastrar com Google"
-          loginHint={email.includes('@') ? email : undefined}
-        />
+        <SocialAuthButtons label="Continuar com Google" />
       ) : null}
 
       <div className={styles.links}>

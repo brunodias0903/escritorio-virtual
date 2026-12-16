@@ -10,6 +10,14 @@ Pacote compartilhado de tokens, temas e configuração Tamagui do **Setter — E
 | `@voffice/design-system/tamagui` | Instância `tamaguiConfig` com 11 presets (`dark` e `light`)                         | Web + React Native |
 | `@voffice/design-system/web`     | `applyThemeCssVariables` (escreve variáveis CSS em `:root`)                         | Somente Web (DOM)  |
 
+## Padrão de componentes Web
+
+- **Botões**: use `ActionButton` para ações com texto e `IconButton` para ações só com ícone. Variantes, estados desabilitados e foco usam tokens semânticos do tema.
+- **Campos**: use `TextField`, `TextAreaField`, `SelectField` e `ToggleSwitch` de `frontend/src/shared/ui/tamagui`.
+- **Tipografia**: use `Typography` com uma variante (`headingMd`, `body`, `bodySm`, `label`, `caption` etc.) e um tom semântico (`primary`, `muted`, `danger` etc.).
+- **Cores CSS**: use variáveis semânticas de `frontend/src/app/styles/tokens.css`; `applyThemeCssVariables` as atualiza quando o tema muda. `--accent`/`--on-primary` são os tokens canônicos; `--primary` e seus estados são aliases compatíveis. Não use cores fixas nem invente nomes de variáveis CSS.
+- **Contraste**: preserve o par fundo/texto do mesmo tema. Os testes `designSystem.test.ts` verificam contraste WCAG AA nos modos claro e escuro.
+
 ## Consumo no futuro app React Native / Expo
 
 1. **Nunca importe `@voffice/design-system/web` no app mobile** — apenas `src/web/` acessa `document`.

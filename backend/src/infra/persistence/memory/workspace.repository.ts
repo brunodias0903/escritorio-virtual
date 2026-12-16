@@ -237,6 +237,18 @@ export class MemoryServerRepository implements ServerRepository {
     return this.members.get(serverId)?.has(normalized) ?? false;
   }
 
+  async listMemberEmails(serverId: string): Promise<string[]> {
+    const server = this.servers.get(serverId);
+    const members = [...(this.members.get(serverId)?.keys() ?? [])];
+    if (
+      server &&
+      !members.some((email) => email === server.ownerEmail.toLowerCase())
+    ) {
+      members.push(server.ownerEmail.toLowerCase());
+    }
+    return members;
+  }
+
   async countMembers(serverId: string): Promise<number> {
     return this.members.get(serverId)?.size ?? 0;
   }

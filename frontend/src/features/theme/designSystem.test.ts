@@ -144,10 +144,27 @@ describe('Design System (@voffice/design-system)', () => {
       expect(applied['--glass-bg']).toBe(tokens.glass.bg);
       expect(applied['--glass-blur']).toBe(tokens.glass.blur);
       expect(applied['--on-primary']).toBe(tokens.accent.onPrimary);
+      expect(applied['--primary']).toBe(tokens.accent.main);
+      expect(applied['--primary-hover']).toBe(tokens.accent.hover);
+      expect(applied['--primary-active']).toBe(tokens.accent.active);
       expect(applied['--radius-panel']).toBe('26px');
       expect(applied['--radius-sheet']).toBe('28px');
       expect(applied['--edge-float']).toBe('16px');
       expect(applied['--rail-width']).toBe('56px');
+
+      const lightTokens = resolveThemeTokens(
+        'monochrome',
+        MONOCHROME_THEME_COLORS.light,
+        false,
+        'light',
+      );
+      applyThemeCssVariables(lightTokens);
+      expect(dataset.theme).toBe('light');
+      expect(applied['--primary']).toBe(lightTokens.accent.main);
+      expect(applied['--on-primary']).toBe(lightTokens.accent.onPrimary);
+      expect(
+        contrastRatio(applied['--on-primary']!, applied['--primary']!),
+      ).toBeGreaterThanOrEqual(4.5);
     } finally {
       globalThis.document = prevDocument;
     }

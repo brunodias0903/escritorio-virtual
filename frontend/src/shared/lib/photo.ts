@@ -2,6 +2,8 @@ import { PROFILE_PHOTO_MAX_LENGTH } from '@/shared/domain';
 
 const TARGET_SIZE = 128;
 const MAX_INPUT_BYTES = 8 * 1024 * 1024;
+const NOTIFICATION_PHOTO_SIZE = 48;
+const NOTIFICATION_PHOTO_MAX_LENGTH = 1800;
 
 /**
  * Recorta a imagem escolhida em quadrado central (128x128) e comprime para data URL
@@ -59,5 +61,47 @@ export async function compressProfilePhoto(file: File): Promise<string> {
     throw new Error('Não foi possível comprimir a imagem. Tente outra foto.');
   } finally {
     URL.revokeObjectURL(url);
+  }
+}
+
+/** Cria miniatura pequena o bastante para acompanhar uma notificação Push. */
+export async function makeNotificationPhoto(
+  photo: string,
+): Promise<string | null> {
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const element = new Image();
+      element.onload = () => resolve(element);
+      element.onerror = () => reject(new Error('Imagem inválida.'));
+      element.src = photo;
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = NOTIFICATION_PHOTO_SIZE;
+    canvas.height = NOTIFICATION_PHOTO_SIZE;
+    const context = canvas.getContext('2d');
+    if (!context) return null;
+    context.drawImage(
+      image,
+      0,
+      0,
+      NOTIFICATION_PHOTO_SIZE,
+      NOTIFICATION_PHOTO_SIZE,
+    );
+    for (const [mime, quality] of [
+      ['image/webp', 0.55],
+      ['image/jpeg', 0.45],
+      ['image/jpeg', 0.3],
+    ] as const) {
+      const dataUrl = canvas.toDataURL(mime, quality);
+      if (
+        dataUrl.startsWith(`data:${mime};base64,`) &&
+        dataUrl.length <= NOTIFICATION_PHOTO_MAX_LENGTH
+      ) {
+        return dataUrl;
+      }
+    }
+    return null;
+  } catch {
+    return null;
   }
 }

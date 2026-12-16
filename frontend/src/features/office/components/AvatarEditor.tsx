@@ -30,7 +30,10 @@ import {
   type AvatarShoe,
   type AvatarTop,
 } from '@/shared/domain';
-import { compressProfilePhoto } from '@/shared/lib/photo';
+import {
+  compressProfilePhoto,
+  makeNotificationPhoto,
+} from '@/shared/lib/photo';
 import { ActionButton, ModalFrame, SurfaceCard } from '@/shared/ui/tamagui';
 
 import type { Facing } from '../model/officeWorld';
@@ -368,6 +371,7 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
     bottomStyle: normalizeBottom(initial.bottomStyle),
     shoeStyle: normalizeShoe(initial.shoeStyle),
     photo: initial.photo ?? null,
+    notificationPhoto: initial.notificationPhoto ?? null,
   });
   const [facing, setFacing] = useState<Facing>('down');
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -407,7 +411,12 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
     setPhotoBusy(true);
     try {
       const dataUrl = await compressProfilePhoto(file);
-      setDraft((current) => ({ ...current, photo: dataUrl }));
+      const notificationPhoto = await makeNotificationPhoto(dataUrl);
+      setDraft((current) => ({
+        ...current,
+        photo: dataUrl,
+        notificationPhoto,
+      }));
     } catch (err) {
       setPhotoError(
         err instanceof Error ? err.message : 'Erro ao processar a imagem.',
@@ -572,7 +581,11 @@ export function AvatarEditor({ initial, onSave, onClose }: Props) {
                     <Trash2 size={13} strokeWidth={1.5} aria-hidden={true} />
                   }
                   onPress={() =>
-                    setDraft((current) => ({ ...current, photo: null }))
+                    setDraft((current) => ({
+                      ...current,
+                      photo: null,
+                      notificationPhoto: null,
+                    }))
                   }
                 >
                   Remover

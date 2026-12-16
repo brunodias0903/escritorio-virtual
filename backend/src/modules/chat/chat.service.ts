@@ -182,6 +182,11 @@ export class ChatService {
     return { unread, mentions };
   }
 
+  /** Metadados do canal após validar o identificador no repositório. */
+  channelById(channelId: string): Promise<ChannelRow | undefined> {
+    return this.deps.channels.get(channelId);
+  }
+
   /** As últimas mensagens de cada canal que a pessoa vê. */
   async history(
     email: string,
