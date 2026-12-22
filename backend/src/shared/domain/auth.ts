@@ -413,6 +413,8 @@ export const GoogleAuthPrefillResponseSchema = z.object({
   suggestedNickname: z.string(),
   googleWorkspaceDomain: z.string().nullable(),
   calendarAuthorized: z.boolean(),
+  /** Indica se o código de confirmação de cadastro já foi enviado automaticamente por e-mail. */
+  codeSent: z.boolean().optional(),
 });
 export type GoogleAuthPrefillResponse = z.infer<
   typeof GoogleAuthPrefillResponseSchema

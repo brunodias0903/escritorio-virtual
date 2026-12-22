@@ -325,7 +325,10 @@ export class AuthService {
     }
   }
 
-  /** Devolve os dados pré-preenchidos para o formulário de cadastro sem expor os tokens do Google. */
+  /**
+   * Devolve os dados pré-preenchidos para o formulário de cadastro sem expor os tokens do Google
+   * e já dispara o código de confirmação por e-mail quando `EMAIL_CODES=true`.
+   */
   async getGoogleRegisterPrefill(
     token: string,
   ): Promise<HttpResult<GoogleAuthPrefillResponse>> {
@@ -340,12 +343,18 @@ export class AuthService {
     const suggestedNickname = await this.resolveAvailableNickname(
       handoff.suggestedNickname,
     );
+    let codeSent = false;
+    if (this.deps.codes && this.deps.allowRegistration !== false) {
+      const sent = await this.deps.codes.send(handoff.email, 'register');
+      codeSent = sent === 'ok' || sent === 'wait';
+    }
     return ok({
       email: handoff.email,
       fullName: handoff.fullName,
       suggestedNickname,
       googleWorkspaceDomain: handoff.googleWorkspaceDomain,
       calendarAuthorized: Boolean(handoff.refreshToken),
+      codeSent,
     });
   }
 

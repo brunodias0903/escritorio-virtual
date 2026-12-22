@@ -195,6 +195,7 @@ describe('authApi', () => {
       suggestedNickname: 'bruno.dias',
       googleWorkspaceDomain: 'executive.com.br',
       calendarAuthorized: true,
+      codeSent: true,
     };
     const prefill = fakeFetch(200, prefillPayload);
     expect(await prefill.api.googlePrefill('handoff-token')).toEqual({

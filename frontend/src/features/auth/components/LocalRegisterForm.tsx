@@ -76,7 +76,14 @@ export function LocalRegisterForm({
   const [email, setEmail] = useState(() => googlePrefill?.data.email ?? '');
   const [role, setRole] = useState('');
   const [code, setCode] = useState('');
-  const [info, setInfo] = useState('');
+  const [initialCodeSent, setInitialCodeSent] = useState(() =>
+    Boolean(googlePrefill?.data.codeSent),
+  );
+  const [info, setInfo] = useState(() =>
+    emailCodes && googlePrefill?.data.codeSent
+      ? `Enviamos um código para ${googlePrefill.data.email}. Veja a sua caixa de entrada (e o spam).`
+      : '',
+  );
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [emailMarketingOptIn, setEmailMarketingOptIn] = useState(false);
@@ -88,7 +95,11 @@ export function LocalRegisterForm({
   const [accessibilityNeeds, setAccessibilityNeeds] = useState<
     AccessibilityNeed[]
   >([]);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() =>
+    emailCodes && googlePrefill && googlePrefill.data.codeSent === false
+      ? 'Não foi possível enviar o código automaticamente. Clique em reenviar abaixo para tentar novamente.'
+      : '',
+  );
   const [busy, setBusy] = useState(false);
   const [emailEligible, setEmailEligible] = useState(() =>
     Boolean(googlePrefill),
@@ -102,11 +113,43 @@ export function LocalRegisterForm({
     }
     setBusy(true);
     setError('');
+    setInfo('');
     const res = await authApi.checkRegisterEmail(trimmed);
-    setBusy(false);
     if (!res.ok) {
+      setBusy(false);
       setError(errorMessage(res.error));
       return;
+    }
+    if (emailCodes) {
+      const codeRes = await authApi.requestCode({
+        email: trimmed,
+        purpose: 'register',
+      });
+      setBusy(false);
+      if (!codeRes.ok) {
+        if (codeRes.error === 'code_wait') {
+          setInitialCodeSent(true);
+          setInfo(
+            `Já enviamos um código recentemente para ${trimmed}. Veja a sua caixa de entrada (e o spam).`,
+          );
+          setEmailEligible(true);
+          return;
+        }
+        if (codeRes.error === 'mail_failed') {
+          setInitialCodeSent(false);
+          setError(errorMessage(codeRes.error));
+          setEmailEligible(true);
+          return;
+        }
+        setError(errorMessage(codeRes.error));
+        return;
+      }
+      setInitialCodeSent(true);
+      setInfo(
+        `Enviamos um código para ${trimmed}. Veja a sua caixa de entrada (e o spam).`,
+      );
+    } else {
+      setBusy(false);
     }
     setEmailEligible(true);
   };
@@ -227,6 +270,9 @@ export function LocalRegisterForm({
             onClick={() => {
               onClearGooglePrefill?.();
               setEmailEligible(false);
+              setInitialCodeSent(false);
+              setCode('');
+              setInfo('');
               setError('');
             }}
           >
@@ -250,7 +296,9 @@ export function LocalRegisterForm({
           </span>
           <span>
             {emailCodes
-              ? 'Informe o código de confirmação enviado por e-mail e defina sua senha para concluir.'
+              ? initialCodeSent
+                ? 'Enviamos um código de confirmação para o seu e-mail. Informe-o abaixo e defina sua senha para concluir.'
+                : 'Solicite o código de confirmação abaixo e defina sua senha para concluir.'
               : 'Defina sua senha abaixo para concluir o cadastro.'}
           </span>
         </div>
@@ -306,6 +354,7 @@ export function LocalRegisterForm({
           purpose="register"
           code={code}
           onCode={setCode}
+          initiallySent={initialCodeSent}
           fullWidth
           onMessage={(text, kind) => {
             setError(kind === 'error' ? text : '');
