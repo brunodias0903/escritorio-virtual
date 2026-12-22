@@ -16,12 +16,14 @@ type Props = {
   onCode: (code: string) => void;
   /** Mostra erro ou aviso (ex.: "código enviado"). */
   onMessage: (message: string, kind: 'error' | 'info') => void;
+  /** Indica que o código já foi enviado automaticamente ao abrir esta etapa. */
+  initiallySent?: boolean;
   fullWidth?: boolean;
 };
 
 /**
- * Campo do código com o botão "Enviar código" ao lado. Depois de enviar,
- * o botão espera 1 minuto para deixar pedir outro.
+ * Campo do código com o botão "Enviar código" ao lado e atalho de reenvio logo abaixo.
+ * Depois de enviar, aguarda 1 minuto para permitir novo reenvio.
  */
 export function CodeField({
   email,
@@ -29,10 +31,12 @@ export function CodeField({
   code,
   onCode,
   onMessage,
+  initiallySent = false,
   fullWidth = false,
 }: Props) {
   const id = useId();
-  const [wait, setWait] = useState(0);
+  const [wait, setWait] = useState(() => (initiallySent ? COOLDOWN_S : 0));
+  const [hasSent, setHasSent] = useState(() => initiallySent);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -42,12 +46,20 @@ export function CodeField({
   }, [wait]);
 
   const send = async () => {
+    if (busy || wait > 0) return;
     const valid = validateCodeEmail(email);
     if (!valid.ok) return onMessage(valid.message, 'error');
     setBusy(true);
     const result = await authApi.requestCode({ email: valid.data, purpose });
     setBusy(false);
-    if (!result.ok) return onMessage(errorMessage(result.error), 'error');
+    if (!result.ok) {
+      if (result.error === 'code_wait') {
+        setHasSent(true);
+        setWait(COOLDOWN_S);
+      }
+      return onMessage(errorMessage(result.error), 'error');
+    }
+    setHasSent(true);
     setWait(COOLDOWN_S);
     onMessage(
       `Enviamos um código para ${valid.data}. Veja a sua caixa de entrada (e o spam).`,
@@ -59,7 +71,15 @@ export function CodeField({
     ? 'Enviando…'
     : wait > 0
       ? `Reenviar (${wait}s)`
-      : 'Enviar código';
+      : hasSent
+        ? 'Reenviar'
+        : 'Enviar código';
+
+  const resendText = busy
+    ? 'Enviando código…'
+    : wait > 0
+      ? `Clique aqui para reenviar (${wait}s)`
+      : 'Clique aqui para reenviar';
 
   return (
     <div className={`${styles.container} ${fullWidth ? styles.fullWidth : ''}`}>
@@ -92,6 +112,17 @@ export function CodeField({
           className={styles.button}
         >
           {label}
+        </button>
+      </div>
+      <div className={styles.resendRow}>
+        <span className={styles.resendPrompt}>Não recebeu o código?</span>
+        <button
+          type="button"
+          disabled={busy || wait > 0}
+          onClick={() => void send()}
+          className={styles.resendLink}
+        >
+          {resendText}
         </button>
       </div>
     </div>

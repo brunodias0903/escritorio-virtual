@@ -68,5 +68,44 @@
 }
 
 .button:disabled {
-  background-color: var(--accent-disabled);
+  background-color: var(--bg-control);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.resendRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.resendPrompt {
+  color: var(--text-muted);
+}
+
+.resendLink {
+  padding: 2px 0;
+  background: transparent;
+  border: 0;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.resendLink:hover:not(:disabled) {
+  opacity: 0.85;
+}
+
+.resendLink:disabled {
+  color: var(--text-disabled);
+  text-decoration: none;
+  cursor: not-allowed;
 }

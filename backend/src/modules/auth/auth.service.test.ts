@@ -1030,8 +1030,22 @@ describe('sessão', () => {
         suggestedNickname: 'bruno.dias',
         googleWorkspaceDomain: 'executive.com.br',
         calendarAuthorized: true,
+        codeSent: true,
       },
     });
+    // O código já foi disparado automaticamente no prefill (sem precisar clicar em "Enviar código")
+    expect(
+      mails.filter((m) => m.to === 'bruno.dias@executive.com.br'),
+    ).toHaveLength(1);
+    // Chamada repetida dentro do cooldown (ex.: reload ou StrictMode) não reenvia duplicado e mantém codeSent=true
+    const prefillRetry = await service.getGoogleRegisterPrefill(registerToken);
+    expect(prefillRetry).toMatchObject({
+      ok: true,
+      value: { codeSent: true },
+    });
+    expect(
+      mails.filter((m) => m.to === 'bruno.dias@executive.com.br'),
+    ).toHaveLength(1);
 
     // E-mail diferente do token Google falha com google_auth_email_mismatch
     invited.add('outro@executive.com.br');
@@ -1057,11 +1071,7 @@ describe('sessão', () => {
       error: 'google_auth_email_mismatch',
     });
 
-    // Conclui cadastro com código do e-mail + senha e vincula Google Agenda automaticamente
-    await service.requestCode(
-      { email: 'bruno.dias@executive.com.br', purpose: 'register' },
-      '1.1.1.1',
-    );
+    // Conclui cadastro direto com o código que já foi enviado no prefill + senha e vincula Google Agenda
     const registered = await service.register(
       {
         fullName: 'Bruno Dias',

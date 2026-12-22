@@ -143,8 +143,12 @@ export function LoginPage() {
         setGoogleNotice(errorMessage(res.error));
       });
     } else if (initialGoogleAction.type === 'register') {
-      void authApi.googlePrefill(initialGoogleAction.token).then((res) => {
+      void Promise.all([
+        authApi.googlePrefill(initialGoogleAction.token),
+        authApi.options(),
+      ]).then(([res, optRes]) => {
         if (!active) return;
+        if (optRes.ok) setOptions(optRes.data);
         setGoogleBusy(false);
         if (res.ok) {
           setGooglePrefill({
