@@ -2,8 +2,10 @@ import {
   Accessibility,
   AlertCircle,
   Bell,
+  BellOff,
   CheckCircle2,
   Globe,
+  HelpCircle,
   KeyRound,
   Lock,
   Mail,
@@ -29,6 +31,9 @@ import {
   type ChatNotifyMode,
 } from '@/features/chat/model/notificationPrefsStore';
 import { LegalModal } from '@/features/legal/LegalModal';
+import { PushGuideModal } from '@/features/notifications/components/PushGuideModal';
+import type { PushNotificationsController } from '@/features/notifications/hooks/usePushNotifications';
+import { describePushAccountStatus } from '@/features/notifications/model/pushUiState';
 import {
   useThemeStore,
   type ThemePreference,
@@ -65,12 +70,19 @@ import {
 import styles from './AccountModal.module.css';
 import { MfaSetupModal } from './MfaSetupModal';
 
-type Tab = 'profile' | 'security' | 'appearance' | 'accessibility' | 'privacy';
+type Tab =
+  | 'profile'
+  | 'security'
+  | 'appearance'
+  | 'notifications'
+  | 'accessibility'
+  | 'privacy';
 
 type Props = {
   session: Session;
   status?: Status;
   appearance: Appearance | undefined;
+  push?: PushNotificationsController;
   initialTab?: Tab;
   onStatus?: (status: Status) => void;
   onEditAvatar: () => void;
@@ -86,6 +98,7 @@ type Props = {
 export function AccountModal({
   session,
   appearance,
+  push,
   initialTab = 'profile',
   onEditAvatar,
   onExit,
@@ -130,6 +143,7 @@ export function AccountModal({
   const [primaryMfa, setPrimaryMfa] = useState<'totp' | 'email'>('totp');
   const [a11yModalOpen, setA11yModalOpen] = useState(false);
   const [legalModalOpen, setLegalModalOpen] = useState(false);
+  const [pushGuideOpen, setPushGuideOpen] = useState(false);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -291,8 +305,13 @@ export function AccountModal({
     },
     {
       id: 'appearance',
-      label: 'Aparência e avisos',
+      label: 'Aparência',
       icon: <Palette size={16} aria-hidden={true} />,
+    },
+    {
+      id: 'notifications',
+      label: 'Notificações',
+      icon: <Bell size={16} aria-hidden={true} />,
     },
     {
       id: 'accessibility',
@@ -366,9 +385,51 @@ export function AccountModal({
   const sectionTitles: Record<Tab, string> = {
     profile: 'Perfil do colaborador',
     security: 'Segurança da conta',
-    appearance: 'Aparência e avisos',
+    appearance: 'Aparência e idioma',
+    notifications: 'Notificações',
     accessibility: 'Acessibilidade',
     privacy: 'Privacidade (LGPD)',
+  };
+
+  const pushStatus = describePushAccountStatus({
+    subscribed: push?.subscribed ?? false,
+    permission: push?.permission ?? 'unsupported',
+    configEnabled: push ? (push.config?.enabled ?? null) : null,
+  });
+
+  const handleEnablePush = async () => {
+    if (!push) return;
+    setError('');
+    setSaved('');
+    const enabled = await push.enable();
+    if (enabled) {
+      setSaved('Notificações Push ativadas neste dispositivo.');
+    } else if (
+      push.permission === 'denied' ||
+      (typeof Notification !== 'undefined' &&
+        Notification.permission === 'denied')
+    ) {
+      setError('A permissão está bloqueada no navegador. Veja o guia abaixo.');
+      setPushGuideOpen(true);
+    } else {
+      setError(
+        'Não foi possível ativar as notificações agora. Confira a conexão e as configurações do navegador.',
+      );
+    }
+  };
+
+  const handleDisablePush = async () => {
+    if (!push) return;
+    setError('');
+    setSaved('');
+    const disabled = await push.disable();
+    if (disabled) {
+      setSaved('Notificações Push desativadas neste dispositivo.');
+    } else {
+      setError(
+        'Não foi possível desativar as notificações neste dispositivo agora.',
+      );
+    }
   };
 
   const sidebarFooter = onExit ? (
@@ -855,8 +916,14 @@ export function AccountModal({
                     alignItems="center"
                     justifyContent="space-between"
                     gap="$2"
+                    flexWrap="wrap"
                   >
-                    <XStack alignItems="center" gap="$2">
+                    <XStack
+                      alignItems="center"
+                      gap="$2"
+                      flex={1}
+                      minWidth={160}
+                    >
                       <Mail
                         size={16}
                         color="var(--accent-link)"
@@ -867,6 +934,7 @@ export function AccountModal({
                         fontSize="$4"
                         fontWeight="700"
                         color="$textPrimary"
+                        flexShrink={1}
                       >
                         Código por e-mail
                       </Text>
@@ -937,8 +1005,14 @@ export function AccountModal({
                     alignItems="center"
                     justifyContent="space-between"
                     gap="$2"
+                    flexWrap="wrap"
                   >
-                    <XStack alignItems="center" gap="$2">
+                    <XStack
+                      alignItems="center"
+                      gap="$2"
+                      flex={1}
+                      minWidth={180}
+                    >
                       <Smartphone
                         size={16}
                         color="var(--accent-link)"
@@ -949,6 +1023,7 @@ export function AccountModal({
                         fontSize="$4"
                         fontWeight="700"
                         color="$textPrimary"
+                        flexShrink={1}
                       >
                         Aplicativo autenticador (TOTP)
                       </Text>
@@ -1194,6 +1269,104 @@ export function AccountModal({
                   />
                 </YStack>
               </SurfaceCard>
+            </YStack>
+          ) : tab === 'notifications' ? (
+            <YStack gap="$3">
+              {push ? (
+                <SurfaceCard
+                  variant={push.subscribed ? 'success' : 'default'}
+                  padding="$4"
+                  gap="$3"
+                >
+                  <XStack
+                    alignItems="center"
+                    justifyContent="space-between"
+                    gap="$2"
+                    flexWrap="wrap"
+                  >
+                    <XStack
+                      alignItems="center"
+                      gap="$2.5"
+                      flex={1}
+                      minWidth={180}
+                    >
+                      <YStack
+                        width={36}
+                        height={36}
+                        flexShrink={0}
+                        borderRadius="$md"
+                        backgroundColor="$bgControl"
+                        alignItems="center"
+                        justifyContent="center"
+                      >
+                        {push.subscribed ? (
+                          <Bell
+                            size={16}
+                            color="var(--accent-link)"
+                            aria-hidden={true}
+                          />
+                        ) : (
+                          <BellOff
+                            size={16}
+                            color="var(--accent-link)"
+                            aria-hidden={true}
+                          />
+                        )}
+                      </YStack>
+                      <Text
+                        fontFamily="$heading"
+                        fontSize="$4"
+                        fontWeight="700"
+                        color="$textPrimary"
+                        flexShrink={1}
+                      >
+                        Notificações Push neste dispositivo
+                      </Text>
+                    </XStack>
+                    <StatusBadge tone={pushStatus.badgeTone}>
+                      {pushStatus.badgeLabel}
+                    </StatusBadge>
+                  </XStack>
+                  <Text fontFamily="$body" fontSize="$2" color="$textSecondary">
+                    {pushStatus.description}
+                  </Text>
+                  <XStack gap="$2" flexWrap="wrap" alignItems="center">
+                    {pushStatus.canDisable ? (
+                      <ActionButton
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        loading={push.busy}
+                        onPress={() => void handleDisablePush()}
+                      >
+                        {push.busy
+                          ? 'Desativando…'
+                          : 'Desativar neste dispositivo'}
+                      </ActionButton>
+                    ) : (
+                      <ActionButton
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        loading={push.busy}
+                        disabled={!pushStatus.canEnable || push.busy}
+                        onPress={() => void handleEnablePush()}
+                      >
+                        {push.busy ? 'Ativando…' : 'Ativar notificações'}
+                      </ActionButton>
+                    )}
+                    <ActionButton
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      icon={<HelpCircle size={14} aria-hidden={true} />}
+                      onPress={() => setPushGuideOpen(true)}
+                    >
+                      Guia de configuração
+                    </ActionButton>
+                  </XStack>
+                </SurfaceCard>
+              ) : null}
 
               <SurfaceCard
                 padding="$4"
@@ -1225,11 +1398,11 @@ export function AccountModal({
                       fontWeight="700"
                       color="$textPrimary"
                     >
-                      Notificações
+                      Avisos do chat e alertas sonoros
                     </Text>
                     <Text fontFamily="$body" fontSize="$2" color="$textMuted">
                       Escolha quais mensagens disparam o contador no ícone do
-                      servidor e o som de alerta.
+                      servidor, notificações Push e o som de alerta.
                     </Text>
                   </YStack>
                 </XStack>
@@ -1406,6 +1579,16 @@ export function AccountModal({
           token={session.token}
           initialTab="data"
           onClose={() => setLegalModalOpen(false)}
+        />
+      ) : null}
+
+      {pushGuideOpen && push ? (
+        <PushGuideModal
+          permission={push.permission}
+          canEnable={pushStatus.canEnable}
+          busy={push.busy}
+          onActivate={() => void handleEnablePush()}
+          onClose={() => setPushGuideOpen(false)}
         />
       ) : null}
     </>

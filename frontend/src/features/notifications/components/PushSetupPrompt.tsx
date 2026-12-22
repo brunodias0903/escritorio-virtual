@@ -1,80 +1,37 @@
-import { Bell, BellOff, Check, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Bell, BellOff, X } from 'lucide-react';
+import { useState } from 'react';
 
-import type { ChatNotifyMode } from '@/features/chat/model/notificationPrefsStore';
 import { ActionButton, IconButton } from '@/shared/ui/tamagui';
 import { Typography } from '@/shared/ui/tamagui/Typography';
-import { usePushNotifications } from '../hooks/usePushNotifications';
+
+import type { PushNotificationsController } from '../hooks/usePushNotifications';
+import { canEnablePush, resolvePushFloatingMode } from '../model/pushUiState';
+import { PushGuideModal } from './PushGuideModal';
 import styles from './PushSetupPrompt.module.css';
 
-const DISMISSED_KEY = 'ev.push.promptDismissed';
+type Props = {
+  push: PushNotificationsController;
+  /** Oculta o gatilho flutuante (ex.: durante o modo de chamada expandido estilo Meet). */
+  hidden?: boolean;
+  /** Desloca o aviso para baixo quando o usuário está compartilhando a própria tela no mapa. */
+  belowSelfShare?: boolean;
+  /** Desloca o aviso para baixo no mobile quando há barra de chamada + controles de zoom. */
+  belowMobileCall?: boolean;
+};
 
 export function PushSetupPrompt({
-  token,
-  notifyMode,
-}: {
-  token: string;
-  notifyMode: ChatNotifyMode;
-}) {
-  const push = usePushNotifications(token, notifyMode);
-  const [dismissed, setDismissed] = useState(() => {
-    try {
-      return window.localStorage.getItem(DISMISSED_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
+  push,
+  hidden = false,
+  belowSelfShare = false,
+  belowMobileCall = false,
+}: Props) {
   const [guideOpen, setGuideOpen] = useState(false);
   const [message, setMessage] = useState('');
-  const dialogRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    if (!guideOpen) return;
-    const firstControl =
-      dialogRef.current?.querySelector<HTMLElement>('button, a[href]');
-    firstControl?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setGuideOpen(false);
-        return;
-      }
-      if (event.key !== 'Tab' || !dialogRef.current) return;
-      const controls = dialogRef.current.querySelectorAll<HTMLElement>(
-        'button:not(:disabled), a[href]',
-      );
-      const first = controls[0];
-      const last = controls[controls.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [guideOpen]);
-
-  const dismiss = () => {
-    setDismissed(true);
-    try {
-      window.localStorage.setItem(DISMISSED_KEY, '1');
-    } catch {
-      // Armazenamento local opcional.
-    }
-  };
 
   const activate = async () => {
     const enabled = await push.enable();
     if (enabled) {
-      setMessage('Notificações ativadas neste dispositivo.');
-      try {
-        window.localStorage.removeItem(DISMISSED_KEY);
-      } catch {
-        // Armazenamento local opcional.
-      }
-      setDismissed(false);
+      setMessage('');
     } else if (
       push.permission === 'denied' ||
       (typeof Notification !== 'undefined' &&
@@ -90,24 +47,42 @@ export function PushSetupPrompt({
   };
 
   const openGuide = () => setGuideOpen(true);
-  const canEnable =
-    !push.subscribed &&
-    push.permission !== 'unsupported' &&
-    push.permission !== 'denied';
-  const shouldShow = !dismissed && !push.subscribed;
+  const canEnable = canEnablePush({
+    subscribed: push.subscribed,
+    permission: push.permission,
+    configEnabled: push.config?.enabled ?? null,
+  });
+  const mode = resolvePushFloatingMode({
+    hidden,
+    subscribed: push.subscribed,
+    dismissed: push.promptDismissed,
+  });
+
+  if (mode === 'hidden' && !guideOpen) return null;
+
+  const offsetClasses = [
+    belowSelfShare ? styles.belowSelfShare : '',
+    belowMobileCall ? styles.belowMobileCall : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <>
-      {shouldShow ? (
-        <aside className={styles.prompt} aria-live="polite">
-          <IconButton
-            className={styles.close}
-            variant="ghost"
-            size="md"
-            icon={<X size={16} />}
-            aria-label="Dispensar aviso de notificações"
-            onPress={dismiss}
-          />
+      {mode === 'prompt' ? (
+        <aside
+          className={`${styles.prompt} ${offsetClasses}`.trim()}
+          aria-live="polite"
+        >
+          <div className={styles.close}>
+            <IconButton
+              variant="ghost"
+              size="md"
+              icon={<X size={16} />}
+              aria-label="Dispensar aviso de notificações"
+              onPress={push.dismissPrompt}
+            />
+          </div>
           <div className={styles.heading}>
             <span className={styles.icon} aria-hidden="true">
               <Bell size={18} />
@@ -166,118 +141,27 @@ export function PushSetupPrompt({
             </ActionButton>
           </div>
         </aside>
-      ) : !push.subscribed ? (
-        <IconButton
-          className={styles.reopen}
-          variant="default"
-          size="md"
-          icon={<BellOff size={18} />}
-          aria-label="Configurar notificações"
-          title="Configurar notificações"
-          onPress={() => {
-            setDismissed(false);
-            try {
-              window.localStorage.removeItem(DISMISSED_KEY);
-            } catch {
-              // Armazenamento local opcional.
-            }
-          }}
-        />
-      ) : (
-        <IconButton
-          className={styles.reopen}
-          variant="accent"
-          size="md"
-          icon={<Check size={18} />}
-          aria-label="Notificações ativadas neste dispositivo"
-          title="Notificações ativadas neste dispositivo"
-          disabled
-        />
-      )}
+      ) : mode === 'reopen' ? (
+        <div className={`${styles.reopen} ${offsetClasses}`.trim()}>
+          <IconButton
+            variant="default"
+            size="md"
+            icon={<BellOff size={18} />}
+            aria-label="Configurar notificações"
+            title="Configurar notificações"
+            onPress={push.reopenPrompt}
+          />
+        </div>
+      ) : null}
 
       {guideOpen ? (
-        <div
-          className={styles.backdrop}
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setGuideOpen(false);
-          }}
-        >
-          <section
-            ref={dialogRef}
-            className={styles.dialog}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="push-guide-title"
-          >
-            <header className={styles.dialogHeader}>
-              <div>
-                <span className={styles.eyebrow}>GUIA DE CONFIGURAÇÃO</span>
-                <h2 id="push-guide-title">Habilite as notificações</h2>
-              </div>
-              <IconButton
-                className={styles.close}
-                variant="ghost"
-                size="md"
-                icon={<X size={18} />}
-                aria-label="Fechar guia"
-                onPress={() => setGuideOpen(false)}
-              />
-            </header>
-            <div className={styles.guideContent}>
-              <p>
-                Autorize as notificações do site e também confira se o navegador
-                pode enviar avisos nas configurações do aparelho.
-              </p>
-              <h3>Computador</h3>
-              <ol>
-                <li>
-                  Abra as permissões do site pelo ícone ao lado do endereço.
-                </li>
-                <li>Em Notificações, selecione Permitir e recarregue o app.</li>
-                <li>Confira também as notificações do navegador no sistema.</li>
-              </ol>
-              <h3>Android</h3>
-              <ol>
-                <li>Abra as configurações do site no menu do navegador.</li>
-                <li>Permita Notificações para este endereço.</li>
-                <li>
-                  Se instalou o PWA, confira as permissões do app no Android.
-                </li>
-              </ol>
-              <h3>iPhone e iPad</h3>
-              <ol>
-                <li>
-                  No Safari, use Compartilhar e escolha Adicionar à Tela de
-                  Início.
-                </li>
-                <li>Abra o app instalado e toque em Ativar notificações.</li>
-                <li>Confira Notificações nas configurações do iOS/iPadOS.</li>
-              </ol>
-              <p className={styles.note}>
-                Push exige HTTPS (exceto localhost). Se você bloqueou o pedido,
-                altere a permissão nas configurações do site. Com o app aberto,
-                ele pode tocar o som local após sua primeira interação; em
-                segundo plano, o som é controlado pelo navegador e pelo sistema.
-              </p>
-            </div>
-            <footer className={styles.dialogFooter}>
-              <ActionButton
-                variant="primary"
-                size="lg"
-                fullWidth
-                onPress={() => {
-                  setGuideOpen(false);
-                  if (push.permission !== 'denied') void activate();
-                }}
-                disabled={
-                  push.busy || (push.permission !== 'denied' && !canEnable)
-                }
-              >
-                {push.permission === 'denied' ? 'Entendi' : 'Ativar agora'}
-              </ActionButton>
-            </footer>
-          </section>
-        </div>
+        <PushGuideModal
+          permission={push.permission}
+          canEnable={canEnable}
+          busy={push.busy}
+          onActivate={() => void activate()}
+          onClose={() => setGuideOpen(false)}
+        />
       ) : null}
     </>
   );

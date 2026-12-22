@@ -32,6 +32,7 @@ import {
 import { ChatMessageToastStack } from '@/features/notifications/components/ChatMessageToastStack';
 import type { ChatToastNotice } from '@/features/notifications/components/ChatMessageToast';
 import { PushSetupPrompt } from '@/features/notifications/components/PushSetupPrompt';
+import { usePushNotifications } from '@/features/notifications/hooks/usePushNotifications';
 import { DeskEditor } from '@/features/desks/components/DeskEditor';
 import { myDesk, useDeskStore } from '@/features/desks/model/deskStore';
 import { CallTiles } from '@/features/media/components/CallTiles';
@@ -249,6 +250,7 @@ export function OfficePage({ session }: { session: Session }) {
   const active = useChatStore((state) => state.active);
   const allChannels = useChatStore((state) => state.channels);
   const notifyMode = useNotificationPrefsStore((s) => s.mode);
+  const push = usePushNotifications(session.token, notifyMode);
   const notifyCounts = effectiveNotificationCounts(allChannels, notifyMode);
   const unread = notifyCounts.totalUnread;
   const mentions = notifyCounts.totalMentions;
@@ -1853,6 +1855,7 @@ export function OfficePage({ session }: { session: Session }) {
           session={session}
           status={me?.status ?? 'available'}
           appearance={me?.appearance}
+          push={push}
           onStatus={handleStatusChange}
           onEditAvatar={() => setAvatarOpen(true)}
           onExit={() => void endSession(session.token)}
@@ -1953,7 +1956,15 @@ export function OfficePage({ session }: { session: Session }) {
         />
       ) : null}
 
-      <PushSetupPrompt token={session.token} notifyMode={notifyMode} />
+      <PushSetupPrompt
+        push={push}
+        hidden={effectiveMeetExpanded}
+        belowSelfShare={
+          !isMobile &&
+          call.tiles.some((tile) => tile.self && tile.kind === 'screen')
+        }
+        belowMobileCall={isMobile && call.tiles.length > 0}
+      />
       <ChatMessageToastStack
         notices={chatToasts}
         onDismiss={(id) =>

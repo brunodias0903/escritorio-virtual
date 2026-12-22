@@ -66,7 +66,12 @@ export function SettingsShell<T extends string>({
         gap="$3"
         justifyContent="space-between"
       >
-        <YStack gap="$2" flex={isMobile ? 0 : 1} minHeight={0}>
+        <YStack
+          gap="$2"
+          flex={isMobile ? undefined : 1}
+          flexShrink={isMobile ? 0 : 1}
+          minHeight={isMobile ? undefined : 0}
+        >
           {title ? (
             <XStack
               alignItems="flex-start"

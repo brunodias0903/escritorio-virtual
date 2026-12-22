@@ -409,12 +409,34 @@ async function auditFullAppFlows(page, results, vpName, route, width) {
   if (isCompact) {
     if (await clickIfVisible(page.getByRole('button', { name: /^Conta$/i }))) {
       await captureState(page, results, vpName, route, 'modal_account');
+      if (
+        await clickIfVisible(page.getByRole('tab', { name: /Notificações/i }))
+      ) {
+        await captureState(
+          page,
+          results,
+          vpName,
+          route,
+          'modal_account_notifications',
+        );
+      }
       await closeActiveModal(page);
     }
   } else if (
     await clickIfVisible(page.locator('[aria-label="Perfil e conta"]'))
   ) {
     await captureState(page, results, vpName, route, 'modal_account');
+    if (
+      await clickIfVisible(page.getByRole('tab', { name: /Notificações/i }))
+    ) {
+      await captureState(
+        page,
+        results,
+        vpName,
+        route,
+        'modal_account_notifications',
+      );
+    }
     await closeActiveModal(page);
   }
 }

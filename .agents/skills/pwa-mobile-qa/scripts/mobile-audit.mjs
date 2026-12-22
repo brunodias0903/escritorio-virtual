@@ -548,9 +548,13 @@ async function auditFullAppFlows(page, results, vpName, route) {
     await captureState(page, results, vpName, route, 'modal_account');
     for (const [tabLabel, stateKey] of [
       [/Segurança|2FA/i, 'modal_account_security'],
+      [/Notificações/i, 'modal_account_notifications'],
       [/Aparência|Inclusão|Acessibilidade/i, 'modal_account_accessibility'],
     ]) {
-      if (await clickIfVisible(page.getByRole('button', { name: tabLabel }))) {
+      if (
+        (await clickIfVisible(page.getByRole('tab', { name: tabLabel }))) ||
+        (await clickIfVisible(page.getByRole('button', { name: tabLabel })))
+      ) {
         await captureState(page, results, vpName, route, stateKey);
       }
     }

@@ -4,18 +4,44 @@ import type { ChatNotifyMode } from '@/features/chat/model/notificationPrefsStor
 
 import { decodeVapidKey, pushApi, type PushConfig } from '../api/pushApi';
 import { resolvePushPermission } from '../model/pushPermission';
+import {
+  PUSH_PROMPT_DISMISSED_KEY,
+  type PushPermissionState,
+} from '../model/pushUiState';
 
-type PermissionState = NotificationPermission | 'unsupported';
+export type { PushPermissionState };
 
 type PushState = {
   config: PushConfig | null;
-  permission: PermissionState;
+  permission: PushPermissionState;
   subscribed: boolean;
   busy: boolean;
   error: string | null;
 };
 
-const initialPermission = (): PermissionState => {
+const readPromptDismissed = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(PUSH_PROMPT_DISMISSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+const writePromptDismissed = (dismissed: boolean) => {
+  if (typeof window === 'undefined') return;
+  try {
+    if (dismissed) {
+      window.localStorage.setItem(PUSH_PROMPT_DISMISSED_KEY, '1');
+    } else {
+      window.localStorage.removeItem(PUSH_PROMPT_DISMISSED_KEY);
+    }
+  } catch {
+    // Armazenamento local opcional.
+  }
+};
+
+const initialPermission = (): PushPermissionState => {
   if (
     typeof window === 'undefined' ||
     !('Notification' in window) ||
@@ -39,6 +65,19 @@ export function usePushNotifications(
     busy: false,
     error: null,
   }));
+  const [promptDismissed, setPromptDismissed] = useState<boolean>(() =>
+    readPromptDismissed(),
+  );
+
+  const dismissPrompt = useCallback(() => {
+    setPromptDismissed(true);
+    writePromptDismissed(true);
+  }, []);
+
+  const reopenPrompt = useCallback(() => {
+    setPromptDismissed(false);
+    writePromptDismissed(false);
+  }, []);
 
   const syncExistingSubscription = useCallback(async () => {
     const configResult = await pushApi.getConfig();
@@ -174,6 +213,10 @@ export function usePushNotifications(
         subscription.toJSON(),
         notifyMode,
       );
+      if (saved.ok) {
+        setPromptDismissed(false);
+        writePromptDismissed(false);
+      }
       setState((current) => ({
         ...current,
         config: configResult.data,
@@ -204,6 +247,8 @@ export function usePushNotifications(
         await pushApi.removeSubscription(token, subscription.endpoint);
         await subscription.unsubscribe();
       }
+      setPromptDismissed(true);
+      writePromptDismissed(true);
       setState((current) => ({ ...current, subscribed: false, busy: false }));
       return true;
     } catch {
@@ -216,5 +261,17 @@ export function usePushNotifications(
     }
   }, [token]);
 
-  return { ...state, enable, disable, refresh: syncExistingSubscription };
+  return {
+    ...state,
+    promptDismissed,
+    dismissPrompt,
+    reopenPrompt,
+    enable,
+    disable,
+    refresh: syncExistingSubscription,
+  };
 }
+
+export type PushNotificationsController = ReturnType<
+  typeof usePushNotifications
+>;

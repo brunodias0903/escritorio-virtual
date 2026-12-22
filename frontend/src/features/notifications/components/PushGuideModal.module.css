@@ -1,0 +1,34 @@
+.guideContent {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-primary);
+}
+
+.guideContent p {
+  margin: 0 0 14px;
+  color: var(--text-muted);
+}
+
+.guideContent h3 {
+  margin: 18px 0 6px;
+  font-size: 15px;
+  color: var(--text-primary);
+}
+
+.guideContent ol {
+  margin: 0;
+  padding-left: 22px;
+}
+
+.guideContent li + li {
+  margin-top: 4px;
+}
+
+.guideContent .note {
+  margin: 20px 0 0;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-subtle);
+  color: var(--text-muted);
+}
