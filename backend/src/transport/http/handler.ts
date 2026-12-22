@@ -4,6 +4,8 @@ import { handleAuthRoutes } from '../../modules/auth/auth.http.js';
 import type { AuthService } from '../../modules/auth/auth.service.js';
 import { handleCalendarRoutes } from '../../modules/calendar/calendar.http.js';
 import type { CalendarService } from '../../modules/calendar/calendar.service.js';
+import { handlePushRoutes } from '../../modules/notifications/push.http.js';
+import type { PushNotificationService } from '../../modules/notifications/push.service.js';
 import {
   handleChatAttachmentRequest,
   type ChatAttachmentHttpDeps,
@@ -17,6 +19,7 @@ export type HttpHandlerOptions = {
   auth: AuthService;
   workspace?: WorkspaceService;
   calendar?: CalendarService;
+  push?: PushNotificationService;
   chatAttachments?: ChatAttachmentHttpDeps;
   allowedOrigins: readonly string[];
   trustProxy: boolean;
@@ -81,6 +84,7 @@ export const createHttpHandler = ({
   auth,
   workspace,
   calendar,
+  push,
   chatAttachments,
   allowedOrigins,
   trustProxy,
@@ -137,6 +141,11 @@ export const createHttpHandler = ({
         body: await readJsonBody(req),
         ip: extractClientIp(req, trustProxy),
       };
+      const pushRes = push ? await handlePushRoutes(auth, push, apiReq) : null;
+      if (pushRes) {
+        sendJson(res, pushRes.status, pushRes.body);
+        return;
+      }
       const calendarRes = calendar
         ? await handleCalendarRoutes(auth, calendar, apiReq)
         : null;

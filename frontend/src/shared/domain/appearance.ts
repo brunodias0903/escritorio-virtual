@@ -292,6 +292,13 @@ export const AppearanceSchema = z.object({
     .regex(DATA_IMAGE_RE, 'Formato de imagem inválido.')
     .nullable()
     .optional(),
+  /** Miniatura comprimida usada em notificações Push. */
+  notificationPhoto: z
+    .string()
+    .max(2000)
+    .regex(DATA_IMAGE_RE, 'Formato de imagem inválido.')
+    .nullable()
+    .optional(),
 });
 export type Appearance = z.infer<typeof AppearanceSchema>;
 

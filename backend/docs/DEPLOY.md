@@ -42,6 +42,11 @@ TRUST_PROXY=true
 
 EMAIL_CODES=false
 
+# Push Web/PWA. Gere as chaves com `pnpm --dir backend exec web-push generate-vapid-keys`.
+VAPID_PUBLIC_KEY=<chave-publica>
+VAPID_PRIVATE_KEY=<chave-privada>
+VAPID_SUBJECT=mailto:admin@$SITE
+
 LIVEKIT_API_KEY=escritorio
 LIVEKIT_API_SECRET=$(openssl rand -hex 32)
 LIVEKIT_NODE_IP=$PUBLIC_IP
@@ -79,6 +84,12 @@ Esperado: todos os serviços `running`/`healthy` e `{"ok":true}` no `/healthz`.
 - **Mobile / PWA**: configure `EXPO_PUBLIC_API_URL=https://<domínio>` e
   `EXPO_PUBLIC_WS_URL=wss://<domínio>/ws`. Para PWA, o HTTPS é obrigatório para
   registro do Service Worker (`/sw.js`), Web Notifications e LiveKit WebRTC.
+- **Push de chat**: configure `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` e
+  `VAPID_SUBJECT` no ambiente do backend e reinicie o serviço. Sem o par VAPID,
+  o app informa que o Push não está disponível, mas o chat continua funcionando.
+  O usuário também precisa aceitar o aviso e permitir notificações no navegador.
+  Em background, o som é o padrão controlado pelo navegador/SO; som customizado
+  só pode tocar enquanto a página está ativa.
 
 ## Backup e restauração do PostgreSQL
 

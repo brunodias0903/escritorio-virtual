@@ -29,11 +29,6 @@ import {
   type WorkspaceServer,
 } from '@/shared/domain';
 import { useI18n } from '@/shared/i18n';
-import {
-  canRequestNotificationPermission,
-  requestNotificationPermission,
-} from '@/shared/lib/pwaNotifications';
-
 import type { PersonRow } from '../../model/people';
 import { FaceAvatar } from '../FaceAvatar';
 import { PeoplePanel } from '../PeoplePanel';
@@ -141,9 +136,6 @@ export function MobileBottomNav({
   const toggleThemeMode = useThemeStore((s) => s.toggleMode);
   const [serverSheetOpen, setServerSheetOpen] = useState(false);
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
-  const [notifyAskable, setNotifyAskable] = useState(() =>
-    canRequestNotificationPermission(),
-  );
 
   const userTiers =
     userTiersProp ??
@@ -164,11 +156,6 @@ export function MobileBottomNav({
       srvId === activeServerId ? acc : acc + counts.unread + counts.mentions,
     0,
   );
-
-  const handleEnableNotifications = async () => {
-    await requestNotificationPermission();
-    setNotifyAskable(canRequestNotificationPermission());
-  };
 
   return (
     <>
@@ -218,22 +205,12 @@ export function MobileBottomNav({
             <button
               type="button"
               className={styles.topIconBtn}
-              aria-label={
-                notifyAskable ? 'Ativar notificações' : 'Notificações e chat'
-              }
-              title={
-                notifyAskable ? 'Ativar notificações do app' : 'Notificações'
-              }
-              onClick={() => {
-                if (notifyAskable) {
-                  void handleEnableNotifications();
-                } else {
-                  onSelectTab('chat');
-                }
-              }}
+              aria-label="Notificações e chat"
+              title="Notificações e chat"
+              onClick={() => onSelectTab('chat')}
             >
               <Bell size={16} strokeWidth={1.6} />
-              {notifyAskable || unread > 0 || mentions > 0 ? (
+              {unread > 0 || mentions > 0 ? (
                 <span className={styles.bellDot} aria-hidden="true" />
               ) : null}
             </button>

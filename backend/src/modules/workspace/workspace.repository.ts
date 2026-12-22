@@ -39,6 +39,7 @@ export interface ServerRepository {
   ): Promise<void>;
   removeMember?(serverId: string, email: string): Promise<boolean>;
   isMember(serverId: string, email: string): Promise<boolean>;
+  listMemberEmails?(serverId: string): Promise<string[]>;
   countMembers(serverId: string): Promise<number>;
   getMemberRoles?(
     serverId: string,

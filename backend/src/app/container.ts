@@ -14,6 +14,7 @@ import {
   MemoryFeedbackRepository,
   MemoryLocalAccountRepository,
   MemoryProfileRepository,
+  MemoryPushSubscriptionRepository,
   MemoryRateLimiter,
   MemoryReadStateRepository,
   MemoryRevocations,
@@ -31,6 +32,7 @@ import {
   PgFeedbackRepository,
   PgLocalAccountRepository,
   PgProfileRepository,
+  PgPushSubscriptionRepository,
   PgReadStateRepository,
   PgServerInviteRepository,
   PgServerRepository,
@@ -68,6 +70,8 @@ import type {
   ReadStateRepository,
 } from '../modules/chat/chat.repository.js';
 import { ChatService } from '../modules/chat/chat.service.js';
+import type { PushSubscriptionRepository } from '../modules/notifications/push.repository.js';
+import { PushNotificationService } from '../modules/notifications/push.service.js';
 import { effectiveTiersOf, type AccountTier } from '../shared/domain/index.js';
 import type { DeskRepository } from '../modules/desks/desks.repository.js';
 import { DeskService } from '../modules/desks/desks.service.js';
@@ -102,6 +106,7 @@ export type AppContainer = {
   office: OfficeService;
   workspace: WorkspaceService;
   calendar: CalendarService;
+  push: PushNotificationService;
   attachments: AttachmentService;
   resolveUserTiers: (email: string, serverId: string) => Promise<AccountTier[]>;
   cluster: Cluster;
@@ -140,6 +145,8 @@ export const createContainer = async (
   let serverInviteRepo: ServerInviteRepository =
     new MemoryServerInviteRepository();
   let calendarRepo: CalendarRepository = new MemoryCalendarRepository();
+  let pushRepo: PushSubscriptionRepository =
+    new MemoryPushSubscriptionRepository();
 
   if (config.databaseUrl) {
     const pool = new pg.Pool({
@@ -180,6 +187,7 @@ export const createContainer = async (
     serverRepo = new PgServerRepository(pool);
     serverInviteRepo = new PgServerInviteRepository(pool);
     calendarRepo = new PgCalendarRepository(pool);
+    pushRepo = new PgPushSubscriptionRepository(pool);
   }
 
   let loginLimiter: RateLimit = new MemoryRateLimiter(
@@ -343,6 +351,7 @@ export const createContainer = async (
     profiles,
     attachments: attachmentRepo,
   });
+  const push = new PushNotificationService(pushRepo, config.push);
 
   const wsGateway = new WsGateway({
     office,
@@ -353,6 +362,7 @@ export const createContainer = async (
     profiles,
     accounts,
     servers: serverRepo,
+    pushChat: (input) => push.sendChat(input),
     allowedOrigins: config.allowedOrigins,
   });
 
@@ -490,6 +500,7 @@ export const createContainer = async (
     office,
     workspace,
     calendar,
+    push,
     attachments,
     resolveUserTiers,
     cluster,

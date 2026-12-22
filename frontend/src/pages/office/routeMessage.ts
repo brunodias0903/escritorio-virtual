@@ -1,4 +1,3 @@
-import { useAccessibilityStore } from '@/features/accessibility/accessibilityStore';
 import { useCalendarStore } from '@/features/calendar/model/calendarStore';
 import { useChatStore } from '@/features/chat/model/chatStore';
 import { useDeskStore } from '@/features/desks/model/deskStore';
@@ -70,12 +69,6 @@ export function routeServerMessage(
     case 'chat':
       if (chat.receive(message.message) === 'unknown-channel') {
         send({ type: 'channels' });
-      }
-      if (
-        useAccessibilityStore.getState().prefs.visualAlerts &&
-        message.message.authorId !== chat.me
-      ) {
-        notify(`Nova mensagem de ${message.message.author} no chat.`);
       }
       break;
     case 'chatUpdated':

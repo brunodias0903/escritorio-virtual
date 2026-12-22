@@ -5,6 +5,7 @@ import { isOriginAllowed } from '../../config/origin.js';
 import type { LocalAccountRepository } from '../../modules/auth/auth.repository.js';
 import type { AuthService } from '../../modules/auth/auth.service.js';
 import type { ChatService } from '../../modules/chat/chat.service.js';
+import type { ChatPushInput } from '../../modules/notifications/push.service.js';
 import type { DeskService } from '../../modules/desks/desks.service.js';
 import type { MediaService } from '../../modules/media/media.service.js';
 import type {
@@ -30,6 +31,7 @@ export type WsGatewayDeps = {
   profiles: ProfileRepository;
   accounts: LocalAccountRepository;
   servers?: ServerRepository;
+  pushChat?: (input: ChatPushInput) => Promise<void>;
   allowedOrigins: readonly string[];
   onError?: (error: unknown) => void;
 };
@@ -128,6 +130,7 @@ export class WsGateway {
         profiles: this.deps.profiles,
         accounts: this.deps.accounts,
         ...(this.deps.servers ? { servers: this.deps.servers } : {}),
+        ...(this.deps.pushChat ? { pushChat: this.deps.pushChat } : {}),
         send: (message) => send(socket, message),
         close: (code, reason) => socket.close(code, reason),
         attach: () => this.sockets.set(id, socket),

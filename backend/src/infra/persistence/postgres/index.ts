@@ -5,6 +5,7 @@ export { PgAttachmentRepository, PgChatRepository } from './chat.repository.js';
 export { PgDeskRepository } from './desk.repository.js';
 export { PgEmailCodeRepository } from './email-code.repository.js';
 export { PgProfileRepository } from './profile.repository.js';
+export { PgPushSubscriptionRepository } from './push.repository.js';
 export { PgReadStateRepository } from './read-state.repository.js';
 export {
   PgFeedbackRepository,

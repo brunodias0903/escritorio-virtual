@@ -22,6 +22,7 @@ import type { LocalAccountRepository } from '../auth/auth.repository.js';
 import type { AuthService } from '../auth/auth.service.js';
 import type { SessionClaims } from '../auth/token.js';
 import type { ChatService } from '../chat/chat.service.js';
+import type { ChatPushInput } from '../notifications/push.service.js';
 import type { DeskService } from '../desks/desks.service.js';
 import type { MediaService } from '../media/media.service.js';
 import type { OfficeService } from '../office/office.service.js';
@@ -42,6 +43,8 @@ export type ConnectionDeps = {
   /** Contas: nome, nickname e cargo de quem já se cadastrou (lista de pessoas). */
   accounts: LocalAccountRepository;
   servers?: ServerRepository;
+  /** Entrega Push sem bloquear o fluxo normal do chat. */
+  pushChat?: (input: ChatPushInput) => Promise<void>;
   /** Envia uma mensagem só a esta ligação. */
   send: (message: ServerMessage) => void;
   close: (code: number, reason: string) => void;
@@ -575,6 +578,61 @@ export class Connection {
             ...(recipients ? { emails: recipients } : {}),
           },
         ]);
+        const pushChat = this.deps.pushChat;
+        if (pushChat) {
+          void (async () => {
+            const channel = await chat.channelById(message.channel);
+            if (!channel) return;
+            let pushRecipients = result.value.emails ?? [];
+            if (channel.kind === 'public') {
+              const members = await this.deps.servers?.listMemberEmails?.(
+                this.serverId,
+              );
+              const candidates =
+                members ??
+                office
+                  .everyone(this.serverId)
+                  .map((person) => person.email)
+                  .filter((email): email is string => Boolean(email));
+              const allowed: string[] = [];
+              await Promise.all(
+                [...new Set(candidates)].map(async (email) => {
+                  const memberTiers = await this.tiersForEmail(email);
+                  if (canViewChannel(channel, memberTiers, email)) {
+                    allowed.push(email);
+                  }
+                }),
+              );
+              pushRecipients = allowed;
+            }
+            const [server, senderProfile] = await Promise.all([
+              this.deps.servers?.get(this.serverId),
+              this.deps.profiles.get(claims.email),
+            ]);
+            await pushChat({
+              recipients: pushRecipients,
+              senderEmail: claims.email,
+              senderName: player.name,
+              senderAppearance: senderProfile?.appearance,
+              serverId: this.serverId,
+              serverName: server?.name ?? this.serverId,
+              channelId: channel.id,
+              channelName: channel.name,
+              channelKind: channel.kind,
+              messageId: result.value.message.id,
+              text:
+                result.value.message.text ||
+                (result.value.message.poll
+                  ? `Enquete: ${result.value.message.poll.question}`
+                  : result.value.message.attachments?.length
+                    ? 'Enviou um anexo'
+                    : ''),
+              mentions: result.value.message.mentions,
+            });
+          })().catch((error: unknown) => {
+            console.error('[push] falha ao preparar notificação:', error);
+          });
+        }
         await this.notifyCrossServerUnread(
           claims.email,
           message.channel,

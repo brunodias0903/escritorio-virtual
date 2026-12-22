@@ -62,6 +62,9 @@ export function IconButton({
 }: Props) {
   const dim = DIMS[size];
   const palette = STYLES[variant];
+  const backgroundColor = disabled ? '$bgControl' : palette.bg;
+  const borderColor = disabled ? '$borderSubtle' : palette.border;
+  const color = disabled ? '$textPrimary' : palette.color;
 
   const button = (
     <Button
@@ -72,12 +75,12 @@ export function IconButton({
       padding={0}
       circular={circular}
       borderRadius={circular ? '$pill' : '$pill'}
-      backgroundColor={palette.bg}
-      borderColor={palette.border}
+      backgroundColor={backgroundColor}
+      borderColor={borderColor}
       borderWidth={1}
-      color={palette.color}
+      color={color}
       disabled={disabled}
-      opacity={disabled ? 0.42 : 1}
+      opacity={1}
       cursor={disabled ? 'not-allowed' : 'pointer'}
       alignItems="center"
       justifyContent="center"
